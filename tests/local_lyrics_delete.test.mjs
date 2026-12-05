@@ -14,6 +14,8 @@ import { parseLocalLyrics } from "../src/lyrics/lyricFileFormats.mjs";
 import { createPageLyricsDataLoader } from "../src/lyrics/pageLyricsDataLoader.mjs";
 import { importLocalKaraokeSync, prepareLocalKaraokeSyncExport } from "../src/lyrics/localKaraokeSync.mjs";
 import { exportSyncCreatorFileForLocalTrack } from "../src/features/sync/syncCreatorFileTransfer.mjs";
+import { getLrclibCandidateText } from "../src/features/sync/syncCreatorLrclibLyrics.mjs";
+import { createProviderInstrumentalBreakNormalizer } from "../src/providers/lyrics/normalizeProviderInstrumentalBreaks.mjs";
 import syncCodec from "../src/features/sync/SyncDataCodec.mjs";
 
 const LOCAL_URI = "spotify:local:Artist:Album:Song:215";
@@ -30,7 +32,7 @@ const createStorage = (initial = {}) => {
 
 const createLyricsPage = ({
 	confirmResult = true, savedUris = [LOCAL_URI, OTHER_URI], pseudoKaraoke = null,
-	parseLocalLyrics, createFileInput, createFileReader,
+	parseLocalLyrics, createFileInput, createFileReader, addonManager = null,
 } = {}) => {
 	const entries = Object.fromEntries(savedUris.map((uri) => [uri, { synced: [{ text: "line", startTime: 0 }] }]));
 	const storage = createStorage({ [LOCAL_LYRICS_STORAGE_KEY]: JSON.stringify(entries) });
@@ -67,7 +69,7 @@ const createLyricsPage = ({
 		isTrackCurrent: (uri) => page._isComponentMounted && uri === page.currentTrackUri && uri === playerItem.uri,
 		readLyricsService: () => ({ clearLyricsSnapshot() {}, publishLyricsSnapshot: snapshot => snapshots.push(snapshot) }),
 		readPseudoKaraoke: () => pseudoKaraoke,
-		readAddonManager: () => null,
+		readAddonManager: () => addonManager,
 		parseLocalLyrics, createFileInput, createFileReader,
 		toast: {
 			success: (message) => toasts.push(["success", message]),
@@ -494,6 +496,109 @@ test("a validated local sync file updates karaoke and keeps saved LRC and plain 
 	assert.equal(snapshots.at(-1).rawResult.karaoke, page.state.karaoke);
 	assert.equal(events.length, 2);
 });
+
+const lrclibWithInstrumentalRows = {
+	syncedLyrics: "[00:00.00]\n[00:01.00]AB\n[00:02.00]\n[00:03.00]CD\n[00:04.00]",
+	plainLyrics: "AB\nCD",
+};
+
+function createLrclibLocalSyncImport() {
+	const input = { click() {} };
+	const reader = { readAsText() {} };
+	const normalizeBreaks = createProviderInstrumentalBreakNormalizer(() => null);
+	const fixture = createLyricsPage({
+		parseLocalLyrics: (text, duration) => parseLocalLyrics(text, () => duration),
+		createFileInput: () => input,
+		createFileReader: () => reader,
+		addonManager: { normalizeResult: (...args) => normalizeBreaks(...args).result },
+	});
+	const lyricsText = getLrclibCandidateText(lrclibWithInstrumentalRows);
+	assert.equal(lyricsText, "AB\nCD");
+	const encoded = syncCodec.encode({
+		version: 5,
+		lines: [
+			{ start: 0, end: 1, chars: [1.1, 1.3] },
+			{ start: 2, end: 3, chars: [3.1, 3.3] },
+		],
+	});
+	const json = JSON.stringify(prepareLocalKaraokeSyncExport(encoded, lyricsText, 215000));
+	return {
+		...fixture,
+		async importSync() {
+			fixture.page.importLocalKaraokeSyncFile(LOCAL_URI);
+			input.onchange({ target: { files: [{ size: json.length }] } });
+			await reader.onload({ target: { result: json } });
+		},
+	};
+}
+
+test("Local Karaoke JSON imports after LRCLIB selection with timestamp-only rows", async () => {
+	const { page, storage, importSync, toasts, events } = createLrclibLocalSyncImport();
+	await page.applyLocalLyricsFromLrclibCandidate(lrclibWithInstrumentalRows);
+	const original = storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI];
+	const text = ["♪", "AB", "♪", "CD", "♪"];
+	assert.deepEqual(original.synced.map(row => [row.text, row.startTime]), text.map((line, index) => [line, index * 1000]));
+	assert.deepEqual(original.unsynced.map(row => row.text), text);
+
+	await importSync();
+
+	assert.deepEqual(toasts.at(-1), ["success", "Karaoke sync saved for this local track"]);
+	const saved = storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI];
+	assert.deepEqual(saved.synced, original.synced);
+	assert.deepEqual(saved.unsynced, original.unsynced);
+	assert.deepEqual(saved.localLrcTimestampOnly, { synced: [0, 2, 4], unsynced: [0, 2, 4] });
+	assert.equal(saved.localLyricsSource, "lrclib");
+	assert.equal(saved.karaokeSource, "local-sync-data");
+	assert.deepEqual(saved.karaoke.map(row => [row.text, row.startTime]), [["AB", 1100], ["CD", 3100]]);
+	assert.equal(events.length, 2);
+});
+
+test("Local Karaoke JSON imports over legacy persisted timed note placeholders", async () => {
+	const { storage, importSync, toasts } = createLrclibLocalSyncImport();
+	const original = {
+		localLyricsSource: "lrclib",
+		synced: [
+			{ text: "AB", startTime: 1000 },
+			{ text: "♪", startTime: 2000 },
+			{ text: "CD", startTime: 3000 },
+		],
+		unsynced: [{ text: "AB" }, { text: "♪" }, { text: "CD" }],
+	};
+	storage.setItem(LOCAL_LYRICS_STORAGE_KEY, JSON.stringify({ [LOCAL_URI]: original }));
+
+	await importSync();
+
+	assert.deepEqual(toasts.at(-1), ["success", "Karaoke sync saved for this local track"]);
+	const saved = storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI];
+	assert.deepEqual(saved.synced, original.synced);
+	assert.deepEqual(saved.unsynced, original.unsynced);
+	assert.equal(saved.karaokeSource, "local-sync-data");
+	assert.deepEqual(saved.karaoke.map(row => row.text), ["AB", "CD"]);
+});
+
+for (const [change, syncedLyrics, expectedPlainRows] of [
+	["a same-length lyric change", "[00:01.00]AX\n[00:02.00]\n[00:03.00]CD", ["AX", "♪", "CD"]],
+	["a moved line break", "[00:01.00]A\n[00:02.00]\n[00:03.00]BCD", ["A", "♪", "BCD"]],
+	["an untimed authored ♪", "[00:01.00]AB\n[00:02.00]\n♪\n[00:03.00]CD", ["AB", "♪", "♪", "CD"]],
+	["a timed authored ♪ with no empty rows", "[00:01.00]AB\n[00:02.00]♪\n[00:03.00]CD", ["AB", "♪", "CD"]],
+	["a timed authored ♫ next to an empty row", "[00:01.00]AB\n[00:02.00]\n[00:02.50]♫\n[00:03.00]CD", ["AB", "♪", "♪", "CD"]],
+]) {
+	test(`Local Karaoke JSON rejects ${change} in an LRCLIB selection`, async () => {
+		const { page, storage, importSync, toasts, events, snapshots } = createLrclibLocalSyncImport();
+		await page.applyLocalLyricsFromLrclibCandidate({ ...lrclibWithInstrumentalRows, syncedLyrics });
+		const original = storage.getItem(LOCAL_LYRICS_STORAGE_KEY);
+		const saved = storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI];
+		assert.deepEqual(saved.unsynced.map(row => row.text), expectedPlainRows);
+
+		await importSync();
+
+		assert.equal(toasts.at(-1)[0], "error");
+		assert.match(toasts.at(-1)[1], /saved lyrics differ/);
+		assert.equal(storage.getItem(LOCAL_LYRICS_STORAGE_KEY), original);
+		assert.equal(events.length, 1);
+		assert.equal(snapshots.length, 1);
+	});
+}
 
 test("local sync leaves storage alone after a mismatch, a track change or a later lyrics import", async () => {
 	const input = { click() {} };

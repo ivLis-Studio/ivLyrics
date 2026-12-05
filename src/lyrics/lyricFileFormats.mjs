@@ -171,6 +171,9 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
 
   const isSynced = lines[0].match(syncedTimestamp);
   const synced = isSynced ? [] : null;
+  // Keep provenance separate from the displayed note. A literal ♪ and a
+  // timestamp with no lyric look identical once the LRC has been parsed.
+  const localLrcTimestampOnly = isSynced ? { synced: [], unsynced: [] } : null;
 
   const isKaraoke = lines[0].match(karaokeTimestamp);
   const karaoke = isKaraoke ? [] : null;
@@ -196,6 +199,7 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
   for (const [i, line] of lines.entries()) {
     const time = line.match(syncedTimestamp)?.[1];
     let lyricContent = line.replace(syncedTimestamp, "").trim();
+    const timestampOnly = !lyricContent;
     const lyric = lyricContent.replaceAll(/<([0-9:.]+)>/g, "").trim();
 
     if (line.trim() !== "") {
@@ -210,12 +214,17 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
         const karaokeLine = parseKaraokeLine(lyricContent, time);
         karaoke.push({ text: karaokeLine, startTime: timestampToMs(time) });
       }
-      isSynced &&
-        time &&
-        synced.push({ text: lyric || "♪", startTime: timestampToMs(time) });
+      if (isSynced && time) {
+        const startTime = timestampToMs(time);
+        if (timestampOnly && Number.isFinite(startTime)) {
+          localLrcTimestampOnly.synced.push(synced.length);
+          localLrcTimestampOnly.unsynced.push(unsynced.length);
+        }
+        synced.push({ text: lyric || "♪", startTime });
+      }
       unsynced.push({ text: lyric || "♪" });
     }
   }
 
-  return { synced, unsynced, karaoke };
+  return { synced, unsynced, karaoke, ...(localLrcTimestampOnly && { localLrcTimestampOnly }) };
 }

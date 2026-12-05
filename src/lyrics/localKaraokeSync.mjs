@@ -75,21 +75,46 @@ export function prepareLocalKaraokeSyncExport(document, lyricsText, duration) {
   return portable;
 }
 
+function matchesSourceText(source, text) {
+  const shape = getSyncCreatorLrclibTextShape(text);
+  return source.lyricsFingerprint === shape.lyricsFingerprint
+    && hasExactSyncDataLineShape(source.lineCharCounts, shape.lineCharCounts);
+}
+
+const isNoteOnlyRow = row => row?.text === "♪" && (row.originalText == null || row.originalText === "♪");
+
+function legacyLrcNoteIndexes(unsynced, synced) {
+  // Older imports did not record provenance. Only consider legacy notes
+  // when there's a corresponding timed copy of every saved plain row.
+  if (synced?.length !== unsynced.length || !unsynced.every((row, index) => (
+    row?.text === synced[index]?.text && Number.isFinite(synced[index]?.startTime)
+  ))) return [];
+  return unsynced.flatMap((row, index) => (isNoteOnlyRow(row) && isNoteOnlyRow(synced[index]) ? [index] : []));
+}
+
 export function importLocalKaraokeSync(document, savedLyrics, duration) {
-  const rows = savedLyrics?.unsynced?.length ? savedLyrics.unsynced : savedLyrics?.synced;
-  const text = extractLyricsText(rows);
+  const type = savedLyrics?.unsynced?.length ? "unsynced" : "synced";
+  const rows = savedLyrics?.[type];
+  let text = extractLyricsText(rows);
   if (!text.trim()) fail("missingLyrics");
 
   const decoded = readSyncDocument(document);
   const { source, trackDurationMs } = decoded;
   if (!source?.lyricsFingerprint || !source?.lineCharCounts?.length || !trackDurationMs) fail("missingVerification");
-  const shape = getSyncCreatorLrclibTextShape(text);
-  if (source.lyricsFingerprint !== shape.lyricsFingerprint
-    || !hasExactSyncDataLineShape(source.lineCharCounts, shape.lineCharCounts)) fail("lyricsMismatch");
+  if (!matchesSourceText(source, text)) {
+    // Sync Creator omits timestamps with no lyrics. Try the unmodified text
+    // first so a JSON that includes the notes can still be imported exactly.
+    const marked = savedLyrics.localLrcTimestampOnly;
+    const indexes = marked ? marked[type] : (type === "unsynced" ? legacyLrcNoteIndexes(rows, savedLyrics.synced) : []);
+    if (!indexes?.length) fail("lyricsMismatch");
+    const timestampOnly = new Set(indexes);
+    text = extractLyricsText(rows.filter((row, index) => !(timestampOnly.has(index) && isNoteOnlyRow(row))));
+    if (!matchesSourceText(source, text)) fail("lyricsMismatch");
+  }
 
   if (!Number.isSafeInteger(duration) || duration <= 0) fail("missingDuration");
   if (Math.abs(trackDurationMs - duration) > DURATION_TOLERANCE_MS) fail("durationMismatch");
-  validateDocument(decoded, shape.lineCharCounts, Math.min(duration, trackDurationMs));
+  validateDocument(decoded, source.lineCharCounts, Math.min(duration, trackDurationMs));
 
   // Treat the local rows as text only. The regular renderer can otherwise use
   // their old LRC times or adjust timing based on recording length.

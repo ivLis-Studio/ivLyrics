@@ -134,6 +134,7 @@ export function createPageLocalLyrics({
       karaoke: Array.isArray(localLyrics.karaoke) && localLyrics.karaoke.length ? localLyrics.karaoke : null,
       synced: Array.isArray(localLyrics.synced) && localLyrics.synced.length ? localLyrics.synced : null,
       unsynced: Array.isArray(localLyrics.unsynced) && localLyrics.unsynced.length ? localLyrics.unsynced : null,
+      ...(localLyrics.localLrcTimestampOnly && { localLrcTimestampOnly: localLyrics.localLrcTimestampOnly }),
       provider: "local",
       uri,
       localLyricsSource: sourceLabel,
@@ -220,7 +221,9 @@ export function createPageLocalLyrics({
       showSyncImportError("missingLyrics");
       return;
     }
-    const serializeSource = lyrics => JSON.stringify([lyrics?.synced, lyrics?.unsynced, lyrics?.karaoke]);
+    const serializeSource = lyrics => JSON.stringify([
+      lyrics?.synced, lyrics?.unsynced, lyrics?.karaoke, lyrics?.localLrcTimestampOnly,
+    ]);
     const source = serializeSource(saved);
     const readCurrentTrack = () => {
       const current = captureLocalTrack();
