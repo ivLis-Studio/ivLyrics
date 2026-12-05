@@ -232,5 +232,6 @@ jobs:
         env:
           RELEASE_WEBHOOK_URL: ${{ secrets.RELEASE_NOTES_WEBHOOK_URL }}
           RELEASE_PLATFORM: pc
+          RELEASE_TITLE: ${{ steps.notes.outputs.release_title }}
           RELEASE_NOTES_PATH: ${{ steps.notes.outputs.notes_path }}
         run: node .github/scripts/send_release_webhook.mjs
