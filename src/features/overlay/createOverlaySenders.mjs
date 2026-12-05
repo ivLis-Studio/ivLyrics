@@ -80,6 +80,8 @@ export function createOverlaySenders({
         _isSendingProgress: false,
         _lastProgressUri: null,
         _lastProgress: null,
+        _lastProgressSampledAtMs: -1,
+        _seekRevision: 0,
         _progressGeneration: 0,
         _lastLegacyResendAt: 0,
         _lastReceiptResendAt: 0,

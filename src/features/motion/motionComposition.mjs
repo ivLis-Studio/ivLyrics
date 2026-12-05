@@ -352,8 +352,8 @@ export const expandPieces = (model, direction, typography) => {
  * give the same plan.
  */
 export const compose = (sourceModel, sourceDirection, options = {}) => {
-	const W = Math.max(320, Number(options.width) || 0);
-	const H = Math.max(240, Number(options.height) || 0);
+	const W = Math.max(1, Number(options.width) || 320);
+	const H = Math.max(1, Number(options.height) || 240);
 	const F = clamp(Math.min(W * 0.068, H * 0.118), 34, 136);
 	const seed = (Number(options.seed) >>> 0) || 1;
 	const tempo = normalizeMotionTempo(sourceDirection?.tempo?.tempo);

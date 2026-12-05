@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "既定設定を使用",
     "localLyricsTools": "ローカル歌詞",
     "localLyricsToolsSubtitle": "ローカルトラックはivLyricsサーバーから分離されます。LRCファイルを取り込むか、LRCLIBで検索してこのデバイスに保存します。",
+    "importLocalKaraokeSync": "カラオケ同期JSONを読み込む",
+    "importLocalKaraokeSyncHint": "同期エディターでローカル曲用に書き出したファイルを選択してください。",
+    "importLocalKaraokeSyncNeedsLyrics": "一致するローカル歌詞を先に保存してください。",
     "localLyricsCurrent": "現在のローカル歌詞",
     "importLrcFile": "LRCファイルを取り込む",
     "import": "取り込み",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "ローカルキャッシュがすべて削除されました",
     "localCacheTrackCleared": "現在の曲のローカルキャッシュが削除されました",
     "localLyricsDeleted": "ローカル歌詞を削除しました",
+    "localKaraokeSyncImported": "このローカル曲にカラオケ同期を保存しました。",
+    "localKaraokeSyncLyricsChanged": "保存した歌詞が変更されました。ローカル歌詞を開き直して再度読み込んでください。",
+    "localKaraokeSync": {
+      "invalidFile": "有効なivLyricsカラオケ同期JSONファイルを選択してください。",
+      "missingLyrics": "一致するローカル歌詞を先に保存してください。",
+      "missingVerification": "歌詞の検証情報または元の曲の長さがありません。ローカル曲用に書き出し直してください。",
+      "lyricsMismatch": "歌詞または改行が同期ファイルと一致していません。",
+      "missingDuration": "曲の長さを確認できません。曲を再生してから、もう一度お試しください。",
+      "durationMismatch": "曲の長さが2秒以上異なります。同じバージョンの音源を使ってください。",
+      "incomplete": "一部の歌詞やボーカルのタイミングが記録されていません。",
+      "timingOutsideTrack": "曲の長さを超えるタイミングが含まれています。"
+    },
     "noLocalLyricsToDelete": "この曲に保存されたローカル歌詞はありません",
     "exportSuccessDesc": "設定ファイルを保存しました。",
     "exportFailed": "設定の書き出しに失敗しました",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "ハイライト強度",
         "desc": "非アクティブな歌詞の透明度を調整します（低いほど薄い）"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "インストゥルメンタル曲",
+      "visual": {
+        "label": "楽曲の表示",
+        "desc": "曲全体がインストゥルメンタルと確認されたときに、歌詞エリアに表示する内容を選びます。",
+        "options": {
+          "wave": "波形アニメーション",
+          "label": "インストゥルメンタルのラベル",
+          "hidden": "非表示"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "フルスクリーンボタンの置き換え",
         "info": "Spotifyのデフォルト全画面ボタンをivLyricsのフルスクリーンに置き換えます"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "再生中の曲の歌詞を100 ms遅らせる",
+          "info": "再生中の曲の歌詞を100 ms遅らせる. 歌詞ページまたはフルスクリーンで操作できます。初期設定: Shift+, (<)."
+        },
+        "increase": {
+          "label": "再生中の曲の歌詞を100 ms早める",
+          "info": "再生中の曲の歌詞を100 ms早める. 歌詞ページまたはフルスクリーンで操作できます。初期設定: Shift+. (>)."
+        },
+        "conflict": "すでに使用されているショートカットです。別のキーを選んでください。"
       },
       "quickSyncControls": {
         "label": "曲ごとのクイック同期コントロールを表示",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "動きを減らす設定がオンのため、モーション歌詞の代わりにビデオステージの歌詞を表示します。",
       "motionDirecting": "AIがモーション演出を作成中…",
       "motionDirectFailed": "AI演出を作成できなかったため、標準の演出で表示します。",
+      "motionDirectionAi": "AI演出",
+      "motionDirectionBuiltIn": "標準演出",
       "motionRedirect": "演出し直す"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "すべて閉じる"
   },
   "syncCreator": {
+    "exportForLocalTrack": "ローカル曲用に書き出す",
+    "localTrackExportErrors": {
+      "invalidFile": "有効なivLyricsカラオケ同期JSONファイルを選択してください。",
+      "missingDuration": "曲の長さを確認できません。曲を再生してから、もう一度お試しください。",
+      "incomplete": "一部の歌詞やボーカルのタイミングが記録されていません。",
+      "timingOutsideTrack": "曲の長さを超えるタイミングが含まれています。"
+    },
     "loginRequired": "カラオケ同期を作成するにはDiscordへのログインが必要です。",
     "title": "カラオケ同期作成",
     "syncGranularityLabel": "同期単位",

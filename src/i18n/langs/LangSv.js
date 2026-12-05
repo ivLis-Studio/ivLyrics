@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Använd standardinställningar",
     "localLyricsTools": "Lokala texter",
     "localLyricsToolsSubtitle": "Lokala spår hålls separerade från ivLyrics-servern. Importera en LRC-fil eller sök i LRCLIB och spara på den här enheten.",
+    "importLocalKaraokeSync": "Importera karaoke-synk som JSON",
+    "importLocalKaraokeSyncHint": "Välj en fil som exporterats för ett lokalt spår i synkredigeraren.",
+    "importLocalKaraokeSyncNeedsLyrics": "Spara först den matchande lokala låttexten.",
     "localLyricsCurrent": "Aktuella lokala texter",
     "importLrcFile": "Importera LRC-fil",
     "import": "Importera",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "All lokal cache rensad",
     "localCacheTrackCleared": "Lokal cache för aktuellt spår har rensats",
     "localLyricsDeleted": "Lokala texter har tagits bort",
+    "localKaraokeSyncImported": "Karaoke-synk har sparats för det lokala spåret.",
+    "localKaraokeSyncLyricsChanged": "Den sparade texten har ändrats. Öppna lokala låttexter igen och gör om importen.",
+    "localKaraokeSync": {
+      "invalidFile": "Välj en giltig JSON-fil för ivLyrics karaoke-synk.",
+      "missingLyrics": "Spara först den matchande lokala låttexten.",
+      "missingVerification": "Textverifiering eller originalets längd saknas. Exportera på nytt för ett lokalt spår.",
+      "lyricsMismatch": "Texten eller radbrytningarna stämmer inte med synkfilen.",
+      "missingDuration": "Det gick inte att kontrollera längden. Spela spåret och försök igen.",
+      "durationMismatch": "Längden skiljer sig med mer än två sekunder. Använd samma version av spåret.",
+      "incomplete": "Tidsmarkeringar saknas för vissa rader eller röster.",
+      "timingOutsideTrack": "Tidsmarkeringar ligger utanför inspelningens längd."
+    },
     "noLocalLyricsToDelete": "Inga lokala texter har sparats för det här spåret",
     "exportSuccessDesc": "Inställningsfilen har sparats.",
     "exportFailed": "Exporten misslyckades",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Markeringsintensitet",
         "desc": "Justera transparensen för inaktiva sångtexter (nedre är svagare)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Instrumentalt spår",
+      "visual": {
+        "label": "Visning av spåret",
+        "desc": "Välj vad som visas i textområdet när ett spår har bekräftats vara helt instrumentalt.",
+        "options": {
+          "wave": "Våganimation",
+          "label": "Etikett för instrumentalt spår",
+          "hidden": "Dolt"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Byt ut helskärmsknapp",
         "info": "Ersätter Spotifys standard helskärmsknapp med ivLyrics helskärm"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Fördröj det aktuella spårets text med 100 ms",
+          "info": "Fördröj det aktuella spårets text med 100 ms. På textsidan eller i helskärm. Standardgenväg: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Tidigarelägg det aktuella spårets text med 100 ms",
+          "info": "Tidigarelägg det aktuella spårets text med 100 ms. På textsidan eller i helskärm. Standardgenväg: Shift+. (>)."
+        },
+        "conflict": "Genvägen används redan. Välj en annan."
       },
       "quickSyncControls": {
         "label": "Visa snabbkontroller för spårsynkronisering",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Minska rörelse är på, så videoscenens låttext visas i stället för rörliga låttexter.",
       "motionDirecting": "AI regisserar animationen …",
       "motionDirectFailed": "AI-regin misslyckades. Den inbyggda regin används.",
+      "motionDirectionAi": "AI-regi",
+      "motionDirectionBuiltIn": "Inbyggd regi",
       "motionRedirect": "Regissera om"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Stäng alla"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Exportera för lokalt spår",
+    "localTrackExportErrors": {
+      "invalidFile": "Välj en giltig JSON-fil för ivLyrics karaoke-synk.",
+      "missingDuration": "Det gick inte att kontrollera längden. Spela spåret och försök igen.",
+      "incomplete": "Tidsmarkeringar saknas för vissa rader eller röster.",
+      "timingOutsideTrack": "Tidsmarkeringar ligger utanför inspelningens längd."
+    },
     "loginRequired": "Discord-inloggning krävs för att skapa karaokesynkronisering.",
     "title": "Skapa Karaoke Sync",
     "syncGranularityLabel": "Synkenhet",

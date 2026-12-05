@@ -27,6 +27,7 @@ export function createLyricsPageRenderer({
             syncType = null,
             syncPoints = null,
             isLoading = false,
+            instrumentalTrackVisual = null,
             showMarketplace = false,
             marketplaceComponent = Object.hasOwn(props, "marketplaceComponent") ? null : getMarketplacePage(),
             onCloseMarketplace = null,
@@ -55,7 +56,7 @@ export function createLyricsPageRenderer({
         } else if (!playbackOnly) {
             content = mode === unsyncedMode && unsynced
                 ? react.createElement(UnsyncedLyricsPage, pageProps)
-                : react.createElement(LyricsUnavailableView, { isLoading });
+                : react.createElement(LyricsUnavailableView, { isLoading, instrumentalTrackVisual });
         }
 
         if (playbackOnly && !showMarketplace) return content;

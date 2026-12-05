@@ -50,6 +50,8 @@ const TOPIC_CHOICES = [
   ["How do I report a bug?", "troubleshooting"],
   ["어시스턴트가 응답을 안 해", "settings-assistant"],
   ["가사로 일본어 공부", "learning-mode"],
+  ["How do I hide the instrumental track animation?", "instrumental-track-visual"],
+  ["연주곡 애니메이션 숨기는 법", "instrumental-track-visual"],
   ["디스코드 계정 연결", "discord-login"],
 ];
 

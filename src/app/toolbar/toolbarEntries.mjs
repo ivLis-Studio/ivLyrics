@@ -1,6 +1,6 @@
 import { formatKeyboardShortcut } from "../../core/keyboardShortcut.mjs";
 import { formatSyncOffset } from "./sync/syncOffsetValues.mjs";
-import { resolveFullscreenShortcut } from "../../features/player/fullscreenShortcutSettings.mjs";
+import { resolvePlayerShortcut } from "../../features/player/fullscreenShortcutSettings.mjs";
 
 export const TOOLBAR_ENTRY_GROUPS = Object.freeze([
   Object.freeze(["mode", "convert", "pronunciationFirst", "sync"]),
@@ -109,7 +109,7 @@ export function buildToolbarEntries({ toolbar, trackLine, offsets, getOptionsTex
       label: translate("menu.fullscreen"),
       ariaLabel: toolbar.isFullscreen ? translate("menu.exitFullscreen") || "Exit Fullscreen" : translate("menu.fullscreen"),
       pressed: !!toolbar.isFullscreen,
-      keys: formatKeyboardShortcut(resolveFullscreenShortcut("fullscreen-key", readVisualSettings()?.["fullscreen-key"])),
+      keys: formatKeyboardShortcut(resolvePlayerShortcut("fullscreen-key", readVisualSettings()?.["fullscreen-key"])),
       tip: () => ({
         title: toolbar.isFullscreen ? translate("menu.exitFullscreen") || "Exit Fullscreen" : translate("menu.fullscreen"),
       }),

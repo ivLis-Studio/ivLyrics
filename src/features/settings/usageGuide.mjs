@@ -99,12 +99,13 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
       "F12 ([[settingsAdvanced.playback.fullscreenShortcut.label]]) opens or closes ivLyrics fullscreen; from another Spotify page it opens ivLyrics first and returns there afterwards.",
       "S opens [[menu.settings]] on the lyrics page or in fullscreen.",
       "In fullscreen: T switches TV mode, 1–5 pick [[vinyl.presentation.standardLabel]], [[vinyl.presentation.compactLabel]], [[vinyl.presentation.vinylLabel]], [[vinyl.presentation.videoLabel]] or [[vinyl.presentation.motionLabel]], L hides or shows the lyrics, and Esc goes back to [[vinyl.presentation.standardLabel]] and then leaves fullscreen.",
+      "Shift+, and Shift+. (< and > on a US keyboard) show the current song’s timed lyrics 100 ms later or earlier on the lyrics page and in fullscreen. Change or clear the keys in [[menu.settings]] › [[tabs.behavior]] › [[settingsAdvanced.playback.title]].",
       "[ and ] move the background video's timing by 0.1 s (with Shift 2 s) while a video plays and the quick sync buttons are shown.",
       "In the settings window, Ctrl+K (⌘K on macOS) or / jumps to the search box.",
       "Change the fullscreen and TV keys in [[menu.settings]] › [[tabs.fullscreen]] ([[settingsAdvanced.playback.fullscreenShortcut.label]], [[settingsAdvanced.fullscreenMode.toggleTvModeKey.desc]]); the Sync Creator keys are in [[tabs.behavior]] › [[settings.syncCreatorSettings.title]].",
     ],
     limits: ["Shortcuts do nothing while you type in a text field or while a dialog is open."],
-    settings: ["fullscreen-key", "toggle-tv-mode-key"],
+    settings: ["fullscreen-key", "toggle-tv-mode-key", "track-sync-decrease-key", "track-sync-increase-key"],
     related: ["fullscreen", "fullscreen-views", "sync-creator-record"],
   },
   {
@@ -128,6 +129,19 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
     ],
     settings: ["karaoke-mode-enabled", "spotify-fake-karaoke-enabled"],
     related: ["lyrics-provider-per-song", "sync-creator"],
+  },
+  {
+    id: "instrumental-track-visual",
+    title: "Change or hide the visual for an instrumental track",
+    questions: ["연주곡 애니메이션 숨기는 법", "연주곡 화면 바꾸고 싶어", "How do I hide the instrumental track animation?", "Can I change the visual for fully instrumental songs?"],
+    access: ["[[menu.settings]] › [[tabs.appearance]] › [[settingsAdvanced.instrumentalTrack.title]]"],
+    steps: [
+      "In [[settingsAdvanced.instrumentalTrack.visual.label]], choose [[settingsAdvanced.instrumentalTrack.visual.options.wave]], [[settingsAdvanced.instrumentalTrack.visual.options.label]], or [[settingsAdvanced.instrumentalTrack.visual.options.hidden]].",
+      "To see the visual beside the album in standard fullscreen, turn off [[settingsAdvanced.fullscreenMode.centerWhenNoLyrics.desc]].",
+    ],
+    needs: ["The lyrics source identifies the entire track as instrumental."],
+    settings: ["instrumental-track-visual", "fullscreen-center-when-no-lyrics"],
+    related: ["fullscreen", "lyrics-mode"],
   },
   {
     id: "translation-pronunciation",
@@ -215,7 +229,7 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
   {
     id: "lyrics-sync-offset",
     title: "Fix lyrics that run early or late (sync offset)",
-    questions: ["가사가 늦게 나와", "가사가 너무 빨라", "가사 싱크가 안 맞아", "싱크 조절 어떻게 해?", "블루투스 이어폰이라 가사가 밀려", "The lyrics are out of sync", "How do I shift the lyrics timing?"],
+    questions: ["가사가 늦게 나와", "가사가 너무 빨라", "가사 싱크가 안 맞아", "싱크 조절 어떻게 해?", "가사 싱크 조절 단축키", "블루투스 이어폰이라 가사가 밀려", "The lyrics are out of sync", "How do I shift the lyrics timing?", "Lyrics sync offset keyboard shortcut"],
     access: [
       "Lyrics page toolbar › [[menu.syncAdjust]]",
       "Quick sync buttons at the bottom left of the lyrics page and fullscreen",
@@ -226,12 +240,13 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
       "[[syncAdjust.globalTitle]]: drag the slider or use the step buttons (up to ±10 seconds) to shift every song, for example to make up for Bluetooth delay.",
       "[[syncAdjust.reset]] at the bottom sets both back to 0.",
       "The quick buttons at the bottom left do the same for the current song; click the value in the middle to reset it. [[settingsAdvanced.playback.quickSyncControls.label]] shows or hides them.",
+      "The [[settingsAdvanced.playback.trackSyncShortcuts.decrease.label]] and [[settingsAdvanced.playback.trackSyncShortcuts.increase.label]] shortcuts also work when the quick buttons are hidden.",
     ],
     limits: [
       "Offsets are saved on this device only and are never submitted. To fix the timing for everyone, submit karaoke sync with the Sync Creator.",
       "[[syncAdjust.trackTitle]] appears only when the song has timed lyrics.",
     ],
-    settings: ["quick-sync-controls-enabled"],
+    settings: ["quick-sync-controls-enabled", "track-sync-decrease-key", "track-sync-increase-key"],
     related: ["sync-creator", "video-timing"],
   },
   // ─── Current Track panel ───────────────────────────────────────────────
@@ -257,7 +272,7 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
   {
     id: "local-file-lyrics",
     title: "Add lyrics to a local file (LRC import or LRCLIB search)",
-    questions: ["로컬 파일 가사 넣는 법", "LRC 파일 넣을 수 있어?", "내 mp3에 가사 붙이기", "How do I add lyrics to a local file?", "Can I import an LRC file?"],
+    questions: ["로컬 파일 가사 넣는 법", "LRC 파일 넣을 수 있어?", "내 mp3에 가사 붙이기", "로컬 파일에 노래방 싱크 복사", "How do I add lyrics to a local file?", "Can I import an LRC file?", "How do I copy karaoke sync to a local file?"],
     access: [
       "While a local file plays: lyrics page toolbar › [[menu.currentTrack]] › [[menu.localLyricsTools]]",
     ],
@@ -265,11 +280,14 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
       "Play the local file in Spotify and open [[menu.currentTrack]] › [[menu.localLyricsTools]].",
       "[[menu.importLrcFile]] › [[menu.import]]: choose an .lrc or .txt file (up to 1 MB).",
       "Or [[menu.searchLrclibLocal]] › [[menu.search]]: search LRCLIB by title or artist and press [[menu.apply]] on a result.",
+      "To copy karaoke timing, play the Spotify catalog track and open [[menu.currentTrack]] › [[syncCreator.buttonTooltip]] › [[syncCreator.progress]]. Choose [[syncCreator.exportForLocalTrack|Export for Local Track]] to save a sync JSON file.",
+      "If your local lyrics have different line breaks, use [[syncCreator.copyLyrics]] and save the text as a .txt file. You can import that file under [[menu.importLrcFile]].",
+      "Play the local file again and choose [[menu.localLyricsTools]] › [[menu.importLocalKaraokeSync|Import Karaoke Sync JSON]]. Choose the saved JSON file. This adds karaoke timing and keeps the existing local LRC and plain lyrics.",
       "The lyrics are saved on this device for that file; [[menu.localLyricsDelete]] removes them.",
     ],
     limits: [
       "Local files never use the ivLyrics server, so these lyrics stay on this device and are not shared.",
-      "Karaoke sync cannot be submitted for local files without a Spotify track id.",
+      "The sync JSON needs complete timing, the same lyric text and line breaks, and a recording duration within two seconds of the Spotify track. Exporting for a local track and importing the JSON are file-only operations.",
       "Clearing the lyrics cache does not remove imported local lyrics; use [[menu.localLyricsDelete]].",
     ],
     related: ["lyrics-provider-per-song", "sync-creator"],

@@ -1,4 +1,6 @@
 import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
+import { TRACK_SYNC_KEY_STEP_MS } from "../../core/trackSyncOffsetEdits.mjs";
+import { TRACK_SYNC_DECREASE_SHORTCUT } from "./fullscreenShortcutSettings.mjs";
 
 const OVERLAY_ID = "lyrics-fullscreen-container";
 const LYRICS_CONTAINER = ".lyrics-lyricsContainer-LyricsContainer";
@@ -12,6 +14,8 @@ const PRESENTATIONS = Object.freeze({
     "5": "motion",
 });
 const DIALOGS = [
+    "dialog[open]",
+    '[aria-modal="true"]:not([aria-hidden="true"])',
     "#ivLyrics-settings-overlay",
     "#ivLyrics-sync-creator-overlay",
     '.ivlyrics-fluent-overlay:not([aria-hidden="true"])',
@@ -30,7 +34,7 @@ function isEditableElement(element) {
     const role = element?.getAttribute?.("role");
     return tag === "input" || tag === "textarea" || tag === "select"
         || element?.isContentEditable || role === "textbox" || role === "combobox"
-        || !!element?.closest?.('[role="textbox"], [role="combobox"]');
+        || !!element?.closest?.('[role="textbox"], [role="combobox"], .monaco-editor, .CodeMirror, .cm-editor');
 }
 
 function getPresentation(event) {
@@ -41,7 +45,7 @@ function getPresentation(event) {
 
 export function createFullscreenShortcutActions({
     document, getPage, isOnLyricsPage, getSettingsOpen, readSetting, writeSetting,
-    getVisualSettings, publishChange, onOrphanedFullscreen, debug,
+    getVisualSettings, getPlayerItem, getTrackOffsets, publishChange, onOrphanedFullscreen, debug,
 }) {
     const getFullscreenOverlay = () => document.getElementById(OVERLAY_ID);
     const isFullscreen = () => {
@@ -101,6 +105,30 @@ export function createFullscreenShortcutActions({
         return true;
     }
 
+    function adjustTrackSync(shortcut, event, chord) {
+        if (!shortcut) return false;
+        // The video controls bind physical brackets, which can produce other symbols on some layouts.
+        if ((event.code === "BracketLeft" || event.code === "BracketRight")
+            && !event.altKey && !event.ctrlKey && !event.metaKey) return false;
+        const page = getPage();
+        const item = getPlayerItem();
+        const uri = item?.uri;
+        // Spotify uses < and > to change spoken audio playback speed.
+        const mediaUri = item?.metadata?.["pointer.uri"] || uri;
+        if (!uri || ((chord === "shift+," || chord === "shift+.")
+            && !/^spotify:(?:track|local):/.test(mediaUri))) return false;
+        const isCurrent = () => getPage() === page && (isOnLyricsPage() || isFullscreen())
+            && getPlayerItem()?.uri === uri && page?.state?.uri === uri
+            && page.containerRef?.current?.dataset?.ivlyricsTrackSyncUri === uri;
+        if (!isCurrent()) return false;
+
+        const step = shortcut === TRACK_SYNC_DECREASE_SHORTCUT ? -TRACK_SYNC_KEY_STEP_MS : TRACK_SYNC_KEY_STEP_MS;
+        void getTrackOffsets().stepOffset(uri, step, isCurrent).catch(error => {
+            debug("[ivLyrics] Failed to adjust track sync offset:", error);
+        });
+        return true;
+    }
+
     function cleanupOrphanedFullscreen() {
         const page = getPage();
         if (page?.fullscreenController?.close?.({ immediate: true })) return;
@@ -115,6 +143,6 @@ export function createFullscreenShortcutActions({
 
     return {
         isFullscreen, toggleTvMode: () => setTvMode(!isTvMode()), ignoreShortcut, hasOpenDialog,
-        readPageShortcut, handlePageShortcut, cleanupOrphanedFullscreen,
+        readPageShortcut, handlePageShortcut, adjustTrackSync, cleanupOrphanedFullscreen,
     };
 }

@@ -97,3 +97,83 @@ test("a new playback ID for the same URI discards prediction and pending discont
   assert.equal(replay.source, "player-state");
   h.destroy();
 });
+
+test("the clock follows the incoming Mix track's reported rate through the return to normal tempo", () => {
+  const h = createHarness();
+  h.clock.getSnapshot();
+  h.advance(16);
+  h.state.item = { uri: "spotify:track:mixed", metadata: {} };
+  h.state.playbackId = "mixed-playback";
+  h.state.speed = 1.25;
+  h.setPosition(400);
+  assert.equal(h.clock.getSnapshot().position, 400);
+  for (let frame = 1; frame <= 30; frame++) {
+    h.advance(20);
+    assert.equal(h.clock.getSnapshot().position, 400 + frame * 25);
+  }
+  h.state.speed = 0.8;
+  h.setPosition(1150);
+  assert.equal(h.clock.getSnapshot().playbackRate, 0.8);
+  h.advance(2_000);
+  assert.equal(h.clock.getSnapshot().position, 2750);
+  h.state.speed = 1;
+  h.setPosition(2750);
+  h.clock.getSnapshot();
+  h.advance(40);
+  assert.equal(h.clock.getSnapshot().position, 2790);
+  h.destroy();
+});
+
+test("native Mix positions supply the rate while public playback state still reports 1×", async () => {
+  const h = createHarness();
+  let time = 0;
+  let nativeRate = 1.2;
+  let position = 400;
+  let poll;
+  h.state.speed = 1;
+  h.state.positionAsOfTimestamp = position;
+  const clock = createSpotifyPlaybackClock({
+    Player: { data: h.state },
+    Platform: {
+      PlayerAPI: {
+        _state: h.state,
+        _contextPlayer: { getPositionState: async () => ({ position }) },
+      },
+      PlaybackAPI: { _isLocal: true },
+    },
+  }, {
+    now: () => time,
+    wallNow: () => 1000000 + time,
+    schedule(callback) { poll = callback; return callback; },
+    cancel() { poll = undefined; },
+  });
+  clock.start();
+  await Promise.resolve();
+  assert.equal(clock.getSnapshot().position, 400);
+  for (let i = 0; i < 24; i++) {
+    time += 50;
+    position += 50 * nativeRate;
+    poll();
+    await Promise.resolve();
+    clock.getSnapshot();
+  }
+  assert.equal(clock.getSnapshot().playbackRate, 1.2);
+  const before = clock.getSnapshot().position;
+  time += 30;
+  const betweenSamples = clock.getSnapshot();
+  assert.equal(betweenSamples.source, "local-position-state");
+  assert.ok(Math.abs(betweenSamples.position - (position + 36)) < 4);
+  assert.ok(Math.abs(betweenSamples.position - before - 36) < 1);
+
+  h.state.playbackId = "next-playback";
+  h.state.positionAsOfTimestamp = position = 75;
+  h.state.timestamp = 1000000 + time;
+  nativeRate = 1;
+  poll();
+  await Promise.resolve();
+  const next = clock.getSnapshot();
+  assert.equal(next.playbackRate, 1);
+  assert.equal(next.position, 75);
+  clock.destroy();
+  h.destroy();
+});

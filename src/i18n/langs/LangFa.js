@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "استفاده از تنظیمات پیش‌فرض",
     "localLyricsTools": "متن ترانه محلی",
     "localLyricsToolsSubtitle": "آهنگ‌های محلی از سرور ivLyrics جدا می‌مانند. یک فایل LRC وارد کنید یا در LRCLIB جستجو کنید و روی این دستگاه ذخیره کنید.",
+    "importLocalKaraokeSync": "وارد کردن JSON همگام‌سازی کارائوکه",
+    "importLocalKaraokeSyncHint": "فایلی را انتخاب کنید که در ویرایشگر همگام‌سازی برای قطعهٔ محلی صادر شده است.",
+    "importLocalKaraokeSyncNeedsLyrics": "ابتدا متن ترانهٔ محلیِ مطابق را ذخیره کنید.",
     "localLyricsCurrent": "متن محلی فعلی",
     "importLrcFile": "وارد کردن فایل LRC",
     "import": "وارد کردن",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "تمام کش محلی حذف شد",
     "localCacheTrackCleared": "کش محلی آهنگ فعلی حذف شد",
     "localLyricsDeleted": "متن ترانه محلی حذف شد",
+    "localKaraokeSyncImported": "همگام‌سازی کارائوکه برای این قطعهٔ محلی ذخیره شد.",
+    "localKaraokeSyncLyricsChanged": "متن ذخیره‌شده تغییر کرده است. متن ترانهٔ محلی را دوباره باز کنید و فایل را وارد کنید.",
+    "localKaraokeSync": {
+      "invalidFile": "یک فایل JSON معتبر برای همگام‌سازی کارائوکهٔ ivLyrics انتخاب کنید.",
+      "missingLyrics": "ابتدا متن ترانهٔ محلیِ مطابق را ذخیره کنید.",
+      "missingVerification": "اطلاعات بررسی متن یا مدت نسخهٔ اصلی موجود نیست. دوباره برای قطعهٔ محلی خروجی بگیرید.",
+      "lyricsMismatch": "متن یا شکست سطرها با فایل همگام‌سازی مطابقت ندارد.",
+      "missingDuration": "مدت قطعه مشخص نیست. قطعه را پخش کنید و دوباره امتحان کنید.",
+      "durationMismatch": "مدت ضبط بیش از دو ثانیه فرق دارد. از همان نسخهٔ قطعه استفاده کنید.",
+      "incomplete": "زمان‌بندی بعضی سطرها یا صداها ناقص است.",
+      "timingOutsideTrack": "برخی زمان‌ها خارج از مدت ضبط هستند."
+    },
     "noLocalLyricsToDelete": "متن ترانه محلی برای این آهنگ ذخیره نشده است",
     "exportSuccessDesc": "فایل تنظیمات ذخیره شد.",
     "exportFailed": "صادر کردن تنظیمات ناموفق بود",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "شدت هایلایت",
         "desc": "تنظیم شفافیت متن‌های غیرفعال (کمتر = کم‌رنگ‌تر)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "قطعهٔ بی‌کلام",
+      "visual": {
+        "label": "نمایش قطعه",
+        "desc": "انتخاب کنید وقتی قطعه‌ای کاملاً بی‌کلام تشخیص داده می‌شود چه چیزی در بخش متن ترانه نمایش داده شود.",
+        "options": {
+          "wave": "موج متحرک",
+          "label": "برچسب قطعهٔ بی‌کلام",
+          "hidden": "پنهان"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "جایگزینی دکمه تمام صفحه",
         "info": "جایگزینی دکمه پیش‌فرض تمام صفحه Spotify با تمام صفحه ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "نمایش متن قطعهٔ فعلی با ۱۰۰ میلی‌ثانیه تأخیر",
+          "info": "نمایش متن قطعهٔ فعلی با ۱۰۰ میلی‌ثانیه تأخیر. در صفحهٔ متن یا تمام‌صفحه. میان‌بر پیش‌فرض: Shift+, (<)."
+        },
+        "increase": {
+          "label": "نمایش متن قطعهٔ فعلی ۱۰۰ میلی‌ثانیه زودتر",
+          "info": "نمایش متن قطعهٔ فعلی ۱۰۰ میلی‌ثانیه زودتر. در صفحهٔ متن یا تمام‌صفحه. میان‌بر پیش‌فرض: Shift+. (>)."
+        },
+        "conflict": "این میان‌بر در حال استفاده است. میان‌بر دیگری انتخاب کنید."
       },
       "quickSyncControls": {
         "label": "نمایش کنترل‌های سریع همگام‌سازی آهنگ",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "کاهش حرکت روشن است، بنابراین به‌جای متن متحرک، متن صحنهٔ ویدیو نمایش داده می‌شود.",
       "motionDirecting": "هوش مصنوعی در حال کارگردانی حرکت است…",
       "motionDirectFailed": "کارگردانی هوش مصنوعی ناموفق بود؛ از کارگردانی داخلی استفاده می‌شود.",
+      "motionDirectionAi": "کارگردانی هوش مصنوعی",
+      "motionDirectionBuiltIn": "کارگردانی داخلی",
       "motionRedirect": "کارگردانی دوباره"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "بستن همه"
   },
   "syncCreator": {
+    "exportForLocalTrack": "خروجی برای قطعهٔ محلی",
+    "localTrackExportErrors": {
+      "invalidFile": "یک فایل JSON معتبر برای همگام‌سازی کارائوکهٔ ivLyrics انتخاب کنید.",
+      "missingDuration": "مدت قطعه مشخص نیست. قطعه را پخش کنید و دوباره امتحان کنید.",
+      "incomplete": "زمان‌بندی بعضی سطرها یا صداها ناقص است.",
+      "timingOutsideTrack": "برخی زمان‌ها خارج از مدت ضبط هستند."
+    },
     "loginRequired": "برای ساخت همگام‌سازی کارائوکه باید وارد دیسکورد شوید.",
     "title": "ایجاد سینک کارائوکه",
     "syncGranularityLabel": "واحد همگام‌سازی",

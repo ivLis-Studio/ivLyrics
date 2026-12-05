@@ -3,7 +3,7 @@ import {
   normalizeIvLyricsPronunciationNotation,
 } from "../lyrics/translationPreferences.mjs";
 import { normalizeFullscreenFocusPresentation } from "../features/fullscreen/fullscreenPresentation.mjs";
-import { resolveFullscreenShortcut } from "../features/player/fullscreenShortcutSettings.mjs";
+import { PLAYER_SHORTCUT_DEFAULTS, resolvePlayerShortcut } from "../features/player/fullscreenShortcutSettings.mjs";
 import { IV_LYRICS_DEFAULT_SPEAKER_COLOR_SETTINGS } from "../lyrics/speakerColors.mjs";
 
 const visualKey = (key) => "ivLyrics:visual:" + key;
@@ -102,6 +102,7 @@ export function createAppConfig({ storage, readI18n = () => undefined }) {
     "album-bg-blur": readValue("album-bg-blur", "20"),
     "reduce-motion": readFlag("reduce-motion", false),
     "performance-frame-rate": readNumber("performance-frame-rate", 60),
+    "instrumental-track-visual": readValue("instrumental-track-visual", "wave"),
     "instrumental-break-icon": readValue("instrumental-break-icon", "equalizer"),
     "instrumental-break-show-label": readFlag("instrumental-break-show-label", false),
     "instrumental-break-auto-detect": readFlag("instrumental-break-auto-detect", true),
@@ -236,8 +237,7 @@ export function createAppConfig({ storage, readI18n = () => undefined }) {
     "pronunciation-karaoke-fill": readFlag("pronunciation-karaoke-fill", false),
     "global-sync-offset": readNumber("global-sync-offset", 0),
     "quick-sync-controls-enabled": readFlag("quick-sync-controls-enabled", true),
-    "fullscreen-key": resolveFullscreenShortcut("fullscreen-key", readItem("fullscreen-key")),
-    "toggle-tv-mode-key": resolveFullscreenShortcut("toggle-tv-mode-key", readItem("toggle-tv-mode-key")),
+    ...Object.fromEntries(Object.keys(PLAYER_SHORTCUT_DEFAULTS).map(name => [name, resolvePlayerShortcut(name, readItem(name))])),
     "synced-compact": readFlag("synced-compact"),
     // 메타데이터 번역 (제목/아티스트)
     "translate-metadata": readFlag("translate-metadata", false),

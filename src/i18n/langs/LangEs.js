@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Usar configuración predeterminada",
     "localLyricsTools": "Letras locales",
     "localLyricsToolsSubtitle": "Las pistas locales permanecen separadas del servidor de ivLyrics. Importa un archivo LRC o busca en LRCLIB y guárdalo en este dispositivo.",
+    "importLocalKaraokeSync": "Importar JSON de sincronización de karaoke",
+    "importLocalKaraokeSyncHint": "Elige un archivo exportado para una pista local desde el editor de sincronización.",
+    "importLocalKaraokeSyncNeedsLyrics": "Guarda primero la letra local que coincida.",
     "localLyricsCurrent": "Letras locales actuales",
     "importLrcFile": "Importar archivo LRC",
     "import": "Importar",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Toda la caché local eliminada",
     "localCacheTrackCleared": "Caché local de la pista actual eliminada",
     "localLyricsDeleted": "Letras locales eliminadas",
+    "localKaraokeSyncImported": "Sincronización de karaoke guardada para esta pista local.",
+    "localKaraokeSyncLyricsChanged": "La letra guardada ha cambiado. Vuelve a abrir Letras locales y repite la importación.",
+    "localKaraokeSync": {
+      "invalidFile": "Elige un archivo JSON válido de sincronización de karaoke de ivLyrics.",
+      "missingLyrics": "Guarda primero la letra local que coincida.",
+      "missingVerification": "Falta la verificación de la letra o la duración original. Vuelve a exportar para una pista local.",
+      "lyricsMismatch": "La letra o los saltos de línea no coinciden con el archivo de sincronización.",
+      "missingDuration": "No se pudo comprobar la duración. Reproduce la pista e inténtalo de nuevo.",
+      "durationMismatch": "La duración difiere en más de dos segundos. Usa la misma versión de la pista.",
+      "incomplete": "Faltan tiempos en algunas líneas o voces.",
+      "timingOutsideTrack": "Hay tiempos fuera de la duración de la grabación."
+    },
     "noLocalLyricsToDelete": "No hay letras locales guardadas para esta pista",
     "exportSuccessDesc": "El archivo de configuración se guardó.",
     "exportFailed": "Error al exportar configuración",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Intensidad de resaltado",
         "desc": "Ajusta la transparencia de las letras inactivas (más bajo es más tenue)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Pista instrumental",
+      "visual": {
+        "label": "Visualización de la pista",
+        "desc": "Elige qué aparece en el área de letras cuando se confirma que una pista es completamente instrumental.",
+        "options": {
+          "wave": "Animación de ondas",
+          "label": "Etiqueta de pista instrumental",
+          "hidden": "Oculta"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Reemplazar botón pantalla completa",
         "info": "Reemplaza el botón de pantalla completa predeterminado con ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Retrasar 100 ms la letra de la pista actual",
+          "info": "Retrasar 100 ms la letra de la pista actual. En la página de letras o en pantalla completa. Atajo predeterminado: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Adelantar 100 ms la letra de la pista actual",
+          "info": "Adelantar 100 ms la letra de la pista actual. En la página de letras o en pantalla completa. Atajo predeterminado: Shift+. (>)."
+        },
+        "conflict": "Este atajo ya está en uso. Elige otro."
       },
       "quickSyncControls": {
         "label": "Mostrar controles rápidos de sincronización de pista",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Reducir movimiento está activado, así que se muestra la letra del escenario de video en lugar de las letras en movimiento.",
       "motionDirecting": "La IA está dirigiendo la animación…",
       "motionDirectFailed": "La dirección con IA falló. Se usa la dirección integrada.",
+      "motionDirectionAi": "Dirección por IA",
+      "motionDirectionBuiltIn": "Dirección integrada",
       "motionRedirect": "Volver a dirigir"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Cerrar todo"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Exportar para una pista local",
+    "localTrackExportErrors": {
+      "invalidFile": "Elige un archivo JSON válido de sincronización de karaoke de ivLyrics.",
+      "missingDuration": "No se pudo comprobar la duración. Reproduce la pista e inténtalo de nuevo.",
+      "incomplete": "Faltan tiempos en algunas líneas o voces.",
+      "timingOutsideTrack": "Hay tiempos fuera de la duración de la grabación."
+    },
     "loginRequired": "Se requiere iniciar sesión en Discord para crear sincronización de karaoke.",
     "title": "Crear sincronización Karaoke",
     "syncGranularityLabel": "Unidad de sincronización",

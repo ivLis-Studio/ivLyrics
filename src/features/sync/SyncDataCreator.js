@@ -99,7 +99,7 @@ import {
 import { createSyncCreatorEditorLifetime } from '#ivlyrics/features/sync/syncCreatorEditorLifetime.mjs';
 import { hasPublishedSyncLines } from '#ivlyrics/features/sync/syncCreatorLoadedSource.mjs';
 import { createSyncCreatorEditorCommands } from '#ivlyrics/features/sync/syncCreatorEditorCommands.mjs';
-import { exportSyncCreatorFile } from '#ivlyrics/features/sync/syncCreatorFileTransfer.mjs';
+import { canExportSyncCreatorForLocalTrack, exportSyncCreatorFile, exportSyncCreatorFileForLocalTrack } from '#ivlyrics/features/sync/syncCreatorFileTransfer.mjs';
 import { commitSyncCreatorFileImport } from '#ivlyrics/features/sync/syncCreatorSessionReplacement.mjs';
 import { useSyncCreatorVisibility } from '#ivlyrics/features/sync/syncCreatorVisibility.mjs';
 import { useSyncCreatorLivePreview } from '#ivlyrics/features/sync/syncCreatorLivePreview.mjs';
@@ -1194,6 +1194,20 @@ export function createSyncDataCreator({
 			}
 		}, [lyricsText]);
 
+		const exportLocalTrackSyncData = canExportSyncCreatorForLocalTrack(trackUri) ? () => exportSyncCreatorFileForLocalTrack({
+			syncData,
+			isDraftCurrent: captureEditorDraftOwnership(),
+			track: { uri: trackUri, title: trackName, artist: artistName, id: trackId, durationMs: trackDurationMs },
+			lyrics: { text: lyricsText, chars: lyricsFullTextChars, language: lyricsLanguage },
+			timing: {
+				materialize: materializeSyncCreatorParallelDrafts, attachSource: attachSelectedLrclibSource,
+				validate: assertValidSyncCreatorSyncData, compact: compactSyncCreatorSyncData,
+			},
+			files: Utils,
+			toast: Toast,
+			translate: key => I18n.t(key),
+		}) : null;
+
 		const copyLrclibCandidateId = useCallback((candidateOrId, event) =>
 			copySyncCreatorLrclibCandidateId(candidateOrId, event, {
 				writeClipboardText: id => navigator.clipboard.writeText(id), i18n: I18n, toast: Toast,
@@ -1529,7 +1543,7 @@ export function createSyncDataCreator({
 					renderSyncCreatorProgressPanel({
 						react, i18n: I18n, styles: s, lyricsText, lineCount: lyricsLines.length, completedLines, syncedChars, totalChars,
 						mode, currentLineIndex, syncData, isCurrentLineSynced,
-						actions: { goToFirstLine, toggleMode, copyAllLyrics, exportSyncData, importSyncData, deleteCurrentLineSync, resetFromStart },
+						actions: { goToFirstLine, toggleMode, copyAllLyrics, exportSyncData, exportLocalTrackSyncData, importSyncData, deleteCurrentLineSync, resetFromStart },
 					}),
 					renderSyncCreatorShortcutGuide({
 						react, i18n: I18n, styles: s, lyricsText, syncGranularityRecordingHint, syncCreatorShortcutSettings,

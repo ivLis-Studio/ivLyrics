@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Usa impostazioni predefinite",
     "localLyricsTools": "Testi locali",
     "localLyricsToolsSubtitle": "I brani locali restano separati dal server ivLyrics. Importa un file LRC o cerca su LRCLIB e salvalo su questo dispositivo.",
+    "importLocalKaraokeSync": "Importa sincronizzazione karaoke JSON",
+    "importLocalKaraokeSyncHint": "Seleziona un file esportato per un brano locale nell’editor di sincronizzazione.",
+    "importLocalKaraokeSyncNeedsLyrics": "Salva prima il testo locale corrispondente.",
     "localLyricsCurrent": "Testi locali attuali",
     "importLrcFile": "Importa file LRC",
     "import": "Importa",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Tutta la cache locale eliminata",
     "localCacheTrackCleared": "Cache locale del brano corrente eliminata",
     "localLyricsDeleted": "Testi locali eliminati",
+    "localKaraokeSyncImported": "Sincronizzazione karaoke salvata per questo brano locale.",
+    "localKaraokeSyncLyricsChanged": "Il testo salvato è cambiato. Riapri Testi locali e ripeti l’importazione.",
+    "localKaraokeSync": {
+      "invalidFile": "Scegli un file JSON di sincronizzazione karaoke ivLyrics valido.",
+      "missingLyrics": "Salva prima il testo locale corrispondente.",
+      "missingVerification": "Manca la verifica del testo o la durata originale. Esporta di nuovo per il brano locale.",
+      "lyricsMismatch": "Il testo o le interruzioni di riga non corrispondono al file di sincronizzazione.",
+      "missingDuration": "Impossibile verificare la durata. Riproduci il brano e riprova.",
+      "durationMismatch": "Le durate differiscono di oltre due secondi. Usa la stessa versione del brano.",
+      "incomplete": "Manca la sincronizzazione di alcune righe o voci.",
+      "timingOutsideTrack": "Alcuni tempi superano la durata della registrazione."
+    },
     "noLocalLyricsToDelete": "Nessun testo locale salvato per questo brano",
     "exportSuccessDesc": "File impostazioni salvato.",
     "exportFailed": "Esportazione impostazioni fallita",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Intensità evidenziazione",
         "desc": "Regola la trasparenza del testo inattivo (più basso è più tenue)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Brano strumentale",
+      "visual": {
+        "label": "Visualizzazione del brano",
+        "desc": "Scegli cosa mostrare nell’area del testo quando un brano è confermato come interamente strumentale.",
+        "options": {
+          "wave": "Animazione a onde",
+          "label": "Etichetta del brano strumentale",
+          "hidden": "Nascosta"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Sostituisci pulsante schermo intero",
         "info": "Sostituisce il pulsante schermo intero predefinito di Spotify con ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Ritarda di 100 ms il testo del brano corrente",
+          "info": "Ritarda di 100 ms il testo del brano corrente. Nella pagina del testo o a schermo intero. Scorciatoia predefinita: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Anticipa di 100 ms il testo del brano corrente",
+          "info": "Anticipa di 100 ms il testo del brano corrente. Nella pagina del testo o a schermo intero. Scorciatoia predefinita: Shift+. (>)."
+        },
+        "conflict": "Questa scorciatoia è già in uso. Scegline un’altra."
       },
       "quickSyncControls": {
         "label": "Mostra i controlli rapidi di sincronizzazione della traccia",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Riduci movimento è attivo, quindi viene mostrato il testo del palco video al posto dei testi in movimento.",
       "motionDirecting": "L’IA sta curando la regia dell’animazione…",
       "motionDirectFailed": "La regia IA non è riuscita. Viene usata la regia integrata.",
+      "motionDirectionAi": "Regia IA",
+      "motionDirectionBuiltIn": "Regia integrata",
       "motionRedirect": "Rifai la regia"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Chiudi tutto"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Esporta per brano locale",
+    "localTrackExportErrors": {
+      "invalidFile": "Scegli un file JSON di sincronizzazione karaoke ivLyrics valido.",
+      "missingDuration": "Impossibile verificare la durata. Riproduci il brano e riprova.",
+      "incomplete": "Manca la sincronizzazione di alcune righe o voci.",
+      "timingOutsideTrack": "Alcuni tempi superano la durata della registrazione."
+    },
     "loginRequired": "Per creare la sincronizzazione karaoke è richiesto l'accesso con Discord.",
     "title": "Crea Sync Karaoke",
     "syncGranularityLabel": "Unità di sincronizzazione",

@@ -11,6 +11,8 @@ const DEFAULT_SMOOTHING_TIME_CONSTANT_MS = 300;
 const DEFAULT_MAX_CORRECTION_RATE = 0.3;
 const DEFAULT_LOCAL_SAMPLE_INTERVAL_MS = 50;
 const DEFAULT_IDLE_SAMPLE_INTERVAL_MS = 500;
+const MIX_RATE_SAMPLE_MS = 250;
+const MIX_RATE_STALE_MS = 1000;
 
 const toFiniteNumber = (value, fallback = Number.NaN) => {
     const numeric = Number(value);
@@ -20,6 +22,12 @@ const toFiniteNumber = (value, fallback = Number.NaN) => {
 const toNonNegativeNumber = (value, fallback = 0) => {
     const numeric = toFiniteNumber(value, fallback);
     return Math.max(0, numeric);
+};
+
+const toPlaybackRate = (value) => {
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return 1;
+    const rate = toFiniteNumber(value);
+    return rate >= 0 ? rate : 1;
 };
 
 const getPlayerItem = (playerData, playerState) => (
@@ -165,6 +173,7 @@ const createPlaybackClock = (options = {}) => {
     let currentIdentityKey = "";
     let playbackIdentity = { uri: "", playbackId: "", key: "" };
     let localAnchor = null;
+    let mixRateSample = null;
     let lastStateReading = null;
     let pendingStateDiscontinuity = null;
     let lastSnapshot = null;
@@ -204,6 +213,10 @@ const createPlaybackClock = (options = {}) => {
             isPlaying,
             duration,
             isLocal: !!options.isLocalPlayback?.(),
+            playbackRate: toPlaybackRate(playerState?.speed ?? (
+                getPlayerItem(playerData, null)?.uri === uri ? playerData?.speed : undefined
+            )),
+            automix: isAutomixPlayback(playerData, playerState),
         };
     };
 
@@ -224,9 +237,8 @@ const createPlaybackClock = (options = {}) => {
         if (context.isPlaying && (!Number.isFinite(timestamp) || timestamp <= 0)) {
             return Number.NaN;
         }
-        const speed = Math.max(0, toFiniteNumber(state?.speed, 1));
         const elapsed = context.isPlaying && Number.isFinite(timestamp) && timestamp > 0
-            ? Math.max(0, currentWallTime - timestamp) * speed
+            ? Math.max(0, currentWallTime - timestamp) * context.playbackRate
             : 0;
         return clampToDuration(basePosition + elapsed, context.duration);
     };
@@ -243,6 +255,7 @@ const createPlaybackClock = (options = {}) => {
         if (localAnchor?.identityKey !== identityKey) {
             localAnchor = null;
         }
+        if (mixRateSample?.identityKey !== identityKey) mixRateSample = null;
         lastStateReading = null;
         pendingStateDiscontinuity = null;
         forceSnap = true;
@@ -254,6 +267,7 @@ const createPlaybackClock = (options = {}) => {
         lastStateReading.position = position;
         lastStateReading.sampledAt = sampledAt;
         lastStateReading.isPlaying = context.isPlaying;
+        lastStateReading.playbackRate = context.playbackRate;
         pendingStateDiscontinuity = null;
         return position;
     };
@@ -270,7 +284,7 @@ const createPlaybackClock = (options = {}) => {
 
         const elapsed = Math.max(0, sampledAt - lastStateReading.sampledAt);
         const expected = lastStateReading.position + (
-            lastStateReading.isPlaying && context.isPlaying ? elapsed : 0
+            lastStateReading.isPlaying && context.isPlaying ? elapsed * lastStateReading.playbackRate : 0
         );
         const drift = position - expected;
         if (Math.abs(drift) < discontinuityThresholdMs) {
@@ -284,7 +298,7 @@ const createPlaybackClock = (options = {}) => {
         const pendingExpected = pendingStateDiscontinuity?.identityKey === context.identityKey
             ? pendingStateDiscontinuity.position + (
                 pendingStateDiscontinuity.isPlaying && context.isPlaying
-                    ? Math.max(0, sampledAt - pendingStateDiscontinuity.sampledAt)
+                    ? Math.max(0, sampledAt - pendingStateDiscontinuity.sampledAt) * pendingStateDiscontinuity.playbackRate
                     : 0
             )
             : Number.NaN;
@@ -305,6 +319,7 @@ const createPlaybackClock = (options = {}) => {
 
         if (discontinuityConfirmed) {
             localAnchor = null;
+            mixRateSample = null;
             forceSnap = true;
             return acceptStateReading(context, position, sampledAt);
         }
@@ -317,22 +332,23 @@ const createPlaybackClock = (options = {}) => {
                 ? pendingStateDiscontinuity.detectedAt
                 : sampledAt,
             direction,
-            isPlaying: context.isPlaying
+            isPlaying: context.isPlaying,
+            playbackRate: context.playbackRate,
         };
         return clampToDuration(expected, context.duration);
     };
 
-    const getLocalAnchorProgress = (context, sampledAt) => {
+    const getLocalAnchorProgress = (context, playbackRate, sampledAt) => {
         if (!localAnchor || localAnchor.identityKey !== context.identityKey) {
             return Number.NaN;
         }
         const elapsed = context.isPlaying
-            ? Math.max(0, sampledAt - localAnchor.sampledAt)
+            ? Math.max(0, sampledAt - localAnchor.sampledAt) * playbackRate
             : 0;
         return clampToDuration(localAnchor.position + elapsed, context.duration);
     };
 
-    const normalizeProgress = (context, measured, sampledAt) => {
+    const normalizeProgress = (context, measured, playbackRate, sampledAt) => {
         const safeMeasured = clampToDuration(measured, context.duration);
         if (forceSnap || lastSnapshot?.identityKey !== context.identityKey || !context.isPlaying) {
             forceSnap = false;
@@ -340,7 +356,8 @@ const createPlaybackClock = (options = {}) => {
         }
 
         const elapsed = Math.max(0, sampledAt - lastSnapshot.sampledAt);
-        let predicted = lastSnapshot.position + (lastSnapshot.isPlaying ? elapsed : 0);
+        const advance = lastSnapshot.isPlaying ? elapsed * playbackRate : 0;
+        let predicted = lastSnapshot.position + advance;
         const error = safeMeasured - predicted;
 
         if (Math.abs(error) >= snapThresholdMs) {
@@ -350,7 +367,7 @@ const createPlaybackClock = (options = {}) => {
             const correction = error * alpha;
             // Playing, the position keeps moving forward at a steady pace
             // while it converges; it never stops or runs backwards.
-            const limit = lastSnapshot.isPlaying ? elapsed * maxCorrectionRate : Infinity;
+            const limit = lastSnapshot.isPlaying ? advance * maxCorrectionRate : Infinity;
             predicted += Math.max(-limit, Math.min(limit, correction));
         }
 
@@ -365,7 +382,6 @@ const createPlaybackClock = (options = {}) => {
         const sampledAt = now();
         const currentWallTime = wallNow();
         const context = readContext();
-        const automix = isAutomixPlayback(context.playerData, context.playerState);
         const djNarration = isDjNarrationPlayback(context.playerData, context.playerState);
         if (context.identityKey !== currentIdentityKey) {
             resetIdentityState(context.identityKey);
@@ -373,8 +389,9 @@ const createPlaybackClock = (options = {}) => {
 
         const stateProgress = getStateProgress(context, currentWallTime);
         const observedProgress = observeStateProgress(context, stateProgress, sampledAt);
+        const localRate = context.automix && context.playbackRate === 1 ? (localAnchor?.rate ?? 1) : context.playbackRate;
         const localProgress = context.isLocal
-            ? getLocalAnchorProgress(context, sampledAt)
+            ? getLocalAnchorProgress(context, localRate, sampledAt)
             : Number.NaN;
 
         let measured = localProgress;
@@ -394,7 +411,8 @@ const createPlaybackClock = (options = {}) => {
             source = "unavailable";
         }
 
-        const position = normalizeProgress(context, measured, sampledAt);
+        const playbackRate = source === "local-position-state" ? localRate : context.playbackRate;
+        const position = normalizeProgress(context, measured, playbackRate, sampledAt);
         const item = context.playerState?.item || null;
         // The last published position is also the next prediction's anchor.
         // Snapshot callers receive copies, so the internal record can be reused.
@@ -407,7 +425,8 @@ const createPlaybackClock = (options = {}) => {
         lastSnapshot.duration = context.duration;
         lastSnapshot.isPlaying = context.isPlaying;
         lastSnapshot.isLocal = context.isLocal;
-        lastSnapshot.automix = automix;
+        lastSnapshot.automix = context.automix;
+        lastSnapshot.playbackRate = playbackRate;
         lastSnapshot.djNarration = djNarration;
         lastSnapshot.source = source;
         lastSnapshot.sampledAt = sampledAt;
@@ -423,11 +442,38 @@ const createPlaybackClock = (options = {}) => {
         }, delay);
     };
 
+    // Native position samples can reveal beat-matching even when Spotify's
+    // general player state still reports 1×. Compare them over a window long
+    // enough to absorb polling jitter, and discard seeks and stale samples.
+    const observeLocalMixRate = (context, position, sampledAt) => {
+        if (!context.automix || !context.isPlaying || context.playbackRate !== 1) {
+            mixRateSample = null;
+            return 1;
+        }
+
+        const previous = mixRateSample;
+        const elapsed = sampledAt - (previous?.sampledAt ?? sampledAt);
+        let rate = 1;
+        if (previous?.identityKey === context.identityKey && elapsed <= MIX_RATE_STALE_MS) {
+            const distance = position - previous.position;
+            const looksLikeSeek = distance < 0 || Math.abs(distance - elapsed * previous.rate) >= discontinuityThresholdMs;
+            if (!looksLikeSeek) {
+                if (elapsed < MIX_RATE_SAMPLE_MS) return previous.rate;
+                const estimate = distance / elapsed;
+                if (estimate >= 0.5 && estimate <= 2 && Math.abs(estimate - 1) >= 0.04) rate = estimate;
+            }
+        }
+        mixRateSample = { identityKey: context.identityKey, position, sampledAt, rate };
+        return rate;
+    };
+
     const pollLocalPosition = async () => {
         if (destroyed || pollPending) return;
 
         const before = readContext();
         if (!before.isLocal || typeof options.getLocalPositionState !== "function") {
+            localAnchor = null;
+            mixRateSample = null;
             scheduleNextPoll(idleSampleIntervalMs);
             return;
         }
@@ -442,6 +488,7 @@ const createPlaybackClock = (options = {}) => {
             if (
                 before.identityKey &&
                 before.identityKey === after.identityKey &&
+                after.isLocal &&
                 requestGeneration === sampleGeneration
             ) {
                 const position = toFiniteNumber(result?.position ?? result);
@@ -458,7 +505,8 @@ const createPlaybackClock = (options = {}) => {
                         localAnchor = {
                             identityKey: after.identityKey,
                             position: sampledPosition,
-                            sampledAt
+                            sampledAt,
+                            rate: observeLocalMixRate(after, sampledPosition, sampledAt),
                         };
                     }
                 }
@@ -485,6 +533,7 @@ const createPlaybackClock = (options = {}) => {
     const invalidate = () => {
         sampleGeneration += 1;
         localAnchor = null;
+        mixRateSample = null;
         lastStateReading = null;
         pendingStateDiscontinuity = null;
         forceSnap = true;
@@ -502,6 +551,7 @@ const createPlaybackClock = (options = {}) => {
             pollTimer = null;
         }
         localAnchor = null;
+        mixRateSample = null;
         lastStateReading = null;
         pendingStateDiscontinuity = null;
         lastSnapshot = null;

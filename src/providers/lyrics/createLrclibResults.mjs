@@ -80,7 +80,8 @@ export function createLrclibResults({ matcher, parseTrackMetadata, debug }) {
             result.lrclibSource = syncSource;
         }
 
-        if (candidate.instrumental) {
+        if (candidate.instrumental === true) {
+            result.isInstrumental = true;
             result.synced = [{ startTime: 0, text: '♪ Instrumental ♪' }];
             result.unsynced = [{ text: '♪ Instrumental ♪' }];
             return true;

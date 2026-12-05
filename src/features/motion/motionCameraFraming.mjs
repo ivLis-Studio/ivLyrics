@@ -1,6 +1,7 @@
 import { cornersOf } from "./motionBoardGeometry.mjs";
 import { DISSOLVE_ENTERS, HARD_ENTERS } from "./motionDirectionVocabulary.mjs";
 import { between, clamp, createRandom, rotate2d } from "./motionMath.mjs";
+import { fillPoseAt, travelOffsetAt } from "./motionTypeEffects.mjs";
 
 export const PERSPECTIVE_PX = 1100;
 
@@ -233,3 +234,80 @@ export const createDepthReader = ({ x, y, z, roll, yaw, pitch }) => {
 
 /** How far in front of the viewer's focal plane a world point is. */
 export const viewDepth = (pose, point) => createDepthReader(pose)(point);
+
+/** Keep the visible lyric inside the lens after the handheld motion and beat punch. */
+export function limitLyricZoom(plan, pose, line, time) {
+	if (!line?.place || time < line.arrive || time > line.end + 240) return pose;
+	const board = plan.boards[line.board];
+	const place = line.place;
+	const { block } = place;
+	const zoomEntry = line.fx === "slam" || line.fx === "zoom" || line.fx === "smear";
+	const padding = zoomEntry ? 1.26 : 1.12;
+	let width = block.width;
+	let height = block.height;
+	let centerX = 0;
+	if (place.fill) {
+		const { scale, center, span } = fillPoseAt(line, place, time);
+		width = span.width * scale;
+		height *= scale;
+		centerX = (span.center - center) * scale;
+	} else if (place.travel) {
+		// The rest of a travelling line can pass the edge. Frame the word
+		// being sung, keeping the directional slide through the full line.
+		let index = 0;
+		while (index + 1 < line.words.length && line.words[index + 1].start <= time) index += 1;
+		const spot = block.words[index];
+		width = spot.width;
+		height = spot.size;
+		centerX = spot.x + travelOffsetAt(line, place, time);
+	}
+	const roll = toRadians(-pose.roll);
+	const yaw = toRadians(pose.yaw || 0);
+	const pitch = toRadians(pose.pitch || 0);
+	const yawCos = Math.cos(yaw);
+	const yawSin = Math.sin(yaw);
+	const pitchCos = Math.cos(pitch);
+	const pitchSin = Math.sin(pitch);
+	const tiltX = toRadians(place.tiltX || 0);
+	const tiltY = toRadians(place.tiltY || 0);
+	const push = board.hold === "push" && !place.fill && !place.travel ? plan.F * 1.6 : 0;
+	const depthReserve = Math.max(0, ...block.words.map(word => word.z || 0));
+	let pull = 0;
+	for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+		const localX = centerX + sx * width * padding / 2;
+		const localY = sy * height * padding / 2;
+		const y0 = localY * Math.cos(tiltX);
+		const z0 = localY * Math.sin(tiltX) + push + depthReserve;
+		const x1 = localX * Math.cos(tiltY) + z0 * Math.sin(tiltY);
+		const depth = z0 * Math.cos(tiltY) - localX * Math.sin(tiltY);
+		const rotated = rotate2d(x1, y0, place.rot);
+		const world = toWorld(board, place.x + rotated.x, place.y + rotated.y);
+		const flat = rotate2d(world.x - pose.x, world.y - pose.y, -pose.roll);
+		const z = line.worldZ + depth - pose.z;
+		const seenX = flat.x * yawCos + z * yawSin;
+		const swungZ = z * yawCos - flat.x * yawSin;
+		const seenY = flat.y * pitchCos - swungZ * pitchSin;
+		const seenZ = flat.y * pitchSin + swungZ * pitchCos;
+		const room = Math.max(Math.abs(seenX) / (plan.W * 0.47), Math.abs(seenY) / (plan.H * 0.44), 0.8);
+		pull = Math.max(pull, seenZ + PERSPECTIVE_PX * (room - 1));
+	}
+	if (!pull) return pose;
+	// Release during the lead-in and echo so cuts, through moves and
+	// instrumental scenes keep their planned travel.
+	const envelope = Math.min(
+		clamp((time - line.arrive) / Math.max(1, line.start - line.arrive), 0, 1),
+		clamp((line.end + 240 - time) / 240, 0, 1),
+	);
+	// A wildly displaced layout should still be flagged by the director's
+	// critique. A large pull-back would just make the whole scene tiny.
+	const distance = Math.min(pull, PERSPECTIVE_PX * 0.48) * envelope * envelope * (3 - 2 * envelope);
+	// Move back along view depth. This leaves both screen axes and roll intact.
+	const x = -yawSin * pitchCos;
+	const y = pitchSin;
+	return {
+		...pose,
+		x: pose.x + (x * Math.cos(roll) + y * Math.sin(roll)) * distance,
+		y: pose.y + (y * Math.cos(roll) - x * Math.sin(roll)) * distance,
+		z: pose.z + yawCos * pitchCos * distance,
+	};
+}

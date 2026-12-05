@@ -171,8 +171,13 @@ export function observeFullscreenAlbumLyricsRegion(panel, readAlignment, fallbac
         resizeObserver.observe(root);
         resizeObserver.observe(panel);
     }
+    // Progress ticks change the fill and handle styles without moving the album.
+    // The controller-height observer still handles changes to their layout.
+    const isPlaybackProgress = target => target.closest?.(".fullscreen-progress-standalone");
     const mutationObserver = typeof view.MutationObserver === "function"
-        ? new view.MutationObserver(schedule)
+        ? new view.MutationObserver(records => {
+            if (records.some(({ target }) => !isPlaybackProgress(target))) schedule();
+        })
         : null;
     mutationObserver?.observe(root, { attributes: true, attributeFilter: ["class", "style"] });
     mutationObserver?.observe(panel, {
@@ -181,8 +186,11 @@ export function observeFullscreenAlbumLyricsRegion(panel, readAlignment, fallbac
     });
     // ResizeObserver does not report CSS transforms. Recheck their settled
     // visual edges after hover and controls-hidden transitions, without polling.
-    panel.addEventListener("transitionend", schedule);
-    panel.addEventListener("transitioncancel", schedule);
+    const onPanelTransition = ({ target }) => {
+        if (!isPlaybackProgress(target)) schedule();
+    };
+    panel.addEventListener("transitionend", onPanelTransition);
+    panel.addEventListener("transitioncancel", onPanelTransition);
     view.addEventListener("resize", schedule);
     schedule();
     return () => {
@@ -190,8 +198,8 @@ export function observeFullscreenAlbumLyricsRegion(panel, readAlignment, fallbac
         mutationObserver?.disconnect();
         resizeObserver?.disconnect();
         observedVisuals.clear();
-        panel.removeEventListener("transitionend", schedule);
-        panel.removeEventListener("transitioncancel", schedule);
+        panel.removeEventListener("transitionend", onPanelTransition);
+        panel.removeEventListener("transitioncancel", onPanelTransition);
         view.removeEventListener("resize", schedule);
         reset();
     };

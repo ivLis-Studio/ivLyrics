@@ -627,7 +627,9 @@ test('plain lyrics, synced lyrics and a true instrumental are usable without tru
         const h = setup({ endpoint: CUSTOM, custom: () => Response.json({
             ...record, ...fields, lrclibId: '90210', lrclibSource: syncData.source, lrclibApiSource: 'official'
         }) });
-        assertCustom(await h.addon.getLyrics(track), expected);
+        const result = await h.addon.getLyrics(track);
+        assertCustom(result, expected);
+        assert.equal(result.isInstrumental === true, fields.instrumental === true);
         assert.equal(h.requests.length, 1);
         assert.equal(h.timers.size, 0);
     });

@@ -16,14 +16,14 @@ const createHarness = () => {
     handlers: new Map(),
     addEventListener(name, handler) { this.handlers.set(name, handler); },
     removeEventListener(name) { this.handlers.delete(name); },
-    emit(name) { this.handlers.get(name)?.(); },
+    emit(name, target = this) { this.handlers.get(name)?.({ target }); },
   });
   const notify = (target, type = "attributes", attributeName = "class") => {
     for (const observer of mutations) {
       if (observer.targets.some(([node, options]) =>
         (node === target || (options.subtree && target.parent === node)) &&
         (type === "childList" ? options.childList :
-          options.attributes && options.attributeFilter.includes(attributeName)))) observer.callback();
+          options.attributes && options.attributeFilter.includes(attributeName)))) observer.callback([{ target }]);
     }
   };
   const view = {
@@ -70,7 +70,7 @@ const createHarness = () => {
     isConnected: true,
     ownerDocument: { defaultView: view },
     classList: { contains: name => panelClasses.has(name) },
-    closest() { return root; },
+    closest(selector) { return selector === ".lyrics-lyricsContainer-LyricsContainer" ? root : null; },
     querySelector() { return this.album; },
     querySelectorAll() { return [this.album, this.record].filter(Boolean); },
   };
@@ -264,6 +264,25 @@ test("tracks image resizing and settled transforms without a playback timer", ()
   h.flush();
   assert.deepEqual(h.insets(), [596, 0]);
   assert.equal(h.frames.size, 0);
+  h.stop();
+});
+
+test("left playback progress updates do not schedule album geometry reads", () => {
+  const h = createHarness();
+  h.flush();
+  const progressBar = {};
+  const progressFill = {
+    parent: h.panel,
+    closest: selector => selector === ".fullscreen-progress-standalone" ? progressBar : null,
+  };
+  for (let tick = 0; tick < 5; tick++) {
+    h.notify(progressFill, "attributes", "style");
+    h.panel.emit("transitioncancel", progressFill);
+    h.panel.emit("transitionend", progressFill);
+    assert.equal(h.frames.size, 0);
+  }
+  h.panel.emit("transitionend", h.album);
+  assert.equal(h.frames.size, 1);
   h.stop();
 });
 

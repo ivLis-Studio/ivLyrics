@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Standard verwenden",
     "localLyricsTools": "Lokale Lyrics",
     "localLyricsToolsSubtitle": "Lokale Titel bleiben vom ivLyrics-Server getrennt. Importiere eine LRC-Datei oder suche in LRCLIB und speichere sie auf diesem Gerät.",
+    "importLocalKaraokeSync": "Karaoke-Sync-JSON importieren",
+    "importLocalKaraokeSyncHint": "Wähle eine Datei, die im Sync-Editor für einen lokalen Track exportiert wurde.",
+    "importLocalKaraokeSyncNeedsLyrics": "Speichere zuerst den passenden lokalen Liedtext.",
     "localLyricsCurrent": "Aktuelle lokale Lyrics",
     "importLrcFile": "LRC-Datei importieren",
     "import": "Importieren",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Lokaler Cache vollständig gelöscht",
     "localCacheTrackCleared": "Lokaler Cache für aktuellen Track gelöscht",
     "localLyricsDeleted": "Lokale Lyrics gelöscht",
+    "localKaraokeSyncImported": "Karaoke-Sync für diesen lokalen Track gespeichert.",
+    "localKaraokeSyncLyricsChanged": "Der gespeicherte Text hat sich geändert. Öffne Lokale Lyrics erneut und wiederhole den Import.",
+    "localKaraokeSync": {
+      "invalidFile": "Wähle eine gültige ivLyrics-Karaoke-Sync-Datei im JSON-Format.",
+      "missingLyrics": "Speichere zuerst den passenden lokalen Liedtext.",
+      "missingVerification": "Textprüfung oder Länge der Originalaufnahme fehlt. Exportiere die Datei erneut für einen lokalen Track.",
+      "lyricsMismatch": "Text oder Zeilenumbrüche stimmen nicht mit der Sync-Datei überein.",
+      "missingDuration": "Die Tracklänge lässt sich nicht ermitteln. Spiele den Track ab und versuche es erneut.",
+      "durationMismatch": "Die Aufnahmen unterscheiden sich um mehr als zwei Sekunden. Verwende dieselbe Fassung.",
+      "incomplete": "Für einige Zeilen oder Stimmen fehlt das Timing.",
+      "timingOutsideTrack": "Die Zeitmarken liegen außerhalb der Aufnahme."
+    },
     "noLocalLyricsToDelete": "Für diesen Track sind keine lokalen Lyrics gespeichert",
     "exportSuccessDesc": "Die Einstellungsdatei wurde gespeichert.",
     "exportFailed": "Export der Einstellungen fehlgeschlagen",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Highlight-Intensität",
         "desc": "Passt die Transparenz inaktiver Texte an (niedriger = blasser)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Instrumentalstück",
+      "visual": {
+        "label": "Anzeige für Instrumentalstücke",
+        "desc": "Wähle, was im Liedtextbereich angezeigt wird, wenn ein Titel als rein instrumental bestätigt wurde.",
+        "options": {
+          "wave": "Wellenanimation",
+          "label": "Text „Instrumentalstück“",
+          "hidden": "Ausgeblendet"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Vollbild-Button ersetzen",
         "info": "Ersetzt den Standard-Spotify-Vollbild-Button durch ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Lyrics des aktuellen Tracks um 100 ms verzögern",
+          "info": "Lyrics des aktuellen Tracks um 100 ms verzögern. Auf der Lyrics-Seite oder im Vollbild. Standardbelegung: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Lyrics des aktuellen Tracks um 100 ms vorziehen",
+          "info": "Lyrics des aktuellen Tracks um 100 ms vorziehen. Auf der Lyrics-Seite oder im Vollbild. Standardbelegung: Shift+. (>)."
+        },
+        "conflict": "Dieses Tastenkürzel ist bereits belegt. Wähle ein anderes."
       },
       "quickSyncControls": {
         "label": "Schnelle Steuerelemente für Track-Sync anzeigen",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "„Bewegung reduzieren“ ist aktiv, daher wird statt der bewegten Songtexte der Songtext der Videobühne angezeigt.",
       "motionDirecting": "Die KI inszeniert die Animation …",
       "motionDirectFailed": "KI-Regie fehlgeschlagen. Die integrierte Regie wird verwendet.",
+      "motionDirectionAi": "KI-Regie",
+      "motionDirectionBuiltIn": "Integrierte Regie",
       "motionRedirect": "Neu inszenieren"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Alle schließen"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Für lokalen Track exportieren",
+    "localTrackExportErrors": {
+      "invalidFile": "Wähle eine gültige ivLyrics-Karaoke-Sync-Datei im JSON-Format.",
+      "missingDuration": "Die Tracklänge lässt sich nicht ermitteln. Spiele den Track ab und versuche es erneut.",
+      "incomplete": "Für einige Zeilen oder Stimmen fehlt das Timing.",
+      "timingOutsideTrack": "Die Zeitmarken liegen außerhalb der Aufnahme."
+    },
     "loginRequired": "Zum Erstellen von Karaoke-Sync ist eine Discord-Anmeldung erforderlich.",
     "title": "Karaoke-Sync erstellen",
     "syncGranularityLabel": "Synchronisierungseinheit",

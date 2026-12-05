@@ -836,6 +836,9 @@ export default {
     "localLyricsTools": "Local Lyrics",
     "localLyricsToolsSubtitle": "Local tracks stay separate from the ivLyrics server. Import an LRC file or search LRCLIB and save it on this device.",
     "localLyricsCurrent": "Current Local Lyrics",
+    "importLocalKaraokeSync": "Import Karaoke Sync JSON",
+    "importLocalKaraokeSyncHint": "Use a file saved with Export for Local Track in Sync Creator.",
+    "importLocalKaraokeSyncNeedsLyrics": "Save matching local lyrics first.",
     "importLrcFile": "Import LRC File",
     "import": "Import",
     "searchLrclibLocal": "Search LRCLIB",
@@ -1075,6 +1078,18 @@ export default {
     "localCacheTrackCleared": "Local cache for current track cleared",
     "localLyricsDeleted": "Local lyrics deleted",
     "noLocalLyricsToDelete": "No local lyrics are saved for this track",
+    "localKaraokeSyncImported": "Karaoke sync saved for this local track",
+    "localKaraokeSyncLyricsChanged": "The saved lyrics changed. Reopen Local Lyrics to import the sync again.",
+    "localKaraokeSync": {
+      "invalidFile": "Choose a valid ivLyrics karaoke sync JSON file.",
+      "missingLyrics": "Save lyrics for this local track from an LRC file or LRCLIB first.",
+      "missingVerification": "This file lacks a lyric fingerprint or source duration. Export it again using Export for Local Track.",
+      "lyricsMismatch": "The sync file and the saved lyrics differ. Save the same lyrics and line breaks used for the Spotify song, then retry.",
+      "missingDuration": "The local track duration is unavailable. Play the track and try again.",
+      "durationMismatch": "The recording duration differs by more than two seconds. Use the same version of the song.",
+      "incomplete": "The sync file has gaps in its lyrics or vocal timing.",
+      "timingOutsideTrack": "The exported timing extends beyond the recording."
+    },
     "exportSuccessDesc": "Settings file saved.",
     "exportFailed": "Export failed",
     "importSuccessDesc": "Page will refresh shortly...",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Highlight Intensity",
         "desc": "Adjust transparency of inactive lyrics (Lower is dimmer)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Instrumental track",
+      "visual": {
+        "label": "Track visual",
+        "desc": "Choose what the lyrics area shows when a track is confirmed to be fully instrumental.",
+        "options": {
+          "wave": "Wave animation",
+          "label": "Instrumental label",
+          "hidden": "Hidden"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1512,6 +1539,17 @@ export default {
       "quickSyncControls": {
         "label": "Show quick track sync controls",
         "info": "Show track-specific sync offset controls in the lower-left corner of lyrics pages and fullscreen mode. When hidden, they remain available under Adjust Lyrics Sync in the right-side menu."
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Delay current lyrics by 100 ms",
+          "info": "Subtract 100 ms from the current track’s lyrics offset on the lyrics page or in fullscreen. The default is Shift+, (< on a US keyboard)."
+        },
+        "increase": {
+          "label": "Advance current lyrics by 100 ms",
+          "info": "Add 100 ms to the current track’s lyrics offset on the lyrics page or in fullscreen. The default is Shift+. (> on a US keyboard)."
+        },
+        "conflict": "Shortcut in use. Try another."
       },
       "seekFadeCompensation": {
         "label": "Start Slightly Early When Clicking a Line",
@@ -2697,7 +2735,9 @@ export default {
       "motionReducedMotion": "Motion is reduced, so the video stage lyric is shown instead of motion lyrics.",
       "motionDirecting": "AI is directing the motion…",
       "motionDirectFailed": "AI direction failed. Using the built-in direction.",
-      "motionRedirect": "Direct again"
+      "motionRedirect": "Direct again",
+      "motionDirectionAi": "AI direction",
+      "motionDirectionBuiltIn": "Built-in direction"
     },
     "settings": {
       "subtitle": "Customize the LP mode size, motion, and bottom lyric typography.",
@@ -3219,6 +3259,13 @@ export default {
     "lyricsCopied": "Lyrics copied to clipboard",
     "copyError": "Copy failed",
     "export": "Export",
+    "exportForLocalTrack": "Export for Local Track",
+    "localTrackExportErrors": {
+      "invalidFile": "The timing data is invalid. Check the recorded sync and try again.",
+      "missingDuration": "The Spotify track duration is unavailable. Play the track and try again.",
+      "incomplete": "Finish syncing every lyric line and vocal part before exporting for a local track.",
+      "timingOutsideTrack": "The timing extends beyond the Spotify track. Check the last lyric or vocal."
+    },
     "exportSuccess": "Sync data exported",
     "import": "Import",
     "importSuccess": "Sync data imported",

@@ -1,11 +1,30 @@
+import { trackIdentity } from '../../core/trackIdentity.mjs';
+import { LocalKaraokeSyncError, prepareLocalKaraokeSyncExport } from '../../lyrics/localKaraokeSync.mjs';
 import {
 	SYNC_CREATOR_SOURCE_ADDON_ID, doesSyncCreatorLrclibSourceMatchShape, getSyncCreatorLrclibTextShape,
 	hasExactSyncCreatorLineShape, isCompleteSyncCreatorLrclibSource,
 } from './lrclibSyncSource.mjs';
 import { sanitizeSyncCreatorLastCharEnds } from './timingValidation.mjs';
 
+export const canExportSyncCreatorForLocalTrack = trackIdentity.isSpotifyTrackUri;
+
+export function exportSyncCreatorFileForLocalTrack({ syncData, track, lyrics, timing, files, toast, translate, isDraftCurrent }) {
+	if (!canExportSyncCreatorForLocalTrack(track.uri)) return;
+	return exportSyncCreatorFile({
+		syncData, track, lyrics, timing, files, toast, translate, isDraftCurrent,
+		prepareDocument: document => prepareLocalKaraokeSyncExport(document, lyrics.text, track.durationMs),
+		formatError: error => {
+			if (!(error instanceof LocalKaraokeSyncError)) return error?.message;
+			const key = `syncCreator.localTrackExportErrors.${error.code}`;
+			const message = translate(key);
+			return message && message !== key ? message : 'Could not verify complete karaoke timing for this Spotify track.';
+		},
+	});
+}
+
 export async function exportSyncCreatorFile({
 	syncData, track, lyrics, timing, saveWork, files, toast, translate, isDraftCurrent = () => true,
+	prepareDocument = document => document, formatError = error => error?.message,
 }) {
 	if (!isDraftCurrent()) return;
 	if (!syncData?.lines || syncData.lines.length === 0) {
@@ -16,7 +35,7 @@ export async function exportSyncCreatorFile({
 	try {
 		const expanded = timing.attachSource(sanitizeSyncCreatorLastCharEnds(timing.materialize(syncData)));
 		timing.validate(expanded);
-		const encoded = timing.compact(expanded, lyrics.chars, lyrics.language || undefined);
+		const encoded = prepareDocument(timing.compact(expanded, lyrics.chars, lyrics.language || undefined));
 		const contents = JSON.stringify(encoded, null, 2);
 		const baseName = [track.title, track.artist].map(value => String(value || '').trim()).filter(Boolean).join('-');
 		const fallbackName = track.id ? `sync-${track.id}` : 'ivLyrics-sync';
@@ -30,7 +49,7 @@ export async function exportSyncCreatorFile({
 
 		const blob = new Blob([contents], { type: 'application/json' });
 		await files.saveBlobAs(blob, fileName, saveTarget);
-		if (isDraftCurrent()) {
+		if (saveWork && isDraftCurrent()) {
 			try {
 				await saveWork(JSON.parse(contents));
 			} catch (error) {
@@ -40,7 +59,7 @@ export async function exportSyncCreatorFile({
 		toast.success(translate('syncCreator.exportSuccess') || 'Exported sync data');
 	} catch (error) {
 		console.error('[SyncDataCreator] Export error:', error);
-		toast.error(error?.message || translate('syncCreator.submitError'));
+		toast.error(formatError(error) || translate('syncCreator.submitError'));
 	}
 }
 

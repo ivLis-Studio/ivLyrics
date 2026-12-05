@@ -26,10 +26,16 @@ export const createStage = (react, {
 	 * tasks; it is called with { phase: "loading" | "complete" | "failed" |
 	 * "idle", uri }. Without it the stage shows its own notice.
 	 * motion: the viewer's comfort ({ intensity, rotation, safe }, comfortOf);
-	 * retake: counts the viewer's "direct again" (a new edit each time);
+	 * aiEnabled: use an AI direction when available (default for existing hosts).
+	 * retake: request a fresh AI take, or read the cache at zero.
+	 * localRetake: seed the built-in edit independently when supplied by the host.
 	 * cover: the album cover's URL (its colours go to the AI).
 	 */
-	return react.memo(({ lyrics = [], trackUri = "", accent = "", isPlaying = false, title = "", artist = "", onStatus = null, motion = null, retake = 0, cover = "" }) => {
+	return react.memo(({
+		lyrics = [], trackUri = "", accent = "", isPlaying = false, title = "", artist = "",
+		onStatus = null, motion = null, aiEnabled = true, retake = 0, localRetake,
+		cover = "", speakerColors, speakerColorsRevision,
+	}) => {
 		const rootRef = useRef(null);
 		const viewportRef = useRef(null);
 		const cameraRef = useRef(null);
@@ -55,14 +61,14 @@ export const createStage = (react, {
 		sizeRef.current = size;
 		const modelRef = useRef({ signature: "", lines: [] });
 		const model = useMemo(() => {
-			const lines = buildModel(lyrics);
+			const lines = buildModel(lyrics, speakerColors);
 			const signature = trackUri + "\u0002" + modelSignature(lines);
 			const current = modelRef.current;
 			if (signature !== current.signature || !sameMotionModelTiming(lines, current.lines)) {
 				modelRef.current = { signature, lines };
 			}
 			return modelRef.current.lines;
-		}, [lyrics, trackUri]);
+		}, [lyrics, trackUri, speakerColors, speakerColorsRevision]);
 		const signature = modelRef.current.signature;
 		// The song's language decides Han characters (Japanese, Simplified or Traditional faces).
 		const songLang = useMemo(() => {
@@ -75,7 +81,8 @@ export const createStage = (react, {
 		const typography = useMemo(() => motionType?.typographyOf?.(model, songLang) || [], [model, songLang]);
 		// Every "direct again" is a new edit: its own seed (and a new AI take).
 		const take = Math.max(0, Math.floor(Number(retake) || 0));
-		const seedBase = (hashString(trackUri) + Math.imul(take, 7919)) >>> 0;
+		const trackSeed = hashString(trackUri);
+		const seedBase = (trackSeed + Math.imul(take, 7919)) >>> 0;
 		const comfortKey = [motion?.intensity || "", motion?.rotation || "", motion?.safe === true ? "safe" : ""].join("|");
 		const comfort = useMemo(() => comfortOf(motion), [comfortKey]);
 
@@ -147,6 +154,7 @@ export const createStage = (react, {
 
 		// The cover's colours for the AI (it waits a moment for them).
 		useEffect(() => {
+			if (!aiEnabled) return undefined;
 			let cancelled = false;
 			if (!cover) {
 				setCoverInfo({ url: "", colors: null, settled: true });
@@ -165,30 +173,39 @@ export const createStage = (react, {
 				cancelled = true;
 				browser.clearTimeout(timer);
 			};
-		}, [cover]);
+		}, [aiEnabled, cover]);
 		const coverSettled = !cover || (coverInfo.url === cover && coverInfo.settled);
 		const coverRef = useRef(null);
 		coverRef.current = coverInfo.url === cover ? coverInfo.colors : null;
 
 		const analysisSettled = analysis.uri === trackUri && analysis.status !== "loading";
 		const { ai, loading, showFailure } = useMotionStageDirection({
-			react, browser, requestDirection, onStatus,
+			react, browser, requestDirection, onStatus, enabled: aiEnabled,
 			song: { trackUri, signature, model, title, artist, songLang, typography, tempo, take, seedBase },
 			inputs: { ready: analysisSettled && coverSettled, sound: currentAnalysis, coverRef, sizeRef, measureRef },
 		});
 
-		const chosen = useMemo(() => {
+		const aiFellBack = ai?.key === signature && (ai.status === "off" || ai.status === "failed");
+		const settledLocal = !aiEnabled || aiFellBack;
+		const localTake = localRetake == null ? take : localRetake + (aiFellBack ? ai.take : 0);
+		const localSeed = (trackSeed + Math.imul(localTake, 7919)) >>> 0;
+		const local = useMemo(() => {
 			const director = motionDirector;
 			if (!director || !model.length) return null;
-			const options = { seed: seedBase, energy: lineEnergies(model, planAnalysis), tempo };
-			if (ai.key === signature && ai.raw) return { direction: director.normalizeDirection(ai.raw, model, options), seed: seedBase };
-			// Once it is clear no AI direction is coming, the built-in one is the best of a few takes.
-			if (ai.key === signature && (ai.status === "off" || ai.status === "failed")) {
+			const options = { seed: localSeed, energy: lineEnergies(model, planAnalysis), tempo };
+			if (settledLocal) {
 				const best = bestLocalDirection(model, options, { typography, songLang, analysis: planAnalysis });
 				if (best) return best;
 			}
-			return { direction: director.localDirection(model, options), seed: seedBase };
-		}, [ai, signature, model, seedBase, planAnalysis, tempo, typography, songLang]);
+			return { direction: director.localDirection(model, options), seed: localSeed };
+		}, [settledLocal, model, localSeed, planAnalysis, tempo, typography, songLang]);
+		const raw = ai?.key === signature ? ai.raw : null;
+		const aiSeed = (trackSeed + Math.imul(ai?.rawTake, 7919)) >>> 0;
+		const chosen = useMemo(() => {
+			if (!raw || !motionDirector) return local;
+			const options = { seed: aiSeed, energy: lineEnergies(model, planAnalysis), tempo };
+			return { direction: motionDirector.normalizeDirection(raw, model, options), seed: aiSeed };
+		}, [raw, local, model, aiSeed, planAnalysis, tempo]);
 		const direction = chosen?.direction || null;
 		const planSeed = chosen?.seed ?? seedBase;
 		const palette = useMemo(() => paletteFrom(accent, direction?.palette), [accent, direction]);
@@ -219,7 +236,7 @@ export const createStage = (react, {
 		}, [needsKey]);
 
 		const fontsReady = fonts.key === needsKey && fonts.epoch > 0;
-		const planReady = analysis.uri === trackUri && analysis.status !== "loading" && fontsReady;
+		const planReady = analysisSettled && (fontsReady || !aiEnabled);
 		const plan = useMemo(() => {
 			if (!planReady || !size.width || !size.height || !direction) return null;
 			return compose(model, direction, {
@@ -243,10 +260,11 @@ export const createStage = (react, {
 			// timing applies immediately so the camera follows the current marks.
 			const sizeKey = size.width + "x" + size.height;
 			const shown = shownRef.current;
-			const soft = !!plan && shown?.model === model && shown.size === sizeKey;
-			shownRef.current = plan ? { model, size: sizeKey } : null;
+			if (!plan && shown?.trackUri === trackUri && shown.model === model) return;
+			const soft = !!plan && shown?.model === model && shown.size === sizeKey && shown.aiEnabled === aiEnabled;
+			shownRef.current = plan ? { model, size: sizeKey, trackUri, aiEnabled } : null;
 			engineRef.current?.setPlan(plan, trackUri, { soft });
-		}, [plan, trackUri, model, size.width, size.height]);
+		}, [plan, trackUri, model, size.width, size.height, aiEnabled]);
 		useEffect(() => { engineRef.current?.setPulses(pulsesInMs(currentAnalysis)); }, [currentAnalysis]);
 		useEffect(() => { engineRef.current?.setPlaying(isPlaying); }, [isPlaying]);
 

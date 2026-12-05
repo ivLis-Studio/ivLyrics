@@ -90,6 +90,9 @@ export function renderLyricsPage(page, {
   const activeLyricsPage = syncCreatorPlainPage || renderLyricsPageRows({
     react, page, LyricsPageRenderer, MarketplacePage, isFocusedFullscreenPresentation, mode, isSyncCreatorActive,
     renderedCurrentLyrics, renderedUnsyncedLyrics,
+    instrumentalTrackVisual: page.state.isInstrumental === true && !isSyncCreatorActive
+      ? visual["instrumental-track-visual"] || "wave"
+      : null,
   });
   // Reject an inconsistent display identity even after a failed request.
   const suppressStaleLyricsPage = !!page.state.lyricsDisplayUri &&
@@ -138,7 +141,7 @@ export function renderLyricsPage(page, {
   const fullscreenClasses = getLyricsFullscreenClasses({
     state: page.state, visual, isTwoColumn, isLayoutReversed, shouldUseFullscreenNoLyricsLayout,
     isPortraitViewport: page._isPortraitViewport, isFullscreenPageUi, isFocusedFullscreenPresentation,
-    fullscreenPresentation, fullscreenContainer: page.fullscreenContainer,
+    fullscreenPresentation,
   });
   const generationStatusStack = renderLyricsGenerationStatus({
     react, translate, generationPills: page.state.generationPills, isSyncCreatorActive, isFullscreenMarketplace,
@@ -164,6 +167,7 @@ export function renderLyricsPage(page, {
         // class list (a new song, a pause) keeps them instead of waking the controls.
         }${page.isMouseActive === false ? " controls-hidden ui-hidden" : ""}`,
       style: styleVariables,
+      "data-ivlyrics-track-sync-uri": canAdjustTrackSync ? renderTrackUri : undefined,
       // Spotify's OverlayScrollbars wrapper skips mutations inside elements
       // marked scroll-size contained. Without it, every lyric DOM change
       // (glyph states, live karaoke paint, line motion) made the main view

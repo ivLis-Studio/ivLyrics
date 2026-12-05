@@ -113,6 +113,14 @@ body.ivlyrics-page-active .main-topBar-container {
   letter-spacing: 0;
 }
 
+.lyrics-lyricsContainer-LyricsUnavailableMessage--instrumental {
+  font-size: clamp(1rem, 2.5vw, 1.5rem);
+  letter-spacing: normal;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 .lyrics-noLyricsMotion {
   width: clamp(180px, 28vw, 360px);
   max-width: min(72vw, 420px);

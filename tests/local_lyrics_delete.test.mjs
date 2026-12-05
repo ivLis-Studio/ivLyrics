@@ -12,6 +12,9 @@ import { pageLyricsMemoryCache, pageTranslationMemoryCache } from "../src/lyrics
 import { trackIdentity } from "../src/core/trackIdentity.mjs";
 import { parseLocalLyrics } from "../src/lyrics/lyricFileFormats.mjs";
 import { createPageLyricsDataLoader } from "../src/lyrics/pageLyricsDataLoader.mjs";
+import { importLocalKaraokeSync, prepareLocalKaraokeSyncExport } from "../src/lyrics/localKaraokeSync.mjs";
+import { exportSyncCreatorFileForLocalTrack } from "../src/features/sync/syncCreatorFileTransfer.mjs";
+import syncCodec from "../src/features/sync/SyncDataCodec.mjs";
 
 const LOCAL_URI = "spotify:local:Artist:Album:Song:215";
 const OTHER_URI = "spotify:local:Other:Album:Song:180";
@@ -386,6 +389,140 @@ test("local lyrics menu offers deletion only when the track has saved lyrics", (
 	const { actions } = createLyricsPageToolbar({ page, modes: {} });
 	assert.equal(actions.getHasLocalLyrics, page.hasLocalLyricsForCurrentTrack);
 	assert.equal(actions.onDeleteLocalLyrics, page.removeLocalLyricsForCurrentTrack);
+});
+
+const catalogUri = "spotify:track:0123456789abcdefghijkl";
+const legacySync = {
+	version: 5,
+	lines: [{ start: 0, end: 3, granularity: "word", timing: [[1, 1], [3, 2]], lastCharEnd: 2.5 }],
+};
+const localTransfer = () => prepareLocalKaraokeSyncExport(syncCodec.encode(legacySync), "line", 215000);
+
+test("local sync accepts verified v6 and legacy v5 timing but rejects same-size lyric changes and different recordings", () => {
+	const portable = localTransfer();
+	const saved = { synced: [{ text: "line", startTime: 80000 }] };
+	const karaoke = importLocalKaraokeSync(portable, saved, 216500);
+	assert.deepEqual(karaoke[0].syllables, [
+		{ text: "li", startTime: 1000, endTime: 2000 },
+		{ text: "ne", startTime: 2000, endTime: 2500 },
+	]);
+	assert.deepEqual(importLocalKaraokeSync(syncCodec.decode(portable), saved, 215000), karaoke);
+	assert.throws(() => importLocalKaraokeSync(portable, { unsynced: [{ text: "lime" }] }, 215000), { code: "lyricsMismatch" });
+	assert.throws(() => importLocalKaraokeSync(portable, saved, 218001), { code: "durationMismatch" });
+	assert.throws(() => importLocalKaraokeSync(legacySync, saved, 215000), { code: "missingVerification" });
+	assert.throws(() => {
+		const outOfBounds = { ...portable, trackDurationMs: 2300 };
+		importLocalKaraokeSync(outOfBounds, saved, 2300);
+	}, { code: "timingOutsideTrack" });
+	assert.throws(() => prepareLocalKaraokeSyncExport(portable, "line\nother", 215000), { code: "incomplete" });
+	assert.throws(() => importLocalKaraokeSync({ ...portable, timeUnit: "s" }, saved, 215000), { code: "invalidFile" });
+});
+
+test("local sync preserves split and merged timing rows with contiguous coverage", () => {
+	const lyricsText = "ABCD\nEF\nGH";
+	const saved = { unsynced: lyricsText.split("\n").map(text => ({ text })) };
+	const lines = [
+		{ start: 0, end: 1, chars: [1, 1.5] },
+		{ start: 2, end: 3, chars: [2, 2.5] },
+		{ start: 4, end: 7, chars: [4, 4.2, 5, 5.2], mergedLineContinuationStarts: [6] },
+	];
+	const encoded = syncCodec.encode({ version: 5, lines });
+	const portable = prepareLocalKaraokeSyncExport(encoded, lyricsText, 215000);
+	const karaoke = importLocalKaraokeSync(portable, saved, 215000);
+	assert.deepEqual(karaoke.map(row => [row.text, ...row.syllables.map(part => part.startTime)]), [
+		["AB", 1000, 1500],
+		["CD", 2000, 2500],
+		["EFGH", 4000, 4200, 5000, 5200],
+	]);
+	assert.deepEqual(saved.unsynced.map(row => row.text), ["ABCD", "EF", "GH"]);
+	assert.throws(() => importLocalKaraokeSync({ ...portable, lines: [encoded.lines[0], encoded.lines[2]] }, saved, 215000), { code: "incomplete" });
+});
+
+test("export for a local track saves a standard v6 file only for a Spotify catalog source", async () => {
+	const calls = [];
+	const run = uri => exportSyncCreatorFileForLocalTrack({
+		syncData: legacySync,
+		track: { uri, title: "Catalog song", durationMs: 215000 },
+		lyrics: { text: "line", chars: Array.from("line") },
+		timing: {
+			materialize: value => value,
+			attachSource: value => ({
+				...value,
+				workSessionId: "editor-session",
+				workSequence: 4,
+				source: { provider: "lrclib", lrclibId: "42", manualCredit: "editor-credit", trackUri: LOCAL_URI },
+			}),
+			validate() {},
+			compact: value => syncCodec.encode(value),
+		},
+		saveWork: () => assert.fail("private file export queued work"),
+		files: {
+			sanitizeFileName: value => value,
+			async requestSaveFileTarget(name) { calls.push(["picker", name]); return {}; },
+			async saveBlobAs(blob) { calls.push(["saved", JSON.parse(await blob.text())]); },
+		},
+		toast: { success: () => calls.push(["success"]), error: message => assert.fail(message) },
+		translate: key => key,
+	});
+	await run(LOCAL_URI);
+	await run("spotify:episode:0123456789abcdefghijkl");
+	assert.deepEqual(calls, []);
+	await run(catalogUri);
+	assert.deepEqual(calls, [["picker", "Catalog song.json"], ["saved", localTransfer()], ["success"]]);
+});
+
+test("a validated local sync file updates karaoke and keeps saved LRC and plain lyrics", async () => {
+	const input = { click() {} };
+	const reader = { readAsText() {} };
+	const { page, storage, snapshots, events } = createLyricsPage({
+		createFileInput: () => input,
+		createFileReader: () => reader,
+	});
+	const synced = [{ text: "line", startTime: 80000 }];
+	const unsynced = [{ text: "line" }];
+	await page.applyLocalLyrics({ synced, unsynced }, { sourceLabel: "file" });
+	page.importLocalKaraokeSyncFile(LOCAL_URI);
+	assert.equal(input.accept, ".json,application/json");
+	input.onchange({ target: { files: [{ size: 100 }] } });
+	await reader.onload({ target: { result: JSON.stringify(localTransfer()) } });
+	const saved = storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI];
+	assert.deepEqual(saved.synced, synced);
+	assert.deepEqual(saved.unsynced, unsynced);
+	assert.equal(saved.localLyricsSource, "file");
+	assert.equal(saved.karaoke[0].startTime, 1000);
+	assert.equal(saved.karaokeSource, "local-sync-data");
+	assert.equal(snapshots.at(-1).rawResult.karaoke, page.state.karaoke);
+	assert.equal(events.length, 2);
+});
+
+test("local sync leaves storage alone after a mismatch, a track change or a later lyrics import", async () => {
+	const input = { click() {} };
+	const reader = { readAsText() {} };
+	const { page, storage, play, toasts, events } = createLyricsPage({
+		createFileInput: () => input,
+		createFileReader: () => reader,
+	});
+	const begin = () => {
+		page.importLocalKaraokeSyncFile(LOCAL_URI);
+		input.onchange({ target: { files: [{ size: 100 }] } });
+		return reader.onload;
+	};
+	const portable = localTransfer();
+	await begin()({ target: { result: JSON.stringify({ ...portable, source: { ...portable.source, lyricsFingerprint: "different" } }) } });
+	assert.match(toasts.at(-1)[1], /saved lyrics differ/);
+	assert.equal(events.length, 0);
+	const afterSwitch = begin();
+	play(OTHER_URI);
+	await afterSwitch({ target: { result: JSON.stringify(portable) } });
+	assert.equal(events.length, 0);
+	play(LOCAL_URI);
+	const afterReplacement = begin();
+	await page.applyLocalLyrics({ synced: [{ text: "Replaced", startTime: 1500 }] });
+	await afterReplacement({ target: { result: JSON.stringify(portable) } });
+	const saved = storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI];
+	assert.equal(saved.synced[0].text, "Replaced");
+	assert.equal(saved.karaoke, null);
+	assert.equal(events.length, 1);
 });
 
 test("settings clear the local-uri cache and delete saved lyrics only after a successful clear and confirmation", async context => {

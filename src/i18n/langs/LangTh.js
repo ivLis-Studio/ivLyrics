@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "ใช้การตั้งค่าเริ่มต้น",
     "localLyricsTools": "เนื้อเพลงในเครื่อง",
     "localLyricsToolsSubtitle": "แทร็กในเครื่องจะแยกจากเซิร์ฟเวอร์ ivLyrics นำเข้าไฟล์ LRC หรือค้นหาใน LRCLIB แล้วบันทึกไว้ในอุปกรณ์นี้",
+    "importLocalKaraokeSync": "นำเข้า JSON ซิงก์คาราโอเกะ",
+    "importLocalKaraokeSyncHint": "เลือกไฟล์ที่ส่งออกสำหรับเพลงในเครื่องจากตัวแก้ไขซิงก์",
+    "importLocalKaraokeSyncNeedsLyrics": "บันทึกเนื้อเพลงในเครื่องที่ตรงกันก่อน",
     "localLyricsCurrent": "เนื้อเพลงในเครื่องปัจจุบัน",
     "importLrcFile": "นำเข้าไฟล์ LRC",
     "import": "นำเข้า",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "ลบแคชในเครื่องทั้งหมดแล้ว",
     "localCacheTrackCleared": "ลบแคชของเพลงปัจจุบันแล้ว",
     "localLyricsDeleted": "ลบเนื้อเพลงในเครื่องแล้ว",
+    "localKaraokeSyncImported": "บันทึกซิงก์คาราโอเกะสำหรับเพลงในเครื่องนี้แล้ว",
+    "localKaraokeSyncLyricsChanged": "เนื้อเพลงที่บันทึกไว้เปลี่ยนไป เปิดเนื้อเพลงในเครื่องอีกครั้งแล้วนำเข้าใหม่",
+    "localKaraokeSync": {
+      "invalidFile": "เลือกไฟล์ JSON ซิงก์คาราโอเกะ ivLyrics ที่ถูกต้อง",
+      "missingLyrics": "บันทึกเนื้อเพลงในเครื่องที่ตรงกันก่อน",
+      "missingVerification": "ไม่มีข้อมูลตรวจสอบเนื้อเพลงหรือความยาวต้นฉบับ ส่งออกสำหรับเพลงในเครื่องอีกครั้ง",
+      "lyricsMismatch": "เนื้อเพลงหรือการขึ้นบรรทัดไม่ตรงกับไฟล์ซิงก์",
+      "missingDuration": "ตรวจสอบความยาวเพลงไม่ได้ เล่นเพลงแล้วลองอีกครั้ง",
+      "durationMismatch": "ความยาวต่างกันเกินสองวินาที โปรดใช้เพลงเวอร์ชันเดียวกัน",
+      "incomplete": "บางบรรทัดหรือบางเสียงร้องไม่มีข้อมูลเวลา",
+      "timingOutsideTrack": "ข้อมูลเวลาบางส่วนเกินความยาวของเพลง"
+    },
     "noLocalLyricsToDelete": "ไม่มีเนื้อเพลงในเครื่องที่บันทึกไว้สำหรับเพลงนี้",
     "exportSuccessDesc": "บันทึกไฟล์การตั้งค่าแล้ว",
     "exportFailed": "ส่งออกการตั้งค่าล้มเหลว",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "ความเข้มไฮไลท์",
         "desc": "ปรับความโปร่งใสของเนื้อเพลงที่ไม่ได้ใช้งาน (ยิ่งต่ำยิ่งจาง)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "เพลงบรรเลง",
+      "visual": {
+        "label": "ภาพประกอบเพลง",
+        "desc": "เลือกสิ่งที่จะแสดงในพื้นที่เนื้อเพลงเมื่อยืนยันว่าเพลงนั้นเป็นเพลงบรรเลงทั้งเพลง",
+        "options": {
+          "wave": "แอนิเมชันคลื่น",
+          "label": "ป้ายเพลงบรรเลง",
+          "hidden": "ซ่อน"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "เปลี่ยนปุ่มเต็มหน้าจอ",
         "info": "แทนที่ปุ่มเต็มหน้าจอมาตรฐานของ Spotify ด้วย ivLyrics เต็มหน้าจอ"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "หน่วงเนื้อเพลงปัจจุบัน 100 มิลลิวินาที",
+          "info": "หน่วงเนื้อเพลงปัจจุบัน 100 มิลลิวินาที. ใช้ได้ในหน้าเนื้อเพลงหรือโหมดเต็มจอ คีย์ลัดเริ่มต้น: Shift+, (<)."
+        },
+        "increase": {
+          "label": "เลื่อนเนื้อเพลงปัจจุบันให้เร็วขึ้น 100 มิลลิวินาที",
+          "info": "เลื่อนเนื้อเพลงปัจจุบันให้เร็วขึ้น 100 มิลลิวินาที. ใช้ได้ในหน้าเนื้อเพลงหรือโหมดเต็มจอ คีย์ลัดเริ่มต้น: Shift+. (>)."
+        },
+        "conflict": "คีย์ลัดนี้ถูกใช้อยู่แล้ว โปรดเลือกคีย์ลัดอื่น"
       },
       "quickSyncControls": {
         "label": "แสดงตัวควบคุมซิงค์แทร็กแบบด่วน",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "เปิดลดการเคลื่อนไหวอยู่ จึงแสดงเนื้อเพลงแบบเวทีวิดีโอแทนเนื้อเพลงแบบโมชัน",
       "motionDirecting": "AI กำลังกำกับโมชัน…",
       "motionDirectFailed": "AI กำกับไม่สำเร็จ จึงใช้การกำกับในตัวแทน",
+      "motionDirectionAi": "กำกับด้วย AI",
+      "motionDirectionBuiltIn": "การกำกับในตัว",
       "motionRedirect": "กำกับใหม่"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "ปิดทั้งหมด"
   },
   "syncCreator": {
+    "exportForLocalTrack": "ส่งออกสำหรับเพลงในเครื่อง",
+    "localTrackExportErrors": {
+      "invalidFile": "เลือกไฟล์ JSON ซิงก์คาราโอเกะ ivLyrics ที่ถูกต้อง",
+      "missingDuration": "ตรวจสอบความยาวเพลงไม่ได้ เล่นเพลงแล้วลองอีกครั้ง",
+      "incomplete": "บางบรรทัดหรือบางเสียงร้องไม่มีข้อมูลเวลา",
+      "timingOutsideTrack": "ข้อมูลเวลาบางส่วนเกินความยาวของเพลง"
+    },
     "loginRequired": "การสร้างซิงก์คาราโอเกะต้องเข้าสู่ระบบ Discord",
     "title": "สร้างซิงค์คาราโอเกะ",
     "syncGranularityLabel": "หน่วยการซิงค์",

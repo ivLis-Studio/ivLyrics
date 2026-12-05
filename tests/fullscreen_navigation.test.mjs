@@ -8,6 +8,10 @@ import { createSyncCreatorShortcutSettings, getNormalizedHotkeyFromEvent } from 
 import { LYRICS_PAGE_READY_EVENT } from "#ivlyrics/spicetify/lyricsPageEffects.mjs";
 import { createAppConfig } from "#ivlyrics/spicetify/createAppConfig.mjs";
 import { buildToolbarEntries } from "#ivlyrics/app/toolbar/toolbarEntries.mjs";
+import { createTrackSyncOffsetEdits } from "#ivlyrics/core/trackSyncOffsetEdits.mjs";
+import {
+    PLAYER_SHORTCUT_DEFAULTS, TRACK_SYNC_DECREASE_SHORTCUT, TRACK_SYNC_INCREASE_SHORTCUT, getAvailableTrackSyncChord,
+} from "#ivlyrics/features/player/fullscreenShortcutSettings.mjs";
 import { bundleInitializer } from "./fixtures/initializer-bundle.mjs";
 
 function fixture(pathname = "/collection/playlists") {
@@ -425,6 +429,120 @@ test("saved key sequences expire and reset after focus changes", () => {
     assert.equal(h.press("g"), false);
     assert.equal(h.press("f"), true);
     assert.equal(h.history.location.pathname, "/ivLyrics");
+});
+
+function trackSyncFixture({ readOffset } = {}) {
+    const h = startupFixture("/ivLyrics");
+    const uri = "spotify:track:current";
+    const state = { uri, isFullscreen: false };
+    const dataset = { ivlyricsTrackSyncUri: uri };
+    const player = h.window.Spicetify.Player = { data: { item: { uri } } };
+    h.window.lyricContainer = {
+        state, containerRef: { current: { dataset } },
+        toggleFullscreen() { state.isFullscreen = !state.isFullscreen; },
+    };
+    const stored = new Map([[uri, 50]]);
+    const updates = [];
+    h.window.addEventListener("ivLyrics:offset-changed", ({ detail }) => updates.push(detail));
+    const offsets = h.window.TrackSyncDB = createTrackSyncOffsetEdits({
+        readOffset: readOffset ?? (key => stored.get(key)),
+        writeOffset(key, offset) { stored.set(key, offset); return true; },
+        publishOffset(trackUri, offset) {
+            h.window.dispatchEvent(new CustomEvent("ivLyrics:offset-changed", { detail: { trackUri, offset } }));
+        },
+        reportError: assert.fail,
+    });
+    const less = (options = {}) => h.press("<", { code: "Comma", shiftKey: true, ...options });
+    const more = (options = {}) => h.press(">", { code: "Period", shiftKey: true, ...options });
+    return { ...h, uri, state, dataset, player, stored, offsets, updates, less, more };
+}
+
+const flushTrackSync = () => new Promise(resolve => setImmediate(resolve));
+
+test("track sync keys use the quick-sync offset queue in the lyrics page and fullscreen with the pill off", async () => {
+    const initialRead = Promise.withResolvers();
+    const h = trackSyncFixture({ readOffset: () => initialRead.promise });
+    h.set("quick-sync-controls-enabled", "false");
+    assert.equal(h.more(), true);
+    assert.equal(h.more(), true);
+    assert.equal(h.less(), true);
+    assert.deepEqual(h.updates, []);
+    initialRead.resolve(50);
+    await flushTrackSync();
+    assert.equal(h.stored.get(h.uri), 150);
+    assert.equal(h.updates.at(-1).trackUri, h.uri);
+
+    h.state.isFullscreen = true;
+    h.offsets.queueOffset(h.uri, 9950);
+    assert.equal(h.more(), true);
+    assert.equal(h.less(), true);
+    await flushTrackSync();
+    assert.equal(h.stored.get(h.uri), 9900, "the keyboard shares the optimistic value and the same clamp");
+    assert.equal(h.updates.at(-1).offset, 9900);
+});
+
+test("track sync keys ignore editors, modal dialogs, composition and stale lyrics", async () => {
+    const initialRead = Promise.withResolvers();
+    const h = trackSyncFixture({ readOffset: () => initialRead.promise });
+    h.document.activeElement = { tagName: "TEXTAREA" };
+    assert.equal(h.less(), false);
+    h.document.activeElement = null;
+    h.document.querySelector = selectors => selectors.includes('dialog[open]') ? {} : null;
+    assert.equal(h.less(), false);
+    h.document.querySelector = () => null;
+    for (const options of [{ repeat: true }, { isComposing: true }, { keyCode: 229 },
+        { getModifierState: key => key === "AltGraph" }, { code: "BracketLeft" }]) {
+        assert.equal(h.less(options), false);
+    }
+    delete h.dataset.ivlyricsTrackSyncUri;
+    assert.equal(h.less(), false, "an untimed or hidden lyrics view cannot be adjusted");
+    h.dataset.ivlyricsTrackSyncUri = h.uri;
+    h.history.push("/search");
+    assert.equal(h.less(), false);
+    h.history.push("/ivLyrics");
+    assert.equal(h.less(), true);
+    h.player.data.item = { uri: "spotify:track:next" };
+    assert.equal(h.less(), false, "the old lyrics page cannot adjust the new track");
+    initialRead.resolve(50);
+    await flushTrackSync();
+    assert.deepEqual(h.updates, [], "a pending adjustment cannot outlive the playing track");
+
+    h.state.uri = h.dataset.ivlyricsTrackSyncUri = h.player.data.item.uri = "spotify:episode:spoken";
+    assert.equal(h.more(), false, "Spotify keeps its playback-speed keys for spoken media");
+});
+
+test("track sync remaps, clears and yields reserved or duplicate keys to existing behavior", async () => {
+    const h = trackSyncFixture();
+    const configure = (name, value) => { h.set(name, value); h.publish({ name }); };
+    configure(TRACK_SYNC_INCREASE_SHORTCUT, "Alt+g");
+    assert.equal(h.more(), false);
+    assert.equal(h.press("g", { altKey: true }), true);
+    await flushTrackSync();
+    assert.equal(h.stored.get(h.uri), 150);
+
+    configure(TRACK_SYNC_DECREASE_SHORTCUT, "option+g");
+    assert.equal(h.press("g", { altKey: true }), false, "ambiguous imported keys perform neither offset action");
+    configure(TRACK_SYNC_DECREASE_SHORTCUT, "");
+    assert.equal(h.less(), false);
+    assert.equal(h.press("g", { altKey: true }), true);
+    await flushTrackSync();
+    assert.equal(h.stored.get(h.uri), 250);
+
+    for (const [value, key, options] of [
+        ["space", " ", { code: "Space" }],
+        ["mod+right", "ArrowRight", { ctrlKey: true }],
+        ["shift+]", "}", { code: "BracketRight", shiftKey: true }],
+    ]) {
+        assert.equal(getAvailableTrackSyncChord(TRACK_SYNC_INCREASE_SHORTCUT, value, PLAYER_SHORTCUT_DEFAULTS, "ctrl"), null);
+        configure(TRACK_SYNC_INCREASE_SHORTCUT, value);
+        assert.equal(h.press(key, options), false, `existing key ${value} remains available`);
+    }
+
+    configure(TRACK_SYNC_INCREASE_SHORTCUT, "F12");
+    assert.equal(h.press("F12"), true);
+    assert.equal(h.state.isFullscreen, true);
+    await flushTrackSync();
+    assert.equal(h.stored.get(h.uri), 250, "fullscreen wins the collision and leaves the offset alone");
 });
 
 test("history replacement ignores old callbacks and coalesces route cleanup", () => {

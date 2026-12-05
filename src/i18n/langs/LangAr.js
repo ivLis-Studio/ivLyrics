@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "استخدام الإعدادات الافتراضية",
     "localLyricsTools": "كلمات محلية",
     "localLyricsToolsSubtitle": "تبقى المقاطع المحلية منفصلة عن خادم ivLyrics. استورد ملف LRC أو ابحث في LRCLIB واحفظه على هذا الجهاز.",
+    "importLocalKaraokeSync": "استيراد مزامنة الكاريوكي بصيغة JSON",
+    "importLocalKaraokeSyncHint": "اختر ملفًا صُدّر للمسار المحلي من محرر المزامنة.",
+    "importLocalKaraokeSyncNeedsLyrics": "احفظ كلمات الأغنية المحلية المطابقة أولًا.",
     "localLyricsCurrent": "الكلمات المحلية الحالية",
     "importLrcFile": "استيراد ملف LRC",
     "import": "استيراد",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "تم حذف التخزين المؤقت المحلي بالكامل",
     "localCacheTrackCleared": "تم حذف التخزين المؤقت للمسار الحالي",
     "localLyricsDeleted": "تم حذف الكلمات المحلية",
+    "localKaraokeSyncImported": "تم حفظ مزامنة الكاريوكي لهذا المسار المحلي.",
+    "localKaraokeSyncLyricsChanged": "تغيّرت الكلمات المحفوظة. افتح الكلمات المحلية مجددًا وأعد الاستيراد.",
+    "localKaraokeSync": {
+      "invalidFile": "اختر ملف JSON صالحًا لمزامنة الكاريوكي في ivLyrics.",
+      "missingLyrics": "احفظ كلمات الأغنية المحلية المطابقة أولًا.",
+      "missingVerification": "لا توجد بيانات للتحقق من الكلمات أو مدة التسجيل الأصلي. أعد التصدير للمسار المحلي.",
+      "lyricsMismatch": "الكلمات أو فواصل الأسطر لا تطابق ملف المزامنة.",
+      "missingDuration": "تعذّر التحقق من مدة المسار. شغّله وحاول مجددًا.",
+      "durationMismatch": "تختلف مدة التسجيل بأكثر من ثانيتين. استخدم النسخة نفسها من الأغنية.",
+      "incomplete": "بعض الأسطر أو الأصوات بلا توقيت.",
+      "timingOutsideTrack": "بعض العلامات الزمنية خارج مدة التسجيل."
+    },
     "noLocalLyricsToDelete": "لا توجد كلمات محلية محفوظة لهذا المسار",
     "exportSuccessDesc": "تم حفظ ملف الإعدادات.",
     "exportFailed": "فشل تصدير الإعدادات",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "شدة التمييز",
         "desc": "ضبط شفافية الكلمات غير النشطة (أقل يعني أكثر بهتانًا)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "مقطوعة بلا غناء",
+      "visual": {
+        "label": "العرض المرئي للمقطوعة",
+        "desc": "اختر ما يظهر في منطقة الكلمات عند التأكد من أن المقطوعة بلا غناء بالكامل.",
+        "options": {
+          "wave": "موجة متحركة",
+          "label": "تسمية المقطوعة",
+          "hidden": "مخفي"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "استبدال زر ملء الشاشة",
         "info": "استبدال زر ملء الشاشة الافتراضي لـ Spotify بملء شاشة ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "تأخير كلمات المسار الحالي 100 مللي ثانية",
+          "info": "تأخير كلمات المسار الحالي 100 مللي ثانية. في صفحة الكلمات أو وضع ملء الشاشة. الاختصار الافتراضي: Shift+, (<)."
+        },
+        "increase": {
+          "label": "تقديم كلمات المسار الحالي 100 مللي ثانية",
+          "info": "تقديم كلمات المسار الحالي 100 مللي ثانية. في صفحة الكلمات أو وضع ملء الشاشة. الاختصار الافتراضي: Shift+. (>)."
+        },
+        "conflict": "هذا الاختصار مستخدم بالفعل. اختر اختصارًا آخر."
       },
       "quickSyncControls": {
         "label": "إظهار عناصر التحكم السريع في مزامنة المسار",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "تقليل الحركة مفعّل، لذا تُعرض كلمات منصة الفيديو بدلًا من كلمات الحركة.",
       "motionDirecting": "يقوم الذكاء الاصطناعي بإخراج الحركة…",
       "motionDirectFailed": "تعذّر إخراج الحركة بالذكاء الاصطناعي، لذا يُستخدم الإخراج المدمج.",
+      "motionDirectionAi": "إخراج بالذكاء الاصطناعي",
+      "motionDirectionBuiltIn": "إخراج مدمج",
       "motionRedirect": "إعادة الإخراج"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "إغلاق الكل"
   },
   "syncCreator": {
+    "exportForLocalTrack": "تصدير للمسار المحلي",
+    "localTrackExportErrors": {
+      "invalidFile": "اختر ملف JSON صالحًا لمزامنة الكاريوكي في ivLyrics.",
+      "missingDuration": "تعذّر التحقق من مدة المسار. شغّله وحاول مجددًا.",
+      "incomplete": "بعض الأسطر أو الأصوات بلا توقيت.",
+      "timingOutsideTrack": "بعض العلامات الزمنية خارج مدة التسجيل."
+    },
     "loginRequired": "يلزم تسجيل الدخول عبر Discord لإنشاء مزامنة الكاراوكي.",
     "title": "إنشاء مزامنة كاريوكي",
     "syncGranularityLabel": "وحدة المزامنة",

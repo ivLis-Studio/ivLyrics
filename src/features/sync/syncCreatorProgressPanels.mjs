@@ -9,7 +9,7 @@ export const getSyncCreatorRecordingHint = (syncGranularity, i18n) => syncGranul
 export const renderSyncCreatorProgressPanel = ({
 	react, i18n, styles: s, lyricsText, lineCount, completedLines, syncedChars, totalChars,
 	mode, currentLineIndex, syncData, isCurrentLineSynced,
-	actions: { goToFirstLine, toggleMode, copyAllLyrics, exportSyncData, importSyncData, deleteCurrentLineSync, resetFromStart },
+	actions: { goToFirstLine, toggleMode, copyAllLyrics, exportSyncData, exportLocalTrackSyncData, importSyncData, deleteCurrentLineSync, resetFromStart },
 }) => lyricsText && react.createElement('div', { className: 'sync-creator-section sync-creator-progress-section', style: s.panel },
 	react.createElement('div', { style: s.panelTitle }, i18n.t('syncCreator.progress') || '진행'),
 	react.createElement('div', { style: s.statsGrid },
@@ -46,6 +46,9 @@ export const renderSyncCreatorProgressPanel = ({
 		}, mode === 'preview' ? i18n.t('syncCreator.stopPreview') : i18n.t('syncCreator.previewMode')),
 		react.createElement('button', { style: s.ctrlBtn, onClick: copyAllLyrics, disabled: !lyricsText }, i18n.t('syncCreator.copyLyrics') || '가사 복사'),
 		react.createElement('button', { style: s.ctrlBtn, onClick: exportSyncData, disabled: !syncData || !syncData.lines || syncData.lines.length === 0 }, i18n.t('syncCreator.export') || '내보내기'),
+		exportLocalTrackSyncData && react.createElement('button', {
+			style: s.ctrlBtn, onClick: exportLocalTrackSyncData, disabled: !syncData?.lines?.length,
+		}, i18n.t('syncCreator.exportForLocalTrack') || 'Export for Local Track'),
 		react.createElement('button', { style: s.ctrlBtn, onClick: importSyncData }, i18n.t('syncCreator.import') || '불러오기'),
 		isCurrentLineSynced && react.createElement('button', { style: s.deleteBtn, onClick: deleteCurrentLineSync }, i18n.t('syncCreator.deleteLine')),
 		react.createElement('button', {

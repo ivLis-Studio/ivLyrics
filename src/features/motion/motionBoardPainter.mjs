@@ -42,7 +42,8 @@ export function createBoardPainter({ write, isLite }) {
 		write(word.cache, "transform", frameState.transform, (value) => { word.solid.style.transform = value; });
 		write(word.cache, "filter", frameState.filter, (value) => { word.solid.style.filter = value; });
 		write(word.cache, "clip", frameState.clip, (value) => { word.solid.style.clipPath = value; });
-		write(word.cache, "shadow", frameState.shadow, (value) => { word.solid.style.textShadow = value; });
+		const shadow = word.sourceColor ? "" : frameState.shadow;
+		write(word.cache, "shadow", shadow, (value) => { word.solid.style.textShadow = value; });
 	};
 
 	/** A variable word's weight and width (rounded, so the type is reshaped only when they visibly change). */

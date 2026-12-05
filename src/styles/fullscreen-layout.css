@@ -49,7 +49,8 @@
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-active {
   --ivfs-lyrics-anchor-ratio: 0.5;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
   box-sizing: border-box;
@@ -247,9 +248,27 @@
   outline-offset: 4px;
 }
 
+/* Grid line 1 stays on the album side when the direction is reversed. */
+.lyrics-lyricsContainer-LyricsContainer.fullscreen-active > .lyrics-fullscreen-left-panel {
+  grid-area: 1 / 1 / 2 / 2;
+}
+
+.lyrics-lyricsContainer-LyricsContainer.fullscreen-active > .lyrics-fullscreen-left-panel ~ :is(.lyrics-lyricsContainer-SyncedLyricsPage, .lyrics-lyricsContainer-UnsyncedLyricsPage, .lyrics-lyricsContainer-LyricsUnavailablePage) {
+  grid-area: 1 / 2 / 2 / 3;
+}
+
+.lyrics-lyricsContainer-LyricsContainer.fullscreen-active > .lyrics-lyricsContainer-LyricsUnavailablePage {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.lyrics-lyricsContainer-LyricsContainer.fullscreen-active.fullscreen-lyrics-loading > .lyrics-lyricsContainer-LyricsUnavailablePage {
+  grid-area: auto;
+}
+
 /* Right Panel (Lyrics) Adjustments */
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-active .lyrics-lyricsContainer-SyncedLyricsPage {
-  grid-area: auto;
+  grid-area: 1 / 1 / 2 / 2;
   height: 100vh;
   /* Reserve space for ticker */
   width: 100%;
@@ -271,7 +290,7 @@
 
 /* UnsyncedLyricsPage는 스크롤 가능하도록 별도 스타일 */
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-active .lyrics-lyricsContainer-UnsyncedLyricsPage {
-  grid-area: auto;
+  grid-area: 1 / 1 / 2 / 2;
   height: 100vh;
   /* Reserve space for ticker */
   width: 100%;
@@ -337,6 +356,7 @@
    second half. Absolute positioning keeps lyric width out of album sizing. */
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-active[data-album-centered-lyrics="true"]:not(:is(.tv-mode-active, .portrait-mode, .fullscreen-single-column, .fullscreen-focus-active, .fullscreen-no-lyrics, .marketplace-active)) > :is(.lyrics-lyricsContainer-SyncedLyricsPage, .lyrics-lyricsContainer-UnsyncedLyricsPage) {
   position: absolute;
+  grid-area: auto;
   top: 0;
   left: var(--lyrics-fullscreen-region-left, 50%);
   right: var(--lyrics-fullscreen-region-right, 0px);
@@ -442,7 +462,7 @@
 
 /* Fullscreen - single column mode (no left panel) */
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-single-column {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-active.marketplace-active {
@@ -474,7 +494,7 @@
 
 /* Fullscreen - no lyrics state */
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-no-lyrics {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-no-lyrics .lyrics-fullscreen-left-panel {

@@ -15,12 +15,17 @@ export function createBoardMount({ document, camera, defs, shapedOutlines }) {
 		const wordEl = document.createElement("div");
 		const kind = spot.spec?.kind;
 		const voice = spot.voice ? line.backing[spot.voice - 1] : null;
+		const uniformColor = word.chars[0]?.color;
+		const mixedColors = word.chars.some(char => char.color !== uniformColor);
+		const sourceColor = mixedColors || !!uniformColor;
 		wordEl.className = "ivlyrics-motion-word"
 			+ (kind === "light" ? " is-light" : kind === "serif" ? " is-serif" : "")
 			+ (spot.emph ? " is-emph" : "")
 			+ (voice ? " is-voice is-" + voice.role : "")
+			+ (sourceColor ? " has-source-color" : "")
 			+ (spot.vertical ? " is-upright" : "");
 		wordEl.style.fontSize = round(spot.size) + "px";
+		if (!mixedColors && uniformColor) wordEl.style.setProperty("--iv-motion-source-color", uniformColor);
 		wordEl.style.transform = "translate3d(" + round(spot.x) + "px," + round(spot.y) + "px," + round(spot.z || 0) + "px)"
 			+ (spot.rot ? " rotate(" + round(spot.rot, 2) + "deg)" : "")
 			+ (spot.vertical ? " translate(-50%,-50%)" : " translate(-50%,-56%)");
@@ -63,20 +68,36 @@ export function createBoardMount({ document, camera, defs, shapedOutlines }) {
 		}
 		const solid = document.createElement("span");
 		solid.className = "ivlyrics-motion-solid";
+		const cased = (spot.text || word.text) !== word.text;
+		const textOf = char => cased ? char.ch.toLocaleUpperCase() : char.ch;
 		let chars = null;
 		// Letters of their own for letter-by-letter entrances and exits.
 		if ((CHAR_FX.has(line.fx) || LETTER_EXITS[board.exit]) && spot.letters !== false) {
-			const cased = (spot.text || word.text) !== word.text;
 			// Styles that paint through the glyphs (the gradient accent) then paint each letter, not the word:
 			// the word would also paint every letter where it rests, under the one in motion.
 			solid.classList.add("has-letters");
 			chars = word.chars.map((char) => {
 				const charEl = document.createElement("span");
 				charEl.className = "ivlyrics-motion-char";
-				charEl.textContent = cased ? char.ch.toLocaleUpperCase() : char.ch;
+				charEl.textContent = textOf(char);
+				if (mixedColors && char.color) charEl.style.color = char.color;
 				solid.appendChild(charEl);
 				return { el: charEl, char, text: charEl.textContent, cache: { text: charEl.textContent } };
 			});
+		} else if (mixedColors) {
+			// Colour runs share the word's layout and transform. Existing
+			// letter effects use their own spans above.
+			let run = null;
+			let color;
+			for (const char of word.chars) {
+				if (!run || color !== char.color) {
+					run = document.createElement("span");
+					color = char.color;
+					if (color) run.style.color = color;
+					solid.appendChild(run);
+				}
+				run.textContent += textOf(char);
+			}
 		} else {
 			solid.textContent = spot.text || word.text;
 		}
@@ -90,7 +111,7 @@ export function createBoardMount({ document, camera, defs, shapedOutlines }) {
 		}
 		lineEl.appendChild(wordEl);
 		// Glowing words throb with the beat.
-		return { el: wordEl, solid, box, spark, chars, word, index: wordIndex, size: spot.size, emph: spot.emph, pulse: spot.emph && (board.accent === "glow" || board.accent === "neon"), flex: flexOf(spot.spec), cache: {} };
+		return { el: wordEl, solid, box, spark, chars, word, index: wordIndex, size: spot.size, emph: spot.emph, sourceColor, pulse: spot.emph && (board.accent === "glow" || board.accent === "neon"), flex: flexOf(spot.spec), cache: {} };
 	};
 
 	const mountBoard = (plan, index) => {

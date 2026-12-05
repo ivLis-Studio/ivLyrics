@@ -7,6 +7,7 @@ export const emptyLyricsState = {
   karaokeGranularity: null,
   synced: null,
   unsynced: null,
+  isInstrumental: false,
   currentLyrics: null,
   syncType: null,
   syncPoints: null,

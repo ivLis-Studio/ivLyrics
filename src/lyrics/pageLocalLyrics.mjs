@@ -1,4 +1,6 @@
 import { runWithAbortSignal } from "../core/abortableOperation.mjs";
+import { trackIdentity } from "../core/trackIdentity.mjs";
+import { importLocalKaraokeSync, LocalKaraokeSyncError } from "./localKaraokeSync.mjs";
 import { createLocalLyricsImportLifetime } from "./localLyricsImportLifetime.mjs";
 import { invalidatePageLyricsTrack } from "./pageLyricsSourceCache.mjs";
 
@@ -7,6 +9,16 @@ import { invalidatePageLyricsTrack } from "./pageLyricsSourceCache.mjs";
 const EMPTY_TRANSLATION_STATE = {
   romaji: null, furigana: null, hiragana: null, katakana: null, hangul: null,
   romaja: null, cn: null, hk: null, tw: null, currentLyrics: null, language: null,
+};
+const SYNC_IMPORT_ERRORS = {
+  invalidFile: "Choose a valid ivLyrics karaoke sync JSON file.",
+  missingLyrics: "Save lyrics for this local track from an LRC file or LRCLIB first.",
+  missingVerification: "This file lacks a lyric fingerprint or source duration. Export it again using Export for Local Track.",
+  lyricsMismatch: "The sync file and the saved lyrics differ. Save the same lyrics and line breaks used for the Spotify song, then retry.",
+  missingDuration: "The local track duration is unavailable. Play the track and try again.",
+  durationMismatch: "The recording duration differs by more than two seconds. Use the same version of the song.",
+  incomplete: "The sync file has gaps in its lyrics or vocal timing.",
+  timingOutsideTrack: "The exported timing extends beyond the recording.",
 };
 
 export function createPageLocalLyrics({
@@ -55,7 +67,7 @@ export function createPageLocalLyrics({
       uri,
       title: metadata?.title ?? page.state.title,
       artist: metadata?.artist_name ?? page.state.artist,
-      duration: item?.uri === uri ? Number(metadata?.duration ?? item.duration?.milliseconds) : undefined,
+      duration: item?.uri === uri ? Number(metadata?.duration ?? item.duration?.milliseconds ?? item.duration) : undefined,
     };
   }
 
@@ -132,6 +144,11 @@ export function createPageLocalLyrics({
     }
     if (!page._isComponentMounted || !operation.isCurrent()) return false;
     const nextLyrics = readAddonManager()?.normalizeResult?.(parsedLyrics, { uri, duration }) || parsedLyrics;
+    return commitLocalLyrics(track, nextLyrics, successMessage, parsedKeys);
+  }
+
+  function commitLocalLyrics(track, nextLyrics, successMessage, parsedKeys) {
+    const { uri } = track;
     const translations = {
       ...EMPTY_TRANSLATION_STATE,
       ...page.applyTranslationStates(nextLyrics),
@@ -181,10 +198,9 @@ export function createPageLocalLyrics({
     }
     onLocalLyricsUpdated({ trackUri: uri });
 
-    const defaultSuccessMessage = page
+    toast.success(successMessage || page
       .getText("notifications.lyricsLoadedFromFile", "Lyrics loaded: {types}")
-      .replace("{types}", parsedKeys.join(", "));
-    toast.success(successMessage || defaultSuccessMessage);
+      .replace("{types}", parsedKeys.join(", ")));
     return true;
   }
 
@@ -192,17 +208,78 @@ export function createPageLocalLyrics({
     if (!page._isComponentMounted) return;
     const track = captureLocalTrack();
     if (!canStartTrackAction(track.uri, expectedUri)) return;
+    pickLocalLyricsFile(track, ".lrc,.txt,text/plain", processLyricsFromFile);
+  }
+
+  function importLocalKaraokeSyncFile(expectedUri) {
+    if (!page._isComponentMounted) return;
+    const track = captureLocalTrack();
+    if (!canStartTrackAction(track.uri, expectedUri) || !trackIdentity.isLocalTrackUri(track.uri)) return;
+    const saved = store.get(track.uri);
+    if (!saved?.synced?.length && !saved?.unsynced?.length) {
+      showSyncImportError("missingLyrics");
+      return;
+    }
+    const serializeSource = lyrics => JSON.stringify([lyrics?.synced, lyrics?.unsynced, lyrics?.karaoke]);
+    const source = serializeSource(saved);
+    const readCurrentTrack = () => {
+      const current = captureLocalTrack();
+      return isTrackCurrent(track.uri) && current.uri === track.uri ? current : null;
+    };
+    pickLocalLyricsFile(track, ".json,application/json", (event, target, operation) => {
+      if (!readCurrentTrack()) {
+        operation.finish();
+        return;
+      }
+      readLocalLyricsFile(event, target, operation, (contents) => {
+        const current = readCurrentTrack();
+        if (!current) return;
+        const latest = store.get(track.uri);
+        if (serializeSource(latest) !== source) {
+          toast.error(page.getText("notifications.localKaraokeSyncLyricsChanged", "The saved lyrics changed. Reopen Local Lyrics to import the sync again."));
+          return;
+        }
+        let document;
+        try {
+          document = JSON.parse(contents);
+        } catch {
+          showSyncImportError("invalidFile");
+          return;
+        }
+        const karaoke = importLocalKaraokeSync(document, latest, Math.round(current.duration));
+        const { currentLyrics: _oldDisplay, ...localLyrics } = latest;
+        commitLocalLyrics(current, {
+          ...localLyrics,
+          karaoke,
+          karaokeSource: "local-sync-data",
+          karaokeGranularity: "character",
+          provider: "local",
+          uri: track.uri,
+        }, page.getText("notifications.localKaraokeSyncImported", "Karaoke sync saved for this local track"));
+      }, (error) => {
+        if (!readCurrentTrack()) return;
+        if (error instanceof LocalKaraokeSyncError) showSyncImportError(error.code);
+        else toast.error(translate("notifications.lyricsLoadFailed"));
+      });
+    });
+  }
+
+  function showSyncImportError(code) {
+    toast.error(page.getText(`notifications.localKaraokeSync.${code}`, SYNC_IMPORT_ERRORS[code]));
+  }
+
+  function pickLocalLyricsFile(track, accept, processFile) {
     const operation = imports.begin(track.uri);
     const input = createFileInput();
     input.type = "file";
-    input.accept = ".lrc,.txt,text/plain";
+    input.accept = accept;
     const detach = () => {
       operation.signal.removeEventListener('abort', detach);
       input.onchange = input.oncancel = null;
     };
     input.onchange = (event) => {
       detach();
-      if (operation.isCurrent()) processLyricsFromFile(event, track, operation);
+      if (operation.isCurrent()) processFile(event, track, operation);
     };
     input.oncancel = () => {
       detach();
@@ -244,6 +321,13 @@ export function createPageLocalLyrics({
   }
 
   function processLyricsFromFile(event, track = captureLocalTrack(), reservedImport) {
+    readLocalLyricsFile(event, track, reservedImport, async (contents, operation) => {
+      const localLyrics = parseLocalLyrics(contents, track.duration);
+      await applyLocalLyrics(localLyrics, { sourceLabel: "file", track }, operation);
+    }, () => toast.error(translate("notifications.lyricsLoadFailed")));
+  }
+
+  function readLocalLyricsFile(event, track, reservedImport, onRead, onError) {
     if (!page._isComponentMounted || (reservedImport && !reservedImport.isCurrent())) return;
     const file = event.target.files?.[0];
     if (!file || !track.uri) {
@@ -272,10 +356,9 @@ export function createPageLocalLyrics({
       detach();
       try {
         if (!operation.isCurrent()) return;
-        const localLyrics = parseLocalLyrics(e.target.result, track.duration);
-        await applyLocalLyrics(localLyrics, { sourceLabel: "file", track }, operation);
-      } catch {
-        if (!operation.signal.aborted) toast.error(translate("notifications.lyricsLoadFailed"));
+        await onRead(e.target.result, operation);
+      } catch (error) {
+        if (!operation.signal.aborted) onError(error);
       } finally {
         operation.finish();
       }
@@ -303,7 +386,7 @@ export function createPageLocalLyrics({
     getLocalLyricsStore: store.readAll, getSavedLocalLyrics: store.get,
     getCurrentLyricsTrackUri, lyricsSaved, saveLocalLyrics, deleteLocalLyrics, hasLocalLyricsForCurrentTrack,
     removeLocalLyricsForCurrentTrack, getParsedLocalLyricsTypes, applyLocalLyrics,
-    importLocalLyricsFile, applyLocalLyricsFromLrclibCandidate, processLyricsFromFile,
+    importLocalLyricsFile, importLocalKaraokeSyncFile, applyLocalLyricsFromLrclibCandidate, processLyricsFromFile,
     cancelPendingLocalLyricsImports: imports.dispose,
   };
 }

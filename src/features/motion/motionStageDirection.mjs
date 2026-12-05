@@ -7,25 +7,37 @@ const STATUS_DELAY_MS = 400;
 const FAILED_NOTICE_MS = 6000;
 
 export function useMotionStageDirection({
-	react, browser, requestDirection, onStatus,
+	react, browser, requestDirection, onStatus, enabled,
 	song: { trackUri, signature, model, title, artist, songLang, typography, tempo, take, seedBase },
 	inputs: { ready, sound, coverRef, sizeRef, measureRef },
 }) {
-	const { useEffect, useRef, useState } = react;
+	const { useEffect, useLayoutEffect, useRef, useState } = react;
 	const [ai, setAi] = useState({ key: "", status: "idle", raw: null });
 	const [showFailure, setShowFailure] = useState(null);
-	const matches = ai.key === signature && ai.take === take;
+	const requestRef = useRef(null);
+	const matches = enabled && ai.key === signature && ai.take === take;
 	const loading = matches && ai.status === "loading";
 
+	// Abort before a new selection paints. This also releases a shared provider
+	// request or critique retry before it can save a late result for this view.
+	useLayoutEffect(() => () => requestRef.current?.abort(), [enabled, signature, take, ready]);
+
 	useEffect(() => {
+		if (!enabled) {
+			setAi(current => current.key ? { key: "", status: "idle", raw: null } : current);
+			setShowFailure(null);
+			return undefined;
+		}
 		if (!model.length || !trackUri || !ready) return undefined;
 
 		const controller = new AbortController();
+		requestRef.current = controller;
 		const { signal } = controller;
 		const identity = { key: signature, take, requestId: signal };
 		// Keep the preceding edit visible until a new take is ready.
 		setAi(current => ({
 			...identity, status: "loading", raw: current.key === signature ? current.raw : null,
+			rawTake: current.key === signature ? current.rawTake : 0,
 		}));
 		const requestTempo = motionDirector.tempoOf(model, pulsesInMs(sound)) || tempo;
 		const energy = lineEnergies(model, sound);
@@ -47,20 +59,24 @@ export function useMotionStageDirection({
 				...identity,
 				status: result.status,
 				raw: result.raw || (current.key === signature && result.status === "failed" ? current.raw : null),
+				rawTake: result.raw ? take : current.rawTake,
 			}));
 			if (result.status === "failed") {
 				console.warn("[ivLyrics motion] AI direction failed:", result.error);
 				setShowFailure(signal);
 			}
 			result.revised?.then(better => {
-				if (!signal.aborted && better) setAi({ ...identity, status: "ready", raw: better });
+				if (!signal.aborted && better) setAi({ ...identity, status: "ready", raw: better, rawTake: take });
 			});
 		};
 		requestDirection({ trackUri, model, title, artist, tempo: requestTempo, songLang, energy,
 			cover: coverRef.current, judge, retake: take, signal }).then(receive);
 
-		return () => controller.abort();
-	}, [signature, take, ready]);
+		return () => {
+			controller.abort();
+			if (requestRef.current === controller) requestRef.current = null;
+		};
+	}, [enabled, signature, take, ready]);
 
 	useEffect(() => {
 		if (!showFailure) return undefined;
@@ -98,5 +114,5 @@ export function useMotionStageDirection({
 		if (reported) reported.notify({ phase: "idle", uri: reported.uri, requestId: reported.requestId });
 	}, []);
 
-	return { ai, loading, showFailure: matches && showFailure === ai.requestId };
+	return { ai: enabled ? ai : null, loading, showFailure: matches && showFailure === ai.requestId };
 }

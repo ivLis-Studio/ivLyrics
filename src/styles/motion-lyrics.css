@@ -426,6 +426,27 @@
   text-shadow: none;
 }
 
+.ivlyrics-motion-stage .ivlyrics-motion-board .ivlyrics-motion-word.has-source-color .ivlyrics-motion-solid {
+  color: var(--iv-motion-source-color, #fff);
+  -webkit-text-stroke: clamp(0.8px, 0.022em, 2.5px) #101016;
+  paint-order: stroke fill;
+  text-shadow: 0 0.04em 0.18em #101016, 0 0 0.35em rgb(0 0 0 / var(--halo));
+}
+
+.ivlyrics-motion-board:is(.accent-gradient, .accent-chrome) .ivlyrics-motion-word.is-emph.has-source-color
+  :is(.ivlyrics-motion-solid:not(.has-letters), .ivlyrics-motion-char) {
+  margin: 0;
+  padding: 0;
+  background-image: none;
+  color: var(--iv-motion-source-color, #fff);
+  filter: none;
+  animation: none;
+}
+
+.ivlyrics-motion-stage.is-lite .ivlyrics-motion-board .ivlyrics-motion-word.has-source-color .ivlyrics-motion-solid {
+  text-shadow: 0 0.04em 0.16em #101016;
+}
+
 /* A seal's outer ring is dashed. */
 .ivlyrics-motion-plate.is-ring.is-dash {
   border-style: dashed;

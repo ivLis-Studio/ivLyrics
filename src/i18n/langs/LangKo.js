@@ -836,6 +836,9 @@ export default {
     "localLyricsTools": "로컬 가사",
     "localLyricsToolsSubtitle": "로컬 곡은 ivLyrics 서버와 분리됩니다. LRC 파일을 가져오거나 LRCLIB에서 직접 검색해 이 기기에 저장합니다.",
     "localLyricsCurrent": "현재 로컬 가사",
+    "importLocalKaraokeSync": "노래방 싱크 JSON 가져오기",
+    "importLocalKaraokeSyncHint": "싱크 생성기에서 ‘로컬 곡용으로 내보내기’로 저장한 파일을 선택하세요.",
+    "importLocalKaraokeSyncNeedsLyrics": "싱크와 일치하는 로컬 가사를 먼저 저장하세요.",
     "importLrcFile": "LRC 파일 가져오기",
     "import": "가져오기",
     "searchLrclibLocal": "LRCLIB에서 검색",
@@ -1075,6 +1078,18 @@ export default {
     "localCacheTrackCleared": "현재 곡의 로컬 캐시가 삭제되었습니다",
     "localLyricsDeleted": "로컬 가사를 삭제했습니다",
     "noLocalLyricsToDelete": "이 곡에 저장된 로컬 가사가 없습니다",
+    "localKaraokeSyncImported": "이 로컬 곡에 노래방 싱크를 저장했습니다",
+    "localKaraokeSyncLyricsChanged": "저장된 가사가 바뀌었습니다. 로컬 가사 메뉴를 다시 열고 싱크를 가져오세요.",
+    "localKaraokeSync": {
+      "invalidFile": "올바른 ivLyrics 노래방 싱크 JSON 파일을 선택하세요.",
+      "missingLyrics": "먼저 LRC 파일이나 LRCLIB에서 이 로컬 곡의 가사를 저장하세요.",
+      "missingVerification": "가사 확인 정보 또는 원본 곡의 길이가 없습니다. ‘로컬 곡용으로 내보내기’로 파일을 다시 저장하세요.",
+      "lyricsMismatch": "싱크 파일과 저장된 가사가 다릅니다. Spotify 곡에 사용한 가사를 줄바꿈까지 일치하게 저장한 뒤 다시 시도하세요.",
+      "missingDuration": "로컬 곡의 길이를 확인할 수 없습니다. 곡을 재생한 뒤 다시 시도하세요.",
+      "durationMismatch": "곡 길이가 2초 넘게 다릅니다. 같은 버전의 음원을 사용하세요.",
+      "incomplete": "싱크 파일에 타이밍이 빠진 가사나 보컬이 있습니다.",
+      "timingOutsideTrack": "내보낸 타이밍이 곡의 길이를 벗어납니다."
+    },
     "exportSuccessDesc": "설정 파일을 저장했습니다.",
     "exportFailed": "설정 내보내기 실패",
     "importSuccessDesc": "잠시 후 페이지가 새로고침됩니다...",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "하이라이트 강도",
         "desc": "비활성 가사의 투명도를 조절합니다 (낮을수록 희미함)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "연주곡",
+      "visual": {
+        "label": "연주곡 표시",
+        "desc": "곡 전체가 연주곡으로 확인되었을 때 가사 영역에 표시할 내용을 선택합니다.",
+        "options": {
+          "wave": "물결 애니메이션",
+          "label": "연주곡 라벨",
+          "hidden": "숨기기"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1512,6 +1539,17 @@ export default {
       "quickSyncControls": {
         "label": "빠른 싱크 조절 표시",
         "info": "가사 페이지와 전체 화면 모드의 왼쪽 아래에 현재 곡 싱크 오프셋 조절 UI를 표시합니다. 숨기면 우측 메뉴의 싱크 조절에서 계속 사용할 수 있습니다."
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "현재 곡 가사 100ms 늦추기",
+          "info": "가사 페이지나 전체 화면에서 현재 곡의 가사 싱크 오프셋을 100ms 줄입니다. 기본값은 Shift+, (미국식 키보드의 <)입니다."
+        },
+        "increase": {
+          "label": "현재 곡 가사 100ms 앞당기기",
+          "info": "가사 페이지나 전체 화면에서 현재 곡의 가사 싱크 오프셋을 100ms 늘립니다. 기본값은 Shift+. (미국식 키보드의 >)입니다."
+        },
+        "conflict": "사용 중인 단축키입니다. 다른 키를 눌러 주세요."
       },
       "seekFadeCompensation": {
         "label": "가사 줄 클릭 시 조금 일찍 시작",
@@ -2697,7 +2735,9 @@ export default {
       "motionReducedMotion": "동작 줄이기가 켜져 있어 모션 가사 대신 비디오 스테이지 가사로 보여드려요.",
       "motionDirecting": "AI가 모션 연출을 만드는 중…",
       "motionDirectFailed": "AI 연출을 만들지 못해 기본 연출로 보여드려요.",
-      "motionRedirect": "다시 연출"
+      "motionRedirect": "다시 연출",
+      "motionDirectionAi": "AI 연출",
+      "motionDirectionBuiltIn": "기본 연출"
     },
     "settings": {
       "subtitle": "LP 모드의 크기, 모션, 하단 가사 글꼴을 조정합니다.",
@@ -3219,6 +3259,13 @@ export default {
     "lyricsCopied": "가사를 클립보드에 복사했습니다",
     "copyError": "복사 실패",
     "export": "내보내기",
+    "exportForLocalTrack": "로컬 곡용으로 내보내기",
+    "localTrackExportErrors": {
+      "invalidFile": "싱크 데이터가 올바르지 않습니다. 기록한 타이밍을 확인하고 다시 시도하세요.",
+      "missingDuration": "Spotify 곡의 길이를 확인할 수 없습니다. 곡을 재생한 뒤 다시 시도하세요.",
+      "incomplete": "로컬 곡용으로 내보내려면 모든 가사 줄과 보컬의 싱크를 완료하세요.",
+      "timingOutsideTrack": "타이밍이 Spotify 곡의 길이를 벗어납니다. 마지막 가사나 보컬의 타이밍을 확인하세요."
+    },
     "exportSuccess": "싱크 데이터를 내보냈습니다",
     "import": "불러오기",
     "importSuccess": "싱크 데이터를 불러왔습니다",

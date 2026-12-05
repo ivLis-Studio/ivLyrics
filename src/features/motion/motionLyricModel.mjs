@@ -1,4 +1,5 @@
 import { segmentGraphemes, segmentRanges } from "#ivlyrics/lyrics/LyricsWordSegmenter.js";
+import { createMotionLyricColors } from "./motionLyricColors.mjs";
 
 const PSEUDO_KARAOKE_SOURCES = new Set(["audio-analysis-pseudo", "spotify-audio-analysis", "line-timing-pseudo"]);
 
@@ -22,14 +23,15 @@ const finiteTime = (value) => {
 };
 
 /** Timed units (word or character syllables) with usable times. */
-const timedUnits = (list) => {
+const timedUnits = (list, colors, baseColor) => {
 	const syllables = [];
 	for (const syllable of Array.isArray(list) ? list : []) {
 		const text = String(syllable?.text ?? "");
 		const start = finiteTime(syllable?.startTime ?? syllable?.karaokeFillStartTime);
 		const end = finiteTime(syllable?.endTime ?? syllable?.karaokeFillEndTime);
 		if (!text || !Number.isFinite(start)) continue;
-		syllables.push({ text, start, end: Number.isFinite(end) && end >= start ? end : start });
+		const color = colors?.inline(syllable) || baseColor;
+		syllables.push({ text, start, end: Number.isFinite(end) && end >= start ? end : start, ...(color ? { color } : {}) });
 	}
 	return syllables;
 };
@@ -143,7 +145,7 @@ const buildChars = (lineText, syllables) => {
 			}
 			if (breaks.has(plainIndex)) pushSpace();
 			const start = syllable.start + slice * position;
-			chars.push({ ch: piece, start, end: start + slice, syl: syllableIndex });
+			chars.push({ ch: piece, start, end: start + slice, syl: syllableIndex, ...(syllable.color ? { color: syllable.color } : {}) });
 			position += 1;
 			plainIndex += piece.length;
 		}
@@ -280,13 +282,13 @@ const MAX_BACKING_VOICES = 3;
  * The other voices sung with a line, each with its own timing: background
  * vocals, or a duet partner (another lead part, or another singer).
  */
-const backingOf = (line) => {
+const backingOf = (line, colors) => {
 	const parts = Array.isArray(line?.vocals?.background) ? line.vocals.background : [];
 	const leadSpeaker = String(line?.vocals?.lead?.speaker || "");
 	const voices = [];
 	for (const part of parts) {
 		if (voices.length >= MAX_BACKING_VOICES) break;
-		const units = timedUnits(part?.syllables);
+		const units = timedUnits(part?.syllables, colors, colors.row(part));
 		const words = wordsOf(String(part?.text ?? ""), units);
 		if (!words.some((word) => SOUND_RE.test(word.text))) continue;
 		const speaker = String(part?.speaker || "");
@@ -304,12 +306,15 @@ const backingOf = (line) => {
 };
 
 /** Lines that can play, in time order. */
-export const buildModel = (lyrics) => {
+export const buildModel = (lyrics, speakerColors) => {
 	const lines = [];
-	(Array.isArray(lyrics) ? lyrics : []).forEach((line, index) => {
-		let words = buildWords(line);
-		let syllables = leadSyllablesOf(line);
-		let backing = backingOf(line);
+	const rows = Array.isArray(lyrics) ? lyrics : [];
+	const colors = createMotionLyricColors(rows, speakerColors);
+	rows.forEach((line, index) => {
+		const lead = hasLeadVocal(line) ? line.vocals.lead : line;
+		let syllables = timedUnits(lead?.syllables, colors, colors.row(lead, lead === line ? null : line));
+		let words = wordsOf(leadTextOf(line), syllables);
+		let backing = backingOf(line, colors);
 		if (!words.some((word) => SOUND_RE.test(word.text))) {
 			// Only the other voices sing here: the first of them leads the line.
 			if (!backing.length) return;
@@ -342,7 +347,8 @@ const sameWords = (left, right) => left.length === right.length && left.every((w
 	return word.text === previous.text && word.joined === previous.joined
 		&& sameTiming(word, previous)
 		&& word.chars.length === previous.chars.length
-		&& word.chars.every((char, position) => char.ch === previous.chars[position].ch && sameTiming(char, previous.chars[position]));
+		&& word.chars.every((char, position) => char.ch === previous.chars[position].ch
+			&& char.color === previous.chars[position].color && sameTiming(char, previous.chars[position]));
 });
 
 // Subtitle text is updated separately. The rendered edit still needs new

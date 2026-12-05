@@ -15,6 +15,23 @@ const parseColor = (value) => {
 	match = text.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
 	return match ? [match[1], match[2], match[3]].map((part) => clamp(Math.round(Number(part)), 0, 255)) : null;
 };
+
+// Keep the original hue for dark creator colours. The text is edged in dark
+// ink, so its fill needs enough luminance against that edge on any backdrop.
+export const readableLyricColor = (value) => {
+	const color = hexColor(value);
+	if (!color) return null;
+	const rgb = parseColor(color);
+	const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	const linear = channel => channel <= 10 ? channel / 3294.6 : ((channel / 255 + 0.055) / 1.055) ** 2.4;
+	if (luminance(rgb.map(linear)) >= 0.2) return color;
+	const softened = rgb.map(channel => linear(channel));
+	const lift = (0.2 - luminance(softened)) / (1 - luminance(softened));
+	return "#" + softened.map(channel => {
+		const lifted = channel + (1 - channel) * lift;
+		return Math.ceil((1.055 * lifted ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, "0");
+	}).join("");
+};
 const rgbToHsl = ([red, green, blue]) => {
 	const r = red / 255;
 	const g = green / 255;

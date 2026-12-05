@@ -24,11 +24,17 @@ function readSnapshotDisplay({
   }) ? snapshot.displayLyrics : null;
 }
 
-function hasInstrumentalMarker(lyrics) {
-  return Array.isArray(lyrics) && lyrics.length <= 3 && lyrics.some(line => {
-    const text = typeof line?.text === "string" ? line.text.toLowerCase() : "";
-    return text.includes("no lyrics") || text.includes("instrumental");
-  });
+function isInstrumentalResult(result) {
+  if (result.error) return false;
+  if (typeof result.isInstrumental === "boolean") return result.isInstrumental;
+  if (result.provider !== "lrclib") return false;
+
+  // Older LRCLIB cache entries have only the add-on's generated placeholder.
+  const modes = [result.karaoke, result.synced, result.unsynced]
+    .filter(lines => Array.isArray(lines) && lines.length > 0);
+  return modes.length > 0 && modes.every(lines =>
+    lines.length === 1 && lines[0]?.text === "♪ Instrumental ♪"
+  );
 }
 
 export function createPageLyricsLoadPresentation({
@@ -41,22 +47,20 @@ export function createPageLyricsLoadPresentation({
   }) {
     const { result, isCached, reusesSharedSnapshot } = resolved;
     const { currentLyrics: _display, ...source } = retainLrcRedWordTiming(result, latestSnapshot?.rawResult);
+    const isInstrumental = isInstrumentalResult(source);
     const rawResult = {
       ...emptyRawLyrics,
       provider: "",
       contributors: null,
       ...source,
+      ...(isInstrumental ? emptyRawLyrics : null),
+      isInstrumental,
       trackLyricsProviderOverride,
       trackBackgroundOverride: page.trackBackgroundOverride,
       lyricsRequestSeq: requestSeq,
       isLoading: false,
       isCached,
     };
-    const instrumental = [rawResult.karaoke, rawResult.synced, rawResult.unsynced].some(hasInstrumentalMarker);
-    if (instrumental) {
-      Object.assign(rawResult, emptyRawLyrics, { error: "Instrumental" });
-    }
-
     const { lockedMode, explicitMode } = page.state;
     let selectedMode = mode;
     if (mode === -1) {

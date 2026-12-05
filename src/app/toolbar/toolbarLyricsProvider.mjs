@@ -1,3 +1,5 @@
+import { trackIdentity } from "../../core/trackIdentity.mjs";
+
 export function createToolbarLyricsProvider({ react, ToolbarMenuItem, readProviders, getOptionsText, translate, openSearch }) {
   const LyricsProviderSelectButton = react.memo(
     ({
@@ -38,6 +40,7 @@ export function createToolbarLyricsProvider({ react, ToolbarMenuItem, readProvid
     trackInfo = null,
     onSelectProvider,
     onImportLocalLyricsFile,
+    onImportLocalKaraokeSyncFile,
     onApplyLocalLyrics,
     getHasLocalLyrics,
     onDeleteLocalLyrics,
@@ -111,6 +114,21 @@ export function createToolbarLyricsProvider({ react, ToolbarMenuItem, readProvid
                   trackInfo,
                   onApplyLocalLyrics,
                 });
+              },
+            },
+            trackIdentity.isLocalTrackUri(trackInfo?.uri) && {
+              key: "local-karaoke-sync-import",
+              type: "button",
+              label: getOptionsText("menu.importLocalKaraokeSync", "Import Karaoke Sync JSON"),
+              desc: hasLocalLyrics
+                ? getOptionsText("menu.importLocalKaraokeSyncHint", "Use a file saved with Export for Local Track in Sync Creator.")
+                : getOptionsText("menu.importLocalKaraokeSyncNeedsLyrics", "Save matching local lyrics first."),
+              buttonText: getOptionsText("menu.import", "Import"),
+              disabled: !hasLocalLyrics,
+              onClick: () => {
+                if (!hasLocalLyrics) return;
+                closeModal?.();
+                onImportLocalKaraokeSyncFile?.();
               },
             },
             // 가져온 로컬 가사는 곡 캐시가 아니라 이 기기에 저장된 사용자 데이터라서,

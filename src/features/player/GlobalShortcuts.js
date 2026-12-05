@@ -1,5 +1,6 @@
 import { readSettingsPersistence } from "../../core/settingsRuntime.mjs";
 import { getKeyboardShortcutChord, getPrimaryKeyboardModifier } from "../../core/keyboardShortcut.mjs";
+import { getTrackSyncOffsetStore } from "../../core/trackSyncOffsetRuntime.mjs";
 import { getMountedLyricsPage, LYRICS_PAGE_READY_EVENT } from "#ivlyrics/spicetify/lyricsPageEffects.mjs";
 import { getSettingsModalOpen } from "#ivlyrics/features/settings/settingsModalHost.mjs";
 import { isIvLyricsRoute } from "#ivlyrics/spicetify/lyricsRoute.mjs";
@@ -8,7 +9,7 @@ import { createFullscreenNavigation } from "./fullscreenNavigation.mjs";
 import { createFullscreenShortcutActions } from "./fullscreenShortcutActions.mjs";
 import { createFullscreenShortcutBindings } from "./fullscreenShortcutBindings.mjs";
 import {
-    FULLSCREEN_SHORTCUT, TV_SHORTCUT, FULLSCREEN_SHORTCUT_DEFAULTS, createFullscreenShortcutPreferences,
+    FULLSCREEN_SHORTCUT, TV_SHORTCUT, PLAYER_SHORTCUT_DEFAULTS, createFullscreenShortcutPreferences,
 } from "./fullscreenShortcutSettings.mjs";
 
 const VISUAL_PREFIX = "ivLyrics:visual:";
@@ -43,6 +44,8 @@ export default function GlobalShortcuts() {
         document, getPage, isOnLyricsPage, readSetting, writeSetting,
         getSettingsOpen: () => getSettingsModalOpen(host),
         getVisualSettings: () => getRuntimeService("CONFIG", host)?.visual,
+        getPlayerItem: () => readSpicetify()?.Player?.data?.item,
+        getTrackOffsets: () => getTrackSyncOffsetStore(host),
         publishChange: detail => host.dispatchEvent(new CustomEvent("ivLyrics", { detail })),
         onOrphanedFullscreen: () => host.dispatchEvent(new CustomEvent("ivLyrics:fullscreen-closed")),
         debug: (...args) => console.debug(...args),
@@ -100,7 +103,8 @@ export default function GlobalShortcuts() {
         const chord = getKeyboardShortcutChord(event);
         if (!chord) return;
         const pageShortcut = actions.readPageShortcut(event);
-        if ((!bindings.includes(chord) && !pageShortcut) || actions.hasOpenDialog()) {
+        const trackSyncShortcut = bindings.getTrackSyncShortcut(chord);
+        if ((!bindings.includes(chord) && !pageShortcut && !trackSyncShortcut) || actions.hasOpenDialog()) {
             bindings.reset();
             return;
         }
@@ -109,7 +113,8 @@ export default function GlobalShortcuts() {
         if (shortcut === TV_SHORTCUT) actions.toggleTvMode();
         else if (shortcut === FULLSCREEN_SHORTCUT) {
             if (!toggleFullscreen()) return;
-        } else if (bindings.hasPartialMatch() || !actions.handlePageShortcut(pageShortcut, fullscreen)) return;
+        } else if (bindings.hasPartialMatch()
+            || (!actions.handlePageShortcut(pageShortcut, fullscreen) && !actions.adjustTrackSync(trackSyncShortcut, event, chord))) return;
 
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -129,11 +134,11 @@ export default function GlobalShortcuts() {
     });
     host.addEventListener("ivLyrics", (event) => {
         if (event.detail?.type === "fullscreen-toggle") toggleFullscreen();
-        if (Object.hasOwn(FULLSCREEN_SHORTCUT_DEFAULTS, event.detail?.name)) preferences.sync();
+        if (Object.hasOwn(PLAYER_SHORTCUT_DEFAULTS, event.detail?.name)) preferences.sync();
     });
     host.addEventListener("storage", (event) => {
         if (event.key === null || (event.key?.startsWith(VISUAL_PREFIX)
-            && Object.hasOwn(FULLSCREEN_SHORTCUT_DEFAULTS, event.key.slice(VISUAL_PREFIX.length)))) refresh();
+            && Object.hasOwn(PLAYER_SHORTCUT_DEFAULTS, event.key.slice(VISUAL_PREFIX.length)))) refresh();
     });
     host.addEventListener("focus", refresh);
     host.addEventListener("blur", bindings.reset);

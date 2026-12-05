@@ -272,6 +272,28 @@ react.createElement(OptionList, {
       react.createElement(
         SettingsSection,
         {
+          key: "instrumental-track",
+          sectionKey: "instrumental-track",
+          title: t("settingsAdvanced.instrumentalTrack.title"),
+        },
+        react.createElement(OptionList, {
+          items: [{
+            key: "instrumental-track-visual",
+            desc: t("settingsAdvanced.instrumentalTrack.visual.label"),
+            info: t("settingsAdvanced.instrumentalTrack.visual.desc"),
+            type: ConfigSelection,
+            options: {
+              wave: t("settingsAdvanced.instrumentalTrack.visual.options.wave"),
+              label: t("settingsAdvanced.instrumentalTrack.visual.options.label"),
+              hidden: t("settingsAdvanced.instrumentalTrack.visual.options.hidden"),
+            },
+          }],
+          onChange: handleVisualConfigChange,
+        })
+      ),
+      react.createElement(
+        SettingsSection,
+        {
           key: "instrumental-break",
           sectionKey: "instrumental-break",
           title: t("settingsAdvanced.instrumentalBreak.title") || "Instrumental Marker",

@@ -247,10 +247,12 @@ test("the lyrics page renders one unified pill with independent lyric/video elig
   assert.equal(pill(both).props.videoTrackUri, TRACK_URI);
   assert.equal(pill(render({ hasTrackSyncLyrics: false })).props.lyricsAdjustable, false);
   assert.equal(pill(render({ shouldUseVideoBackground: false })).props.videoTrackUri, null);
+  assert.equal(render({ visual: { "quick-sync-controls-enabled": false } }).canAdjustTrackSync, true);
   for (const overrides of [
     { hasTrackSyncLyrics: false, shouldUseVideoBackground: false },
     { visual: { "quick-sync-controls-enabled": false } },
     { hasTrackSyncLyrics: false, renderTrackUri: "spotify:track:stale" },
+    { renderTrackUri: "spotify:track:stale" },
     { isSyncCreatorActive: true },
   ]) assert.equal(render(overrides).quickSyncStack, null);
   const viewSource = readFileSync(new URL("../src/lyrics/lyricsPageView.mjs", import.meta.url), "utf8");

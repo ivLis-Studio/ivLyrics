@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "डिफ़ॉल्ट सेटिंग्स उपयोग करें",
     "localLyricsTools": "स्थानीय गीत",
     "localLyricsToolsSubtitle": "स्थानीय ट्रैक ivLyrics सर्वर से अलग रहते हैं। LRC फ़ाइल आयात करें या LRCLIB में खोजकर इस डिवाइस पर सहेजें।",
+    "importLocalKaraokeSync": "कराओके सिंक JSON आयात करें",
+    "importLocalKaraokeSyncHint": "सिंक संपादक से स्थानीय ट्रैक के लिए निर्यात की गई फ़ाइल चुनें।",
+    "importLocalKaraokeSyncNeedsLyrics": "पहले मेल खाने वाले स्थानीय बोल सहेजें।",
     "localLyricsCurrent": "मौजूदा स्थानीय गीत",
     "importLrcFile": "LRC फ़ाइल आयात करें",
     "import": "आयात",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "सभी स्थानीय कैश हटा दिए गए",
     "localCacheTrackCleared": "वर्तमान ट्रैक का स्थानीय कैश हटा दिया गया",
     "localLyricsDeleted": "स्थानीय गीत हटा दिए गए",
+    "localKaraokeSyncImported": "इस स्थानीय ट्रैक के लिए कराओके सिंक सहेज लिया गया है।",
+    "localKaraokeSyncLyricsChanged": "सहेजे गए बोल बदल गए हैं। स्थानीय बोल फिर खोलकर आयात करें।",
+    "localKaraokeSync": {
+      "invalidFile": "सही ivLyrics कराओके सिंक JSON फ़ाइल चुनें।",
+      "missingLyrics": "पहले मेल खाने वाले स्थानीय बोल सहेजें।",
+      "missingVerification": "बोलों के सत्यापन की जानकारी या मूल रिकॉर्डिंग की अवधि नहीं है। स्थानीय ट्रैक के लिए फिर निर्यात करें।",
+      "lyricsMismatch": "बोल या पंक्तियों के विभाजन सिंक फ़ाइल से मेल नहीं खाते।",
+      "missingDuration": "ट्रैक की अवधि की पुष्टि नहीं हो सकी। ट्रैक चलाकर फिर कोशिश करें।",
+      "durationMismatch": "रिकॉर्डिंग की अवधियों में दो सेकंड से ज़्यादा अंतर है। गाने का वही संस्करण इस्तेमाल करें।",
+      "incomplete": "कुछ पंक्तियों या आवाज़ों की टाइमिंग गायब है।",
+      "timingOutsideTrack": "कुछ टाइमिंग रिकॉर्डिंग की अवधि के बाहर हैं।"
+    },
     "noLocalLyricsToDelete": "इस ट्रैक के लिए कोई स्थानीय गीत सहेजे नहीं गए हैं",
     "exportSuccessDesc": "सेटिंग्स फ़ाइल सहेजी गई।",
     "exportFailed": "सेटिंग्स निर्यात विफल",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "हाइलाइट तीव्रता",
         "desc": "निष्क्रिय लिरिक्स की पारदर्शिता समायोजित करें (कम मतलब अधिक धुंधला)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "वाद्य संगीत ट्रैक",
+      "visual": {
+        "label": "ट्रैक का दृश्य",
+        "desc": "चुनें कि किसी ट्रैक के पूरी तरह वाद्य संगीत होने की पुष्टि पर बोल वाले क्षेत्र में क्या दिखे।",
+        "options": {
+          "wave": "लहर ऐनिमेशन",
+          "label": "वाद्य संगीत लेबल",
+          "hidden": "छिपा हुआ"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "फुलस्क्रीन बटन बदलें",
         "info": "Spotify के डिफ़ॉल्ट फुलस्क्रीन बटन को ivLyrics फुलस्क्रीन से बदलें"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "मौजूदा ट्रैक के बोल 100 मि.से. देर से दिखाएँ",
+          "info": "मौजूदा ट्रैक के बोल 100 मि.से. देर से दिखाएँ. बोल के पेज पर या फ़ुलस्क्रीन में। डिफ़ॉल्ट शॉर्टकट: Shift+, (<)."
+        },
+        "increase": {
+          "label": "मौजूदा ट्रैक के बोल 100 मि.से. पहले दिखाएँ",
+          "info": "मौजूदा ट्रैक के बोल 100 मि.से. पहले दिखाएँ. बोल के पेज पर या फ़ुलस्क्रीन में। डिफ़ॉल्ट शॉर्टकट: Shift+. (>)."
+        },
+        "conflict": "यह शॉर्टकट पहले से इस्तेमाल हो रहा है। कोई और चुनें।"
       },
       "quickSyncControls": {
         "label": "त्वरित ट्रैक सिंक नियंत्रण दिखाएँ",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "गति कम करें चालू है, इसलिए मोशन बोल के बजाय वीडियो स्टेज के बोल दिखाए जा रहे हैं।",
       "motionDirecting": "AI मोशन निर्देशन बना रहा है…",
       "motionDirectFailed": "AI निर्देशन विफल रहा। अंतर्निहित निर्देशन का उपयोग किया जा रहा है।",
+      "motionDirectionAi": "AI निर्देशन",
+      "motionDirectionBuiltIn": "अंतर्निहित निर्देशन",
       "motionRedirect": "फिर से निर्देशित करें"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "सभी बंद करें"
   },
   "syncCreator": {
+    "exportForLocalTrack": "स्थानीय ट्रैक के लिए निर्यात करें",
+    "localTrackExportErrors": {
+      "invalidFile": "सही ivLyrics कराओके सिंक JSON फ़ाइल चुनें।",
+      "missingDuration": "ट्रैक की अवधि की पुष्टि नहीं हो सकी। ट्रैक चलाकर फिर कोशिश करें।",
+      "incomplete": "कुछ पंक्तियों या आवाज़ों की टाइमिंग गायब है।",
+      "timingOutsideTrack": "कुछ टाइमिंग रिकॉर्डिंग की अवधि के बाहर हैं।"
+    },
     "loginRequired": "कराओके सिंक बनाने के लिए Discord में लॉग इन करना आवश्यक है।",
     "title": "कराओके सिंक क्रिएटर",
     "syncGranularityLabel": "सिंक इकाई",

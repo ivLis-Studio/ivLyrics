@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Použít výchozí nastavení",
     "localLyricsTools": "Místní texty písní",
     "localLyricsToolsSubtitle": "Místní stopy zůstávají oddělené od serveru ivLyrics. Importujte soubor LRC nebo vyhledejte LRCLIB a uložte jej do tohoto zařízení.",
+    "importLocalKaraokeSync": "Importovat JSON karaoke synchronizace",
+    "importLocalKaraokeSyncHint": "Vyberte soubor exportovaný pro místní skladbu v editoru synchronizace.",
+    "importLocalKaraokeSyncNeedsLyrics": "Nejprve uložte odpovídající místní text.",
     "localLyricsCurrent": "Aktuální místní texty",
     "importLrcFile": "Import souboru LRC",
     "import": "Importovat",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Veškerá místní mezipaměť byla vymazána",
     "localCacheTrackCleared": "Místní mezipaměť pro aktuální skladbu byla vymazána",
     "localLyricsDeleted": "Místní texty byly smazány",
+    "localKaraokeSyncImported": "Karaoke synchronizace byla uložena pro tuto místní skladbu.",
+    "localKaraokeSyncLyricsChanged": "Uložený text se změnil. Znovu otevřete místní texty a opakujte import.",
+    "localKaraokeSync": {
+      "invalidFile": "Vyberte platný soubor ivLyrics karaoke synchronizace ve formátu JSON.",
+      "missingLyrics": "Nejprve uložte odpovídající místní text.",
+      "missingVerification": "Chybí údaje k ověření textu nebo délka zdrojové skladby. Exportujte soubor znovu pro místní skladbu.",
+      "lyricsMismatch": "Text nebo zalomení řádků neodpovídá souboru synchronizace.",
+      "missingDuration": "Délku skladby nelze ověřit. Přehrajte skladbu a zkuste to znovu.",
+      "durationMismatch": "Délka se liší o více než dvě sekundy. Použijte stejnou verzi skladby.",
+      "incomplete": "Některým řádkům nebo vokálům chybí časování.",
+      "timingOutsideTrack": "Časování přesahuje délku nahrávky."
+    },
     "noLocalLyricsToDelete": "Pro tuto skladbu nejsou uloženy žádné místní texty",
     "exportSuccessDesc": "Soubor nastavení uložen.",
     "exportFailed": "Export se nezdařil",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Intenzita zvýraznění",
         "desc": "Upravit průhlednost neaktivních textů (nižší je tmavší)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Instrumentální skladba",
+      "visual": {
+        "label": "Zobrazení skladby",
+        "desc": "Vyberte, co se zobrazí v oblasti textu, když je skladba označena jako čistě instrumentální.",
+        "options": {
+          "wave": "Animace vlny",
+          "label": "Označení instrumentální skladby",
+          "hidden": "Skryto"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Nahradit tlačítko celé obrazovky",
         "info": "Nahrazuje výchozí tlačítko celé obrazovky Spotify tlačítkem ivLyrics na celou obrazovku"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Zpozdit text aktuální skladby o 100 ms",
+          "info": "Zpozdit text aktuální skladby o 100 ms. Na stránce textu nebo na celé obrazovce. Výchozí klávesa: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Předběhnout text aktuální skladby o 100 ms",
+          "info": "Předběhnout text aktuální skladby o 100 ms. Na stránce textu nebo na celé obrazovce. Výchozí klávesa: Shift+. (>)."
+        },
+        "conflict": "Tato zkratka se už používá. Vyberte jinou."
       },
       "quickSyncControls": {
         "label": "Zobrazit rychlé ovládání synchronizace skladby",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Je zapnuté omezení pohybu, takže se místo pohyblivých textů zobrazí text video scény.",
       "motionDirecting": "AI připravuje režii animace…",
       "motionDirectFailed": "Režie AI selhala. Používá se vestavěná režie.",
+      "motionDirectionAi": "Režie AI",
+      "motionDirectionBuiltIn": "Vestavěná režie",
       "motionRedirect": "Znovu zrežírovat"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Zavřít vše"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Exportovat pro místní skladbu",
+    "localTrackExportErrors": {
+      "invalidFile": "Vyberte platný soubor ivLyrics karaoke synchronizace ve formátu JSON.",
+      "missingDuration": "Délku skladby nelze ověřit. Přehrajte skladbu a zkuste to znovu.",
+      "incomplete": "Některým řádkům nebo vokálům chybí časování.",
+      "timingOutsideTrack": "Časování přesahuje délku nahrávky."
+    },
     "loginRequired": "K vytvoření synchronizace karaoke je vyžadováno přihlášení Discord.",
     "title": "Vytvořte synchronizaci karaoke",
     "syncGranularityLabel": "Jednotka synchronizace",

@@ -9,9 +9,10 @@ export function getRecordingHotkeyControl(event) {
 export function createSettingsHotkeyControls({ react, host, getSettingsText, isSettingChanged, translate }) {
   const { useState, useRef, useEffect, useCallback } = react;
 
-  const ConfigHotkey = ({ name, settingKey, defaultValue, onChange = () => { } }) => {
+  const ConfigHotkey = ({ name, settingKey, defaultValue, validateHotkey, onChange = () => { } }) => {
     const [value, setValue] = useState(defaultValue || "");
     const [isRecording, setIsRecording] = useState(false);
+    const [validationError, setValidationError] = useState("");
     const recorderRef = useRef(null);
 
     useEffect(() => {
@@ -50,16 +51,23 @@ export function createSettingsHotkeyControls({ react, host, getSettingsText, isS
         const nextValue = captureKeyboardShortcut(event);
         if (!nextValue) return;
 
+        const error = validateHotkey?.(nextValue);
+        if (error) {
+          setValidationError(error);
+          return;
+        }
+        setValidationError("");
         commitHotkey(nextValue);
         setIsRecording(false);
       };
 
       host.addEventListener("keydown", handleRecordingKeyDown, true);
       return () => host.removeEventListener("keydown", handleRecordingKeyDown, true);
-    }, [commitHotkey, isRecording]);
+    }, [commitHotkey, isRecording, validateHotkey]);
 
     const keycaps = formatKeyboardShortcut(value);
     const startRecording = () => {
+      setValidationError("");
       setIsRecording(true);
       recorderRef.current?.focus();
     };
@@ -93,7 +101,7 @@ export function createSettingsHotkeyControls({ react, host, getSettingsText, isS
               "span",
               { className: "config-hotkey-recording-state" },
               react.createElement("span", { className: "config-hotkey-recording-dot", "aria-hidden": "true" }),
-              getSettingsText("settings.hotkey.recording", "Press a key combination")
+              validationError || getSettingsText("settings.hotkey.recording", "Press a key combination")
             )
             : keycaps.length > 0
               ? react.createElement(
@@ -133,7 +141,7 @@ export function createSettingsHotkeyControls({ react, host, getSettingsText, isS
           "span",
           { className: "settings-visually-hidden", "aria-live": "polite" },
           isRecording
-            ? getSettingsText("settings.hotkey.recording", "Press a key combination")
+            ? validationError || getSettingsText("settings.hotkey.recording", "Press a key combination")
             : value
               ? `${getSettingsText("settings.hotkey.saved", "Saved")}: ${value}`
               : getSettingsText("settings.hotkey.unassigned", "Not assigned")

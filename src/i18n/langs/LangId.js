@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Gunakan Pengaturan Default",
     "localLyricsTools": "Lirik Lokal",
     "localLyricsToolsSubtitle": "Track lokal tetap terpisah dari server ivLyrics. Impor file LRC atau cari di LRCLIB dan simpan di perangkat ini.",
+    "importLocalKaraokeSync": "Impor sinkronisasi karaoke JSON",
+    "importLocalKaraokeSyncHint": "Pilih berkas yang diekspor untuk lagu lokal dari editor sinkronisasi.",
+    "importLocalKaraokeSyncNeedsLyrics": "Simpan dahulu lirik lokal yang sesuai.",
     "localLyricsCurrent": "Lirik lokal saat ini",
     "importLrcFile": "Impor file LRC",
     "import": "Impor",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Semua cache lokal dihapus",
     "localCacheTrackCleared": "Cache lokal lagu saat ini dihapus",
     "localLyricsDeleted": "Lirik lokal dihapus",
+    "localKaraokeSyncImported": "Sinkronisasi karaoke disimpan untuk lagu lokal ini.",
+    "localKaraokeSyncLyricsChanged": "Lirik tersimpan telah berubah. Buka lagi Lirik Lokal lalu ulangi impor.",
+    "localKaraokeSync": {
+      "invalidFile": "Pilih berkas JSON sinkronisasi karaoke ivLyrics yang valid.",
+      "missingLyrics": "Simpan dahulu lirik lokal yang sesuai.",
+      "missingVerification": "Data verifikasi lirik atau durasi asli tidak tersedia. Ekspor ulang untuk lagu lokal.",
+      "lyricsMismatch": "Lirik atau pergantian baris tidak cocok dengan berkas sinkronisasi.",
+      "missingDuration": "Durasi lagu tidak dapat diperiksa. Putar lagu dan coba lagi.",
+      "durationMismatch": "Durasi rekaman berbeda lebih dari dua detik. Gunakan versi lagu yang sama.",
+      "incomplete": "Beberapa baris atau vokal belum memiliki timing.",
+      "timingOutsideTrack": "Beberapa penanda waktu melampaui durasi rekaman."
+    },
     "noLocalLyricsToDelete": "Tidak ada lirik lokal yang disimpan untuk lagu ini",
     "exportSuccessDesc": "File pengaturan telah disimpan.",
     "exportFailed": "Gagal mengekspor pengaturan",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Intensitas Sorotan",
         "desc": "Mengatur transparansi lirik tidak aktif (semakin rendah semakin redup)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Lagu instrumental",
+      "visual": {
+        "label": "Tampilan lagu",
+        "desc": "Pilih apa yang muncul di area lirik saat lagu dipastikan sepenuhnya instrumental.",
+        "options": {
+          "wave": "Animasi gelombang",
+          "label": "Label lagu instrumental",
+          "hidden": "Tersembunyi"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Ganti Tombol Layar Penuh",
         "info": "Ganti tombol layar penuh default Spotify dengan layar penuh ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Tunda lirik lagu saat ini 100 md",
+          "info": "Tunda lirik lagu saat ini 100 md. Di halaman lirik atau dalam layar penuh. Pintasan bawaan: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Majukan lirik lagu saat ini 100 md",
+          "info": "Majukan lirik lagu saat ini 100 md. Di halaman lirik atau dalam layar penuh. Pintasan bawaan: Shift+. (>)."
+        },
+        "conflict": "Pintasan ini sudah digunakan. Pilih pintasan lain."
       },
       "quickSyncControls": {
         "label": "Tampilkan kontrol cepat sinkronisasi trek",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Kurangi gerakan aktif, jadi lirik panggung video ditampilkan sebagai ganti lirik gerak.",
       "motionDirecting": "AI sedang mengarahkan animasi…",
       "motionDirectFailed": "Arahan AI gagal. Menggunakan arahan bawaan.",
+      "motionDirectionAi": "Pengarahan AI",
+      "motionDirectionBuiltIn": "Pengarahan bawaan",
       "motionRedirect": "Arahkan ulang"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Tutup Semua"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Ekspor untuk lagu lokal",
+    "localTrackExportErrors": {
+      "invalidFile": "Pilih berkas JSON sinkronisasi karaoke ivLyrics yang valid.",
+      "missingDuration": "Durasi lagu tidak dapat diperiksa. Putar lagu dan coba lagi.",
+      "incomplete": "Beberapa baris atau vokal belum memiliki timing.",
+      "timingOutsideTrack": "Beberapa penanda waktu melampaui durasi rekaman."
+    },
     "loginRequired": "Login Discord diperlukan untuk membuat sinkronisasi karaoke.",
     "title": "Buat Sinkronisasi Karaoke",
     "syncGranularityLabel": "Satuan sinkronisasi",

@@ -731,10 +731,15 @@ test("instrumental and failed requests clear lyric data and finish the pending l
     const completion = h.container.fetchLyrics(next);
     await flush();
     if (failure) h.requests[0].reject(new Error("Provider unavailable"));
-    else h.requests[0].resolve({ uri: next.uri, provider: "fixture", synced: lines("Instrumental") });
+    else h.requests[0].resolve({
+      uri: next.uri, provider: "fixture", isInstrumental: true, synced: lines("Instrumental"),
+    });
     await completion;
     assert.equal(h.container.state.isLoading, false);
     assert.equal(h.container.state.lyricsStatus, "empty");
+    assert.equal(h.container.state.isInstrumental, !failure);
+    if (failure) assert.match(h.container.state.error, /Provider unavailable/);
+    else assert.ok(!h.container.state.error);
     assert.equal(h.container.state.synced, null);
     assert.equal(h.container.state.currentLyrics?.length || 0, 0);
     assert.equal(h.container.getLyricsLayoutHasLyrics(), false);

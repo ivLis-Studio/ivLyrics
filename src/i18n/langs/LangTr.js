@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Varsayılan Ayarları Kullan",
     "localLyricsTools": "Yerel Sözler",
     "localLyricsToolsSubtitle": "Yerel parçalar ivLyrics sunucusundan ayrı kalır. Bir LRC dosyası içe aktarın veya LRCLIB'de arayıp bu cihaza kaydedin.",
+    "importLocalKaraokeSync": "Karaoke senkronizasyonu JSON dosyasını içe aktar",
+    "importLocalKaraokeSyncHint": "Senkronizasyon düzenleyicisinde yerel parça için dışa aktarılmış bir dosya seçin.",
+    "importLocalKaraokeSyncNeedsLyrics": "Önce eşleşen yerel şarkı sözlerini kaydedin.",
     "localLyricsCurrent": "Mevcut Yerel Sözler",
     "importLrcFile": "LRC Dosyası İçe Aktar",
     "import": "İçe Aktar",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Tüm yerel önbellek temizlendi",
     "localCacheTrackCleared": "Geçerli parça için yerel önbellek temizlendi",
     "localLyricsDeleted": "Yerel sözler silindi",
+    "localKaraokeSyncImported": "Karaoke senkronizasyonu bu yerel parça için kaydedildi.",
+    "localKaraokeSyncLyricsChanged": "Kayıtlı sözler değişti. Yerel Sözler menüsünü yeniden açıp içe aktarmayı tekrarlayın.",
+    "localKaraokeSync": {
+      "invalidFile": "Geçerli bir ivLyrics karaoke senkronizasyonu JSON dosyası seçin.",
+      "missingLyrics": "Önce eşleşen yerel şarkı sözlerini kaydedin.",
+      "missingVerification": "Söz doğrulama bilgisi veya özgün kayıt süresi eksik. Yerel parça için yeniden dışa aktarın.",
+      "lyricsMismatch": "Sözler veya satır sonları senkronizasyon dosyasıyla eşleşmiyor.",
+      "missingDuration": "Parça süresi doğrulanamadı. Parçayı çalıp tekrar deneyin.",
+      "durationMismatch": "Kayıt süreleri iki saniyeden fazla farklı. Parçanın aynı sürümünü kullanın.",
+      "incomplete": "Bazı satır veya seslerde zamanlama eksik.",
+      "timingOutsideTrack": "Zamanlamalar kayıt süresinin dışına çıkıyor."
+    },
     "noLocalLyricsToDelete": "Bu parça için kayıtlı yerel söz yok",
     "exportSuccessDesc": "Ayarlar dosyası kaydedildi.",
     "exportFailed": "Dışa aktarma başarısız",
@@ -1286,6 +1301,18 @@ export default {
       "desc": "Pasif sözlerin şeffaflığını ayarla (Düşük değer daha karanlıktır)"
     }
   },
+    "instrumentalTrack": {
+      "title": "Enstrümantal parça",
+      "visual": {
+        "label": "Parça görseli",
+        "desc": "Bir parçanın tamamen enstrümantal olduğu doğrulandığında şarkı sözü alanında ne gösterileceğini seçin.",
+        "options": {
+          "wave": "Dalga animasyonu",
+          "label": "Enstrümantal parça etiketi",
+          "hidden": "Gizli"
+        }
+      }
+    },
   "instrumentalBreak": {
     "title": "Enstrümantal İşareti",
     "subtitle": "Uzun boşlukları veya sadece nota olan söz boşluklarını bir simgeyle değiştir",
@@ -1508,6 +1535,17 @@ export default {
     "replaceFullscreenButton": {
       "label": "Tam Ekran Butonunu Değiştir",
       "info": "Spotify'ın varsayılan tam ekran butonunu ivLyrics tam ekranı ile değiştirir"
+    },
+    "trackSyncShortcuts": {
+      "decrease": {
+        "label": "Geçerli parçanın sözlerini 100 ms geciktir",
+        "info": "Geçerli parçanın sözlerini 100 ms geciktir. Şarkı sözleri sayfasında veya tam ekranda. Varsayılan kısayol: Shift+, (<)."
+      },
+      "increase": {
+        "label": "Geçerli parçanın sözlerini 100 ms öne al",
+        "info": "Geçerli parçanın sözlerini 100 ms öne al. Şarkı sözleri sayfasında veya tam ekranda. Varsayılan kısayol: Shift+. (>)."
+      },
+      "conflict": "Bu kısayol zaten kullanılıyor. Başka bir kısayol seçin."
     },
     "quickSyncControls": {
       "label": "Hızlı parça senkronizasyonu kontrollerini göster",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Hareketi azalt açık olduğu için hareketli sözler yerine video sahnesi sözleri gösteriliyor.",
       "motionDirecting": "Yapay zekâ hareketi yönetiyor…",
       "motionDirectFailed": "Yapay zekâ yönetimi başarısız oldu. Yerleşik yönetim kullanılıyor.",
+      "motionDirectionAi": "Yapay zekâ yönetimi",
+      "motionDirectionBuiltIn": "Yerleşik yönetim",
       "motionRedirect": "Yeniden yönet"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Tümünü Kapat"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Yerel parça için dışa aktar",
+    "localTrackExportErrors": {
+      "invalidFile": "Geçerli bir ivLyrics karaoke senkronizasyonu JSON dosyası seçin.",
+      "missingDuration": "Parça süresi doğrulanamadı. Parçayı çalıp tekrar deneyin.",
+      "incomplete": "Bazı satır veya seslerde zamanlama eksik.",
+      "timingOutsideTrack": "Zamanlamalar kayıt süresinin dışına çıkıyor."
+    },
     "loginRequired": "Karaoke senkronizasyonu oluşturmak için Discord girişi gereklidir.",
     "title": "Karaoke Senk. Oluştur",
     "syncGranularityLabel": "Senkronizasyon birimi",

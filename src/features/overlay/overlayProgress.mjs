@@ -78,7 +78,14 @@ export function createOverlayProgress({ host, playback, getSpicetify, getOverlay
             // Protocol 2 overlays keep the display for about two heartbeats
             // and return a receipt naming the lyrics they hold for us.
             const named = !!this.SOURCE_ID && this._receiverProtocol >= 2;
-            const body = named ? { ...payload, heartbeatMs: heartbeat } : payload;
+            let body = payload;
+            if (named) {
+                // Keep the seek revision on every report. A failed send, retry,
+                // or fresh progress connection cannot lose the seek notification.
+                const sampledAtMs = Math.max(now, this._lastProgressSampledAtMs + 1);
+                this._lastProgressSampledAtMs = sampledAtMs;
+                body = { ...payload, heartbeatMs: heartbeat, sampledAtMs, seekRevision: this._seekRevision };
+            }
             const result = await this.sendToEndpoint(endpoint, body, { receipt: named });
             if (result && runtimeGeneration === this._runtimeGeneration
                 && progressGeneration === this._progressGeneration && worker === this._worker) {
@@ -119,7 +126,9 @@ export function createOverlayProgress({ host, playback, getSpicetify, getOverlay
             // An explicit seek should send its next clock reading even if
             // the change is smaller than the drift tolerance.
             const onSeek = () => {
-                if (this._worker === worker) this.invalidateProgress({ includeTrack: false });
+                if (this._worker !== worker) return;
+                if (this.SOURCE_ID) this._seekRevision += 1;
+                this.invalidateProgress({ includeTrack: false });
             };
             player?.addEventListener?.('onseek', onSeek);
             this._removeProgressSeekListener = () => player?.removeEventListener?.('onseek', onSeek);

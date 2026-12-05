@@ -98,14 +98,19 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         activeMode,
         visible = true,
         onChange,
+        useAiDirection = true,
+        onToggleMotionDirection = null,
         onRedirect = null
     }) => {
+        const hasMotionControls = activeMode === "motion" && typeof onRedirect === "function";
         const groupLabel = I18n.t("vinyl.presentation.switcherLabel")
             || "Fullscreen presentation";
         const redirectLabel = I18n.t("vinyl.presentation.motionRedirect") || "Direct again";
+        const aiLabel = I18n.t("vinyl.presentation.motionDirectionAi") || "AI direction";
+        const localLabel = I18n.t("vinyl.presentation.motionDirectionBuiltIn") || "Built-in direction";
 
         return react.createElement("div", {
-            className: `fullscreen-presentation-dock${visible ? "" : " is-hidden"}`
+            className: `fullscreen-presentation-dock${hasMotionControls ? " has-motion-controls" : ""}${visible ? "" : " is-hidden"}`
         },
             react.createElement("div", {
                 className: "fullscreen-presentation-hotspot",
@@ -137,9 +142,22 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
                     );
                 }),
                 // Motion lyrics: a new edit of the song (a new AI take, or another built-in one).
-                activeMode === "motion" && typeof onRedirect === "function"
+                hasMotionControls
                     ? react.createElement(react.Fragment, null,
                         react.createElement("span", { className: "fullscreen-presentation-divider", "aria-hidden": "true" }),
+                        onToggleMotionDirection && react.createElement("button", {
+                            type: "button",
+                            role: "switch",
+                            className: "fullscreen-presentation-option fullscreen-motion-direction",
+                            "aria-label": aiLabel,
+                            "aria-checked": useAiDirection,
+                            title: useAiDirection ? localLabel : aiLabel,
+                            onClick: (event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                onToggleMotionDirection();
+                            }
+                        }, react.createElement("span", null, useAiDirection ? aiLabel : localLabel)),
                         react.createElement("button", {
                             type: "button",
                             className: "fullscreen-presentation-option fullscreen-presentation-redirect",

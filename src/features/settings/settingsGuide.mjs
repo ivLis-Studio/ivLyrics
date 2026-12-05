@@ -192,6 +192,10 @@ export const SETTINGS_GUIDE_SECTIONS = Object.freeze([
     role: "Speaker colours for multi-vocal karaoke (male, female and duet singers) and whether creator custom colours are used.",
   },
   {
+    tab: "appearance", key: "instrumental-track", title: "settingsAdvanced.instrumentalTrack.title",
+    role: "Visual shown in the lyrics area for tracks identified by the lyrics source as fully instrumental.",
+  },
+  {
     tab: "appearance", key: "instrumental-break", title: "settingsAdvanced.instrumentalBreak.title", subtitle: "settingsAdvanced.instrumentalBreak.subtitle",
     role: "Instrumental marker shown in long lyric gaps: detection, icon, text label and animation speed.",
   },
@@ -888,6 +892,13 @@ export const SETTINGS_GUIDE_SETTINGS = Object.freeze([
     default: "#9d8cf2",
     role: "Text colour for the DUET 5 singer in multi-vocal karaoke lyrics (sync data assigns each line or part to a singer).",
   },
+  // ─── appearance › instrumental-track ───────────────────────────────────
+  {
+    key: "instrumental-track-visual", tab: "appearance", section: "instrumental-track", control: "select",
+    label: "settingsAdvanced.instrumentalTrack.visual.label", info: "settingsAdvanced.instrumentalTrack.visual.desc",
+    options: ["wave", "label", "hidden"], default: "wave",
+    role: "Shows the wave animation, an Instrumental track label, or nothing in the lyrics area for confirmed instrumental tracks. The fullscreen Center when no lyrics setting can still hide the lyrics area.",
+  },
   // ─── appearance › instrumental-break ───────────────────────────────────
   {
     key: "instrumental-break-auto-detect", tab: "appearance", section: "instrumental-break", control: "toggle",
@@ -1054,6 +1065,20 @@ export const SETTINGS_GUIDE_SETTINGS = Object.freeze([
     label: "settingsAdvanced.playback.quickSyncControls.label", info: "settingsAdvanced.playback.quickSyncControls.info",
     default: true,
     role: "Shows the per-track sync offset buttons in the lower-left corner of the lyrics page and fullscreen. When hidden they remain under Adjust Lyrics Sync in the right-side menu.",
+  },
+  {
+    key: "track-sync-decrease-key", tab: "lyrics", section: "playback", control: "hotkey", assistant: "show",
+    label: "settingsAdvanced.playback.trackSyncShortcuts.decrease.label", info: "settingsAdvanced.playback.trackSyncShortcuts.decrease.info",
+    default: "shift+,",
+    aliases: ["lyrics sync shortcut", "track offset hotkey", "가사 싱크 조절 단축키"],
+    role: "Keyboard shortcut to subtract 100 ms from the current song’s lyrics offset, making the lyrics appear later. Works on the lyrics page and in fullscreen with timed lyrics, even when the quick sync buttons are hidden. Record a new combination or clear it to disable.",
+  },
+  {
+    key: "track-sync-increase-key", tab: "lyrics", section: "playback", control: "hotkey", assistant: "show",
+    label: "settingsAdvanced.playback.trackSyncShortcuts.increase.label", info: "settingsAdvanced.playback.trackSyncShortcuts.increase.info",
+    default: "shift+.",
+    aliases: ["lyrics sync shortcut", "track offset hotkey", "가사 싱크 조절 단축키"],
+    role: "Keyboard shortcut to add 100 ms to the current song’s lyrics offset, making the lyrics appear earlier. Works on the lyrics page and in fullscreen with timed lyrics, even when the quick sync buttons are hidden. Record a new combination or clear it to disable.",
   },
   {
     key: "seek-fade-compensation", tab: "lyrics", section: "playback", control: "toggle",

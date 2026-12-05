@@ -3,6 +3,10 @@ import {
   SYNC_CREATOR_AUTO_BOUNDARY_CHARS_KEY,
   SYNC_CREATOR_AUTO_BOUNDARY_CHARS_DEFAULT,
 } from '../sync/syncCreatorShortcutSettings.mjs';
+import { getPrimaryKeyboardModifier } from "../../core/keyboardShortcut.mjs";
+import {
+  TRACK_SYNC_DECREASE_SHORTCUT, TRACK_SYNC_INCREASE_SHORTCUT, getAvailableTrackSyncChord,
+} from "../player/fullscreenShortcutSettings.mjs";
 
 export function createPlaybackSettingsTabs({
   react, t, activeTab,
@@ -132,6 +136,18 @@ export function createPlaybackSettingsTabs({
               type: ConfigSlider,
               defaultValue: getVisualSettings()["quick-sync-controls-enabled"] ?? true,
             },
+            ...[
+              [TRACK_SYNC_DECREASE_SHORTCUT, "decrease"],
+              [TRACK_SYNC_INCREASE_SHORTCUT, "increase"],
+            ].map(([key, direction]) => ({
+              desc: t(`settingsAdvanced.playback.trackSyncShortcuts.${direction}.label`),
+              info: t(`settingsAdvanced.playback.trackSyncShortcuts.${direction}.info`),
+              key,
+              type: ConfigHotkey,
+              validateHotkey: value => getAvailableTrackSyncChord(
+                key, value, getVisualSettings(), getPrimaryKeyboardModifier(globalThis.navigator?.platform)
+              ) ? "" : t("settingsAdvanced.playback.trackSyncShortcuts.conflict"),
+            })),
             {
               desc: t("settingsAdvanced.playback.seekFadeCompensation.label"),
               key: "seek-fade-compensation",

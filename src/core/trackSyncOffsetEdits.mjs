@@ -1,23 +1,32 @@
 import { clampSyncOffset } from "./globalSyncOffset.mjs";
 
+export const TRACK_SYNC_KEY_STEP_MS = 100;
+
 export function createTrackSyncOffsetEdits({ readOffset, writeOffset, publishOffset, reportError }) {
     const edits = new Map();
     const pendingWrites = new Map();
     const reads = new Map();
     let writing = false;
 
+    async function withStoredOffset(uri, apply) {
+        let read = reads.get(uri);
+        if (!read) {
+            read = { promise: Promise.resolve().then(() => readOffset(uri)), users: 0 };
+            reads.set(uri, read);
+        }
+        read.users++;
+        try {
+            const stored = await read.promise;
+            // Apply within the shared read so simultaneous steps see earlier queued edits.
+            return apply(edits.get(uri)?.offset ?? read.settledOffset ?? stored);
+        } finally {
+            if (--read.users === 0) reads.delete(uri);
+        }
+    }
+
     async function getOffset(uri) {
         const edit = edits.get(uri);
-        if (edit) return edit.offset;
-        const existing = reads.get(uri);
-        if (existing) return existing.promise;
-
-        const read = {};
-        read.promise = Promise.resolve().then(() => readOffset(uri)).then(offset =>
-            edits.get(uri)?.offset ?? read.settledOffset ?? offset
-        ).finally(() => reads.delete(uri));
-        reads.set(uri, read);
-        return read.promise;
+        return edit ? edit.offset : withStoredOffset(uri, offset => offset);
     }
 
     function settleEdit(uri, edit, offset) {
@@ -68,5 +77,14 @@ export function createTrackSyncOffsetEdits({ readOffset, writeOffset, publishOff
         if (!writing) void writePendingOffsets();
     }
 
-    return { getOffset, queueOffset };
+    async function stepOffset(uri, step, isCurrent) {
+        const apply = offset => {
+            if (isCurrent()) queueOffset(uri, clampSyncOffset(offset) + step);
+        };
+        const edit = edits.get(uri);
+        if (edit) apply(edit.offset);
+        else await withStoredOffset(uri, apply);
+    }
+
+    return { getOffset, queueOffset, stepOffset };
 }

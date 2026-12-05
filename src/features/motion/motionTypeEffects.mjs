@@ -89,7 +89,7 @@ export const solidFrame = (fx, progress, seed = 0, rtl = false) => {
 		}
 		case "slam": {
 			const k = easeOutCubic(progress);
-			return frame({ opacity: clamp01(progress * 3), transform: "scale(" + round(1 + (1 - k) * 1.5, 3) + ")" });
+			return frame({ opacity: clamp01(progress * 3), transform: "scale(" + round(1 + (1 - k) * 0.32, 3) + ")" });
 		}
 		case "stretch": {
 			const k = easeOutCubic(progress);
@@ -111,7 +111,7 @@ export const solidFrame = (fx, progress, seed = 0, rtl = false) => {
 		case "zoom": {
 			const k = easeOutExpo(progress);
 			const blur = (1 - k) * 7;
-			return frame({ opacity: clamp01(progress * 3), transform: "scale(" + round(3.4 - 2.4 * k, 3) + ")", filter: blur > 0.3 ? "blur(" + round(blur, 1) + "px)" : "" });
+			return frame({ opacity: clamp01(progress * 3), transform: "scale(" + round(1 + (1 - k) * 0.48, 3) + ")", filter: blur > 0.3 ? "blur(" + round(blur, 1) + "px)" : "" });
 		}
 		case "wipe": {
 			const k = easeInOutCubic(progress);
@@ -291,7 +291,7 @@ export const exitFrame = (exit, k, seed = 0, rtl = false) => {
 		case "zoom": {
 			// Flies at the lens, out of focus.
 			const e = easeInCubic(k);
-			return frame({ opacity: 1 - easeInQuad(k), transform: "scale(" + round(1 + 1.6 * e, 3) + ")", filter: k > 0.1 ? "blur(" + round(e * 10, 1) + "px)" : "" });
+			return frame({ opacity: 1 - easeInQuad(k), transform: "scale(" + round(1 + 0.6 * e, 3) + ")", filter: k > 0.1 ? "blur(" + round(e * 10, 1) + "px)" : "" });
 		}
 		case "twist": {
 			// Turns away and shrinks to a point.
@@ -431,8 +431,8 @@ const startedWords = (line, time) => {
 	return count;
 };
 
-/** A line that fills the width: the words sung so far are scaled and centred to fill it, easing as each word lands. */
-export const fillFrame = (line, place, time) => {
+/** Scale and centre the sung words as each word lands. */
+export const fillPoseAt = (line, place, time) => {
 	const fill = place.fill;
 	const words = place.block.words;
 	const count = startedWords(line, time);
@@ -443,15 +443,25 @@ export const fillFrame = (line, place, time) => {
 	const now = stateAt(count);
 	const before = stateAt(count - 1);
 	const k = count <= 1 ? 1 : easeOutCubic(clamp01((time - line.words[count - 1].start) / 240));
-	return " scale(" + round(lerp(before.scale, now.scale, k), 4) + ") translateX(" + round(-lerp(before.center, now.center, k), 1) + "px)";
+	return {
+		scale: lerp(before.scale, now.scale, k),
+		center: lerp(before.center, now.center, k),
+		span: sungSpan(line, words, count),
+	};
+};
+
+export const fillFrame = (line, place, time) => {
+	const { scale, center } = fillPoseAt(line, place, time);
+	return " scale(" + round(scale, 4) + ") translateX(" + round(-center, 1) + "px)";
 };
 
 /** A line larger than the screen: the view slides along it as it is sung, from its start to its end. */
-export const travelFrame = (line, place, time) => {
+export const travelOffsetAt = (line, place, time) => {
 	const k = easeInOutSine(clamp01((time - line.start + 200) / Math.max(400, line.end - line.start + 400)));
 	const side = line.info.rtl ? -1 : 1;
-	return " translateX(" + round(side * place.travel * (1 - 2 * k), 1) + "px)";
+	return side * place.travel * (1 - 2 * k);
 };
+export const travelFrame = (line, place, time) => " translateX(" + round(travelOffsetAt(line, place, time), 1) + "px)";
 
 /** A line that slides along its rail into place as it starts (rails). */
 const slideFrame = (line, place, time) => {

@@ -1,6 +1,6 @@
 export function getLyricsFullscreenClasses({
   state, visual, isTwoColumn, isLayoutReversed, shouldUseFullscreenNoLyricsLayout,
-  isPortraitViewport, isFullscreenPageUi, isFocusedFullscreenPresentation, fullscreenPresentation, fullscreenContainer,
+  isPortraitViewport, isFullscreenPageUi, isFocusedFullscreenPresentation, fullscreenPresentation,
 }) {
   let fullscreenClasses = "";
   if (state.isFullscreen) {
@@ -31,10 +31,6 @@ export function getLyricsFullscreenClasses({
     }
     if (isFocusedFullscreenPresentation) {
       fullscreenClasses += ` fullscreen-focus-active focus-presentation-${fullscreenPresentation}`;
-    }
-    if (fullscreenContainer) {
-      const tmiScale = (visual["fullscreen-tmi-font-size"] || 100) / 100;
-      fullscreenContainer.style.setProperty("--fullscreen-tmi-font-size", tmiScale);
     }
   }
   return fullscreenClasses;

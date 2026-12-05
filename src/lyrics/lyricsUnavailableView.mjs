@@ -77,7 +77,7 @@ export function createLyricsUnavailableView({ react, translate }) {
 			},
 		});
 
-	const NoLyricsAnimation = () => react.createElement(
+	const NoLyricsAnimation = ({ isInstrumental = false } = {}) => react.createElement(
 		"svg",
 		{
 			className: "lyrics-noLyricsMotion",
@@ -85,7 +85,7 @@ export function createLyricsUnavailableView({ react, translate }) {
 			width: "280",
 			height: "180",
 			role: "img",
-			"aria-label": translate("messages.noLyrics"),
+			"aria-label": translate(isInstrumental ? "settingsAdvanced.instrumentalTrack.title" : "messages.noLyrics"),
 			focusable: "false",
 		},
 		react.createElement(
@@ -150,14 +150,20 @@ export function createLyricsUnavailableView({ react, translate }) {
 		)
 	);
 
-	const LyricsUnavailableView = react.memo(({ isLoading }) =>
-		isLoading
-			? renderLyricsUnavailable(LoadingIcon)
-			: renderLyricsUnavailable(
-				react.createElement(NoLyricsAnimation, null),
-				"lyrics-lyricsContainer-LyricsUnavailableMessage--motion"
-			)
-	);
+	const LyricsUnavailableView = react.memo(({ isLoading, instrumentalTrackVisual }) => {
+		if (isLoading) return renderLyricsUnavailable(LoadingIcon);
+		if (instrumentalTrackVisual === "hidden") return null;
+		if (instrumentalTrackVisual === "label") {
+			return renderLyricsUnavailable(
+				translate("settingsAdvanced.instrumentalTrack.title"),
+				"lyrics-lyricsContainer-LyricsUnavailableMessage--instrumental"
+			);
+		}
+		return renderLyricsUnavailable(
+			react.createElement(NoLyricsAnimation, { isInstrumental: !!instrumentalTrackVisual }),
+			"lyrics-lyricsContainer-LyricsUnavailableMessage--motion"
+		);
+	});
 
 	return { renderLyricsUnavailable, NoLyricsAnimation, LyricsUnavailableView };
 }

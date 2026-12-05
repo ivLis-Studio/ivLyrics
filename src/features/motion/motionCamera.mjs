@@ -1,4 +1,5 @@
 import { cameraFeelOf, cameraMoodOf } from "./motionCameraComfort.mjs";
+import { limitLyricZoom } from "./motionCameraFraming.mjs";
 import { CAMERA_INTRO_MS, DISSOLVE_ENTERS, REST_FADE_MS, REVEAL_ENTERS } from "./motionDirectionVocabulary.mjs";
 import {
 	clamp, clamp01, easeInOutCubic, easeInOutExpo, easeInOutQuart, easeInOutQuint, easeInOutSine,
@@ -235,7 +236,9 @@ export const cameraPose = (plan, time, pulses = plan?.pulses, index = lineIndexA
 	pose.beat = beatAmount;
 	// A viewer who turned rotation off: the camera never rolls (shake, beats, moves and interludes included).
 	if (plan.feel?.turn === 0) pose.roll = 0;
-	return pose;
+	const active = lines[index];
+	const shared = active?.share && time < active.share.until ? lines[index - 1] : null;
+	return limitLyricZoom(plan, limitLyricZoom(plan, pose, shared, time), active, time);
 };
 
 export const boardVisibility = (board, time) => {

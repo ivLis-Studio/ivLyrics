@@ -1,3 +1,24 @@
+.fullscreen-presentation-option.fullscreen-motion-direction > span {
+  max-width: clamp(52px, 18vw, 150px);
+  opacity: 1;
+}
+
+.fullscreen-presentation-option.fullscreen-motion-direction[aria-checked="true"] {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+@media (max-width: 580px) {
+  .fullscreen-presentation-dock.has-motion-controls {
+    width: min(420px, calc(100vw - 24px));
+  }
+
+  .has-motion-controls .fullscreen-presentation-switcher {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
 /* The video background turns and zooms with the motion camera. */
 .ivlyrics-video-background-camera {
   position: absolute;

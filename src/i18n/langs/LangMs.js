@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Guna Tetapan Lalai",
     "localLyricsTools": "Lirik Setempat",
     "localLyricsToolsSubtitle": "Lagu setempat kekal berasingan daripada pelayan ivLyrics. Import fail LRC atau cari di LRCLIB dan simpan pada peranti ini.",
+    "importLocalKaraokeSync": "Import penyegerakan karaoke JSON",
+    "importLocalKaraokeSyncHint": "Pilih fail yang dieksport untuk trek setempat dalam penyunting penyegerakan.",
+    "importLocalKaraokeSyncNeedsLyrics": "Simpan lirik setempat yang sepadan dahulu.",
     "localLyricsCurrent": "Lirik setempat semasa",
     "importLrcFile": "Import fail LRC",
     "import": "Import",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Semua cache tempatan telah dipadam",
     "localCacheTrackCleared": "Cache tempatan bagi lagu semasa telah dipadam",
     "localLyricsDeleted": "Lirik setempat telah dipadam",
+    "localKaraokeSyncImported": "Penyegerakan karaoke disimpan untuk trek setempat ini.",
+    "localKaraokeSyncLyricsChanged": "Lirik yang disimpan telah berubah. Buka semula Lirik Setempat dan ulangi import.",
+    "localKaraokeSync": {
+      "invalidFile": "Pilih fail JSON penyegerakan karaoke ivLyrics yang sah.",
+      "missingLyrics": "Simpan lirik setempat yang sepadan dahulu.",
+      "missingVerification": "Maklumat pengesahan lirik atau tempoh asal tiada. Eksport semula untuk trek setempat.",
+      "lyricsMismatch": "Lirik atau pemisah baris tidak sepadan dengan fail penyegerakan.",
+      "missingDuration": "Tempoh trek tidak dapat disahkan. Mainkan trek dan cuba lagi.",
+      "durationMismatch": "Tempoh rakaman berbeza lebih daripada dua saat. Gunakan versi trek yang sama.",
+      "incomplete": "Sesetengah baris atau vokal tiada penanda masa.",
+      "timingOutsideTrack": "Penanda masa melebihi tempoh rakaman."
+    },
     "noLocalLyricsToDelete": "Tiada lirik setempat disimpan untuk lagu ini",
     "exportSuccessDesc": "Fail tetapan telah disimpan.",
     "exportFailed": "Gagal mengeksport tetapan",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Intensiti Sorotan",
         "desc": "Laraskan ketelusan lirik tidak aktif (nilai rendah menjadikannya lebih pudar)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Lagu instrumental",
+      "visual": {
+        "label": "Paparan lagu",
+        "desc": "Pilih paparan dalam ruang lirik apabila lagu disahkan instrumental sepenuhnya.",
+        "options": {
+          "wave": "Animasi gelombang",
+          "label": "Label lagu instrumental",
+          "hidden": "Tersembunyi"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Ganti Butang Skrin Penuh",
         "info": "Gantikan butang skrin penuh lalai Spotify dengan skrin penuh ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Lewatkan lirik trek semasa sebanyak 100 ms",
+          "info": "Lewatkan lirik trek semasa sebanyak 100 ms. Pada halaman lirik atau skrin penuh. Pintasan lalai: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Awalkan lirik trek semasa sebanyak 100 ms",
+          "info": "Awalkan lirik trek semasa sebanyak 100 ms. Pada halaman lirik atau skrin penuh. Pintasan lalai: Shift+. (>)."
+        },
+        "conflict": "Pintasan ini sudah digunakan. Pilih yang lain."
       },
       "quickSyncControls": {
         "label": "Tunjukkan kawalan pantas penyegerakan trek",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Kurangkan gerakan dihidupkan, jadi lirik pentas video dipaparkan dan bukan lirik gerakan.",
       "motionDirecting": "AI sedang mengarahkan animasi…",
       "motionDirectFailed": "Arahan AI gagal. Menggunakan arahan terbina dalam.",
+      "motionDirectionAi": "Arahan AI",
+      "motionDirectionBuiltIn": "Arahan terbina dalam",
       "motionRedirect": "Arahkan semula"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Tutup Semua"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Eksport untuk trek setempat",
+    "localTrackExportErrors": {
+      "invalidFile": "Pilih fail JSON penyegerakan karaoke ivLyrics yang sah.",
+      "missingDuration": "Tempoh trek tidak dapat disahkan. Mainkan trek dan cuba lagi.",
+      "incomplete": "Sesetengah baris atau vokal tiada penanda masa.",
+      "timingOutsideTrack": "Penanda masa melebihi tempoh rakaman."
+    },
     "loginRequired": "Log masuk Discord diperlukan untuk membuat lirik senada karaoke.",
     "title": "Buat Senada Karaoke",
     "syncGranularityLabel": "Unit penyegerakan",

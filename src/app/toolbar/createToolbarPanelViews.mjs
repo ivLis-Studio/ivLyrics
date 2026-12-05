@@ -237,6 +237,7 @@ export function createToolbarPanelViews({
             trackInfo: localTrack,
             onSelectProvider: provider => actions?.onSelectProvider?.(provider, toolbar.trackUri),
             onImportLocalLyricsFile: () => actions?.onImportLocalLyricsFile?.(toolbar.trackUri),
+            onImportLocalKaraokeSyncFile: () => actions?.onImportLocalKaraokeSyncFile?.(toolbar.trackUri),
             onApplyLocalLyrics: actions?.onApplyLocalLyrics,
             getHasLocalLyrics: () => actions?.getHasLocalLyrics?.(toolbar.trackUri),
             onDeleteLocalLyrics: () => actions?.onDeleteLocalLyrics?.({ trackUri: toolbar.trackUri }),

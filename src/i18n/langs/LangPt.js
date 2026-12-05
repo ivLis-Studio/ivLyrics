@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Usar configurações padrão",
     "localLyricsTools": "Letras locais",
     "localLyricsToolsSubtitle": "Faixas locais ficam separadas do servidor ivLyrics. Importe um arquivo LRC ou pesquise no LRCLIB e salve neste dispositivo.",
+    "importLocalKaraokeSync": "Importar sincronização de karaokê em JSON",
+    "importLocalKaraokeSyncHint": "Selecione um arquivo exportado para faixa local no editor de sincronização.",
+    "importLocalKaraokeSyncNeedsLyrics": "Salve primeiro a letra local correspondente.",
     "localLyricsCurrent": "Letras locais atuais",
     "importLrcFile": "Importar arquivo LRC",
     "import": "Importar",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Todo o cache local foi excluído",
     "localCacheTrackCleared": "Cache local da música atual excluído",
     "localLyricsDeleted": "Letras locais excluídas",
+    "localKaraokeSyncImported": "Sincronização de karaokê salva para esta faixa local.",
+    "localKaraokeSyncLyricsChanged": "A letra salva mudou. Reabra Letras locais e repita a importação.",
+    "localKaraokeSync": {
+      "invalidFile": "Escolha um arquivo JSON de sincronização de karaokê válido do ivLyrics.",
+      "missingLyrics": "Salve primeiro a letra local correspondente.",
+      "missingVerification": "Falta a verificação da letra ou a duração original. Exporte novamente para a faixa local.",
+      "lyricsMismatch": "A letra ou as quebras de linha não correspondem ao arquivo de sincronização.",
+      "missingDuration": "Não foi possível verificar a duração. Toque a faixa e tente novamente.",
+      "durationMismatch": "As durações diferem em mais de dois segundos. Use a mesma versão da faixa.",
+      "incomplete": "Faltam marcações de tempo em algumas linhas ou vozes.",
+      "timingOutsideTrack": "Algumas marcações passam do fim da gravação."
+    },
     "noLocalLyricsToDelete": "Nenhuma letra local salva para esta música",
     "exportSuccessDesc": "Arquivo de configuração salvo.",
     "exportFailed": "Falha ao exportar configurações",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Intensidade do Destaque",
         "desc": "Ajusta a transparência das letras inativas (mais baixo é mais escuro)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Faixa instrumental",
+      "visual": {
+        "label": "Visual da faixa",
+        "desc": "Escolha o que aparece na área da letra quando uma faixa é confirmada como totalmente instrumental.",
+        "options": {
+          "wave": "Animação de ondas",
+          "label": "Rótulo de faixa instrumental",
+          "hidden": "Oculto"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Substituir Botão de Tela Cheia",
         "info": "Substitui o botão de tela cheia padrão do Spotify pelo ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Atrasar em 100 ms a letra da faixa atual",
+          "info": "Atrasar em 100 ms a letra da faixa atual. Na página da letra ou em tela cheia. Atalho padrão: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Adiantar em 100 ms a letra da faixa atual",
+          "info": "Adiantar em 100 ms a letra da faixa atual. Na página da letra ou em tela cheia. Atalho padrão: Shift+. (>)."
+        },
+        "conflict": "Esse atalho já está em uso. Escolha outro."
       },
       "quickSyncControls": {
         "label": "Exibir controles rápidos de sincronização da faixa",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Reduzir movimento está ativado, então a letra do palco de vídeo é exibida no lugar das letras em movimento.",
       "motionDirecting": "A IA está dirigindo a animação…",
       "motionDirectFailed": "A direção por IA falhou. Usando a direção integrada.",
+      "motionDirectionAi": "Direção por IA",
+      "motionDirectionBuiltIn": "Direção integrada",
       "motionRedirect": "Dirigir de novo"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Fechar Tudo"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Exportar para faixa local",
+    "localTrackExportErrors": {
+      "invalidFile": "Escolha um arquivo JSON de sincronização de karaokê válido do ivLyrics.",
+      "missingDuration": "Não foi possível verificar a duração. Toque a faixa e tente novamente.",
+      "incomplete": "Faltam marcações de tempo em algumas linhas ou vozes.",
+      "timingOutsideTrack": "Algumas marcações passam do fim da gravação."
+    },
     "loginRequired": "É necessário fazer login no Discord para criar a sincronia de karaokê.",
     "title": "Criar Sync Karaokê",
     "syncGranularityLabel": "Unidade de sincronização",

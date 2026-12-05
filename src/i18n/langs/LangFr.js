@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Utiliser les paramètres par défaut",
     "localLyricsTools": "Paroles locales",
     "localLyricsToolsSubtitle": "Les pistes locales restent séparées du serveur ivLyrics. Importez un fichier LRC ou cherchez dans LRCLIB et enregistrez-le sur cet appareil.",
+    "importLocalKaraokeSync": "Importer la synchro karaoké JSON",
+    "importLocalKaraokeSyncHint": "Choisissez un fichier exporté pour une piste locale dans l’éditeur de synchro.",
+    "importLocalKaraokeSyncNeedsLyrics": "Enregistrez d’abord les paroles locales correspondantes.",
     "localLyricsCurrent": "Paroles locales actuelles",
     "importLrcFile": "Importer un fichier LRC",
     "import": "Importer",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Tout le cache local a été supprimé",
     "localCacheTrackCleared": "Cache local de la piste actuelle supprimé",
     "localLyricsDeleted": "Paroles locales supprimées",
+    "localKaraokeSyncImported": "Synchro karaoké enregistrée pour cette piste locale.",
+    "localKaraokeSyncLyricsChanged": "Les paroles ont changé. Rouvrez Paroles locales et relancez l’importation.",
+    "localKaraokeSync": {
+      "invalidFile": "Choisissez un fichier JSON de synchro karaoké ivLyrics valide.",
+      "missingLyrics": "Enregistrez d’abord les paroles locales correspondantes.",
+      "missingVerification": "La vérification des paroles ou la durée d’origine manque. Exportez à nouveau pour une piste locale.",
+      "lyricsMismatch": "Les paroles ou les sauts de ligne ne correspondent pas au fichier de synchro.",
+      "missingDuration": "Impossible de vérifier la durée. Lancez la lecture et réessayez.",
+      "durationMismatch": "Les durées diffèrent de plus de deux secondes. Utilisez la même version du morceau.",
+      "incomplete": "La synchro est incomplète sur certaines lignes ou voix.",
+      "timingOutsideTrack": "Des repères dépassent la durée de l’enregistrement."
+    },
     "noLocalLyricsToDelete": "Aucune parole locale n'est enregistrée pour cette piste",
     "exportSuccessDesc": "Le fichier de configuration a été enregistré.",
     "exportFailed": "Échec de l'exportation",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Intensité surbrillance",
         "desc": "Ajuste la transparence des paroles inactives (plus bas = plus sombre)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Morceau instrumental",
+      "visual": {
+        "label": "Affichage du morceau",
+        "desc": "Choisissez ce qui apparaît dans la zone des paroles lorsqu’un morceau est confirmé comme entièrement instrumental.",
+        "options": {
+          "wave": "Animation ondulée",
+          "label": "Mention « Morceau instrumental »",
+          "hidden": "Masqué"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Remplacer bouton plein écran",
         "info": "Remplace le bouton plein écran par défaut par ivLyrics"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Retarder de 100 ms les paroles en cours",
+          "info": "Retarder de 100 ms les paroles en cours. Sur la page des paroles ou en plein écran. Raccourci par défaut: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Avancer de 100 ms les paroles en cours",
+          "info": "Avancer de 100 ms les paroles en cours. Sur la page des paroles ou en plein écran. Raccourci par défaut: Shift+. (>)."
+        },
+        "conflict": "Ce raccourci est déjà utilisé. Choisissez-en un autre."
       },
       "quickSyncControls": {
         "label": "Afficher les contrôles rapides de synchro du titre",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "La réduction des animations est activée : les paroles de la scène vidéo remplacent les paroles en mouvement.",
       "motionDirecting": "L’IA réalise l’animation…",
       "motionDirectFailed": "La réalisation par IA a échoué. La réalisation intégrée est utilisée.",
+      "motionDirectionAi": "Réalisation par IA",
+      "motionDirectionBuiltIn": "Réalisation intégrée",
       "motionRedirect": "Réaliser à nouveau"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Tout fermer"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Exporter pour une piste locale",
+    "localTrackExportErrors": {
+      "invalidFile": "Choisissez un fichier JSON de synchro karaoké ivLyrics valide.",
+      "missingDuration": "Impossible de vérifier la durée. Lancez la lecture et réessayez.",
+      "incomplete": "La synchro est incomplète sur certaines lignes ou voix.",
+      "timingOutsideTrack": "Des repères dépassent la durée de l’enregistrement."
+    },
     "loginRequired": "La connexion à Discord est requise pour créer une synchro karaoké.",
     "title": "Créateur Synchro Karaoké",
     "syncGranularityLabel": "Unité de synchronisation",

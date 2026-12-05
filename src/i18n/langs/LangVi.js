@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "Dùng cài đặt mặc định",
     "localLyricsTools": "Lời bài hát cục bộ",
     "localLyricsToolsSubtitle": "Bài hát cục bộ được tách khỏi máy chủ ivLyrics. Nhập tệp LRC hoặc tìm trong LRCLIB và lưu trên thiết bị này.",
+    "importLocalKaraokeSync": "Nhập đồng bộ karaoke từ JSON",
+    "importLocalKaraokeSyncHint": "Chọn tệp đã xuất cho bài hát cục bộ từ trình chỉnh sửa đồng bộ.",
+    "importLocalKaraokeSyncNeedsLyrics": "Hãy lưu lời bài hát cục bộ khớp trước.",
     "localLyricsCurrent": "Lời cục bộ hiện tại",
     "importLrcFile": "Nhập tệp LRC",
     "import": "Nhập",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "Đã xóa tất cả cache cục bộ",
     "localCacheTrackCleared": "Đã xóa cache cục bộ của bài hiện tại",
     "localLyricsDeleted": "Đã xóa lời bài hát cục bộ",
+    "localKaraokeSyncImported": "Đã lưu đồng bộ karaoke cho bài hát cục bộ này.",
+    "localKaraokeSyncLyricsChanged": "Lời bài hát đã lưu đã thay đổi. Mở lại Lời bài hát cục bộ và nhập lại.",
+    "localKaraokeSync": {
+      "invalidFile": "Chọn tệp JSON đồng bộ karaoke ivLyrics hợp lệ.",
+      "missingLyrics": "Hãy lưu lời bài hát cục bộ khớp trước.",
+      "missingVerification": "Thiếu thông tin xác minh lời bài hát hoặc thời lượng bản gốc. Hãy xuất lại cho bài hát cục bộ.",
+      "lyricsMismatch": "Lời bài hát hoặc cách xuống dòng không khớp với tệp đồng bộ.",
+      "missingDuration": "Không thể kiểm tra thời lượng. Hãy phát bài hát và thử lại.",
+      "durationMismatch": "Thời lượng chênh lệch hơn hai giây. Hãy dùng đúng phiên bản bài hát.",
+      "incomplete": "Một số dòng hoặc giọng hát chưa có mốc thời gian.",
+      "timingOutsideTrack": "Có mốc thời gian vượt quá thời lượng bản thu."
+    },
     "noLocalLyricsToDelete": "Bài này không có lời bài hát cục bộ nào được lưu",
     "exportSuccessDesc": "Tệp cài đặt đã được lưu.",
     "exportFailed": "Xuất cài đặt thất bại",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "Cường độ Highlight",
         "desc": "Điều chỉnh độ trong suốt của lời không hoạt động (càng thấp càng mờ)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "Bản nhạc không lời",
+      "visual": {
+        "label": "Hiển thị bản nhạc",
+        "desc": "Chọn nội dung hiển thị trong vùng lời bài hát khi bản nhạc được xác nhận là hoàn toàn không lời.",
+        "options": {
+          "wave": "Hiệu ứng sóng",
+          "label": "Nhãn nhạc không lời",
+          "hidden": "Ẩn"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "Thay thế nút toàn màn hình",
         "info": "Thay thế nút toàn màn hình mặc định của Spotify bằng ivLyrics toàn màn hình"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "Lùi lời bài hát hiện tại 100 ms",
+          "info": "Lùi lời bài hát hiện tại 100 ms. Trên trang lời bài hát hoặc ở chế độ toàn màn hình. Phím tắt mặc định: Shift+, (<)."
+        },
+        "increase": {
+          "label": "Đưa lời bài hát hiện tại sớm hơn 100 ms",
+          "info": "Đưa lời bài hát hiện tại sớm hơn 100 ms. Trên trang lời bài hát hoặc ở chế độ toàn màn hình. Phím tắt mặc định: Shift+. (>)."
+        },
+        "conflict": "Phím tắt này đã được sử dụng. Hãy chọn phím khác."
       },
       "quickSyncControls": {
         "label": "Hiển thị điều khiển đồng bộ nhanh cho bài hát",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "Giảm chuyển động đang bật nên lời của sân khấu video được hiển thị thay cho lời chuyển động.",
       "motionDirecting": "AI đang dàn dựng chuyển động…",
       "motionDirectFailed": "AI dàn dựng thất bại. Đang dùng phần dàn dựng tích hợp.",
+      "motionDirectionAi": "Dàn dựng bằng AI",
+      "motionDirectionBuiltIn": "Dàn dựng tích hợp",
       "motionRedirect": "Dàn dựng lại"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "Đóng tất cả"
   },
   "syncCreator": {
+    "exportForLocalTrack": "Xuất cho bài hát cục bộ",
+    "localTrackExportErrors": {
+      "invalidFile": "Chọn tệp JSON đồng bộ karaoke ivLyrics hợp lệ.",
+      "missingDuration": "Không thể kiểm tra thời lượng. Hãy phát bài hát và thử lại.",
+      "incomplete": "Một số dòng hoặc giọng hát chưa có mốc thời gian.",
+      "timingOutsideTrack": "Có mốc thời gian vượt quá thời lượng bản thu."
+    },
     "loginRequired": "Cần đăng nhập Discord để tạo đồng bộ karaoke.",
     "title": "Tạo đồng bộ Karaoke",
     "syncGranularityLabel": "Đơn vị đồng bộ",

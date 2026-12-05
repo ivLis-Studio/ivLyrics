@@ -102,6 +102,7 @@ export function createLyricsPageToolbar({
     getCurrentTrackInfo: () => page.getCurrentPlayerTrackInfo(),
     onSelectProvider: page.selectLyricsProviderForCurrentTrack,
     onImportLocalLyricsFile: page.importLocalLyricsFile,
+    onImportLocalKaraokeSyncFile: page.importLocalKaraokeSyncFile,
     onApplyLocalLyrics: page.applyLocalLyricsFromLrclibCandidate,
     getHasLocalLyrics: page.hasLocalLyricsForCurrentTrack,
     onDeleteLocalLyrics: page.removeLocalLyricsForCurrentTrack,

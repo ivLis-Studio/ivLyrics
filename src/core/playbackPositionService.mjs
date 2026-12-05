@@ -2,7 +2,7 @@ import { createSpotifyPlaybackClock, resolveStablePlayerItem } from "./PlaybackC
 import { getRuntimeService, publishRuntimeService } from "../spicetify/runtimeServices.mjs";
 
 const GUARD_KEY = "__ivLyricsPlaybackProgressGuard";
-const GUARD_VERSION = 3;
+const GUARD_VERSION = 4;
 const SERVICE_KEY = "ivLyricsPlaybackPosition";
 
 // The custom app and its startup extension share a single guarded clock.

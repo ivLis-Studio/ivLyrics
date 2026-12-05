@@ -116,7 +116,7 @@ export function renderLyricsBehindSyncCreator({ react, page, translate, isSyncCr
 
 export function renderLyricsPageRows({
   react, page, LyricsPageRenderer, MarketplacePage, isFocusedFullscreenPresentation, mode, isSyncCreatorActive,
-  renderedCurrentLyrics, renderedUnsyncedLyrics,
+  renderedCurrentLyrics, renderedUnsyncedLyrics, instrumentalTrackVisual,
 }) {
   return react.createElement(LyricsPageRenderer, {
     playbackOnly: isFocusedFullscreenPresentation && page.state.fullscreenFocusedLyricsActive,
@@ -138,6 +138,7 @@ export function renderLyricsPageRows({
     syncTypeBreakdown: page.state.syncTypeBreakdown,
     copyright: page.state.copyright,
     isLoading: page.state.isLoading,
+    instrumentalTrackVisual,
     trackRevealKey: !page.state.isLoading && renderedCurrentLyrics?.length > 0
       ? page.state.uri
       : null,

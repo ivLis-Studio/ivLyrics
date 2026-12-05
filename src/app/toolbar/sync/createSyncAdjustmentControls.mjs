@@ -2,6 +2,7 @@ import { joinToolbarClasses } from "../createToolbarControls.mjs";
 import { formatSyncOffset, formatCommunityVideoSyncSeconds } from "./syncOffsetValues.mjs";
 import { createTrackSyncOffsetTools } from "./createTrackSyncOffsetTools.mjs";
 import { createCommunityVideoSync } from "./createCommunityVideoSync.mjs";
+import { TRACK_SYNC_KEY_STEP_MS } from "#ivlyrics/core/trackSyncOffsetEdits.mjs";
 
 export function createSyncAdjustmentControls({
   react, host, readUtils, readTrackOffsets, readCurrentTrackUri, translate, notify, controls,
@@ -148,6 +149,8 @@ export function createSyncAdjustmentControls({
   // its Lyrics/Video switch is on Video. Every step edits the canonical absolute
   // captionStartTime through the same hook used by the Current-video submenu.
   const VIDEO_SYNC_STEPS_MS = [-2000, -500, -100, "current", 100, 500, 2000];
+  const TRACK_SYNC_STEPS_MS = [-TRACK_SYNC_KEY_STEP_MS, -50, -10, 10, 50, TRACK_SYNC_KEY_STEP_MS];
+  const TRACK_SYNC_PILL_STEPS = [...TRACK_SYNC_STEPS_MS.slice(0, 3), "current", ...TRACK_SYNC_STEPS_MS.slice(3)];
   const VIDEO_SYNC_KEY_STEP_MS = 100;
   const VIDEO_SYNC_KEY_LARGE_STEP_MS = 2000;
   // The switch keeps its position from one song to the next.
@@ -302,7 +305,7 @@ export function createSyncAdjustmentControls({
     const formatShownOffset = showsVideo ? formatCommunityVideoSyncSeconds : formatSyncOffset;
     const isShownOffsetLoaded = showsVideo ? shownOffset !== null : isOffsetLoaded;
     const compactControls = [];
-    (showsVideo ? VIDEO_SYNC_STEPS_MS : [-100, -50, -10, "current", 10, 50, 100]).forEach((control, index) => {
+    (showsVideo ? VIDEO_SYNC_STEPS_MS : TRACK_SYNC_PILL_STEPS).forEach((control, index) => {
       if (index > 0) {
         compactControls.push(react.createElement("span", {
           key: `separator-${index}`,
@@ -522,7 +525,7 @@ export function createSyncAdjustmentControls({
                 offsets.isTrackOffsetLoaded ? formatSyncOffset(offsets.trackOffset) : "…"
               ),
               react.createElement(ToolbarOffsetSteps, {
-                steps: [-100, -50, -10, 10, 50, 100],
+                steps: TRACK_SYNC_STEPS_MS,
                 label: trackTitle,
                 disabled: !offsets.isTrackOffsetLoaded,
                 onStep: (step) => offsets.changeTrackOffset(offsets.trackOffsetRef.current + step),

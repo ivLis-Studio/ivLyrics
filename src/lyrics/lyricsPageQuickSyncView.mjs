@@ -7,7 +7,8 @@ export function renderLyricsPageQuickSync({
     !state.showMarketplace &&
     !shouldHideFullscreenLyrics &&
     !isSyncCreatorActive &&
-    Boolean(renderTrackUri);
+    Boolean(renderTrackUri) &&
+    renderTrackUri === state.uri;
   const quickSyncControlsEnabled =
     visual["quick-sync-controls-enabled"] !== false;
   // The same pill adjusts the background video's timing (Lyrics/Video

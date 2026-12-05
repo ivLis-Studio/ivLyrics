@@ -835,6 +835,9 @@ export default {
     "trackBackgroundUseGlobal": "使用預設設定",
     "localLyricsTools": "本機歌詞",
     "localLyricsToolsSubtitle": "本機曲目會與 ivLyrics 伺服器分離。匯入 LRC 檔，或在 LRCLIB 搜尋並儲存在此裝置。",
+    "importLocalKaraokeSync": "匯入卡拉 OK 同步 JSON",
+    "importLocalKaraokeSyncHint": "選擇在同步編輯器中匯出供本機歌曲使用的檔案。",
+    "importLocalKaraokeSyncNeedsLyrics": "請先儲存相符的本機歌詞。",
     "localLyricsCurrent": "目前本機歌詞",
     "importLrcFile": "匯入 LRC 檔",
     "import": "匯入",
@@ -1074,6 +1077,18 @@ export default {
     "localCacheCleared": "本地快取已全部刪除",
     "localCacheTrackCleared": "目前歌曲的本地快取已刪除",
     "localLyricsDeleted": "已刪除本機歌詞",
+    "localKaraokeSyncImported": "已為這首本機歌曲儲存卡拉 OK 同步。",
+    "localKaraokeSyncLyricsChanged": "已儲存的歌詞已變更。請重新開啟本機歌詞並再次匯入。",
+    "localKaraokeSync": {
+      "invalidFile": "請選擇有效的 ivLyrics 卡拉 OK 同步 JSON 檔案。",
+      "missingLyrics": "請先儲存相符的本機歌詞。",
+      "missingVerification": "缺少歌詞驗證資訊或原始歌曲長度。請重新匯出供本機歌曲使用的檔案。",
+      "lyricsMismatch": "歌詞或換行與同步檔案不符。",
+      "missingDuration": "無法確認歌曲長度。請播放歌曲後再試一次。",
+      "durationMismatch": "兩個錄音的長度相差超過兩秒。請使用同一版本的歌曲。",
+      "incomplete": "部分歌詞行或人聲缺少時間標記。",
+      "timingOutsideTrack": "部分時間標記超出錄音長度。"
+    },
     "noLocalLyricsToDelete": "這首歌沒有儲存的本機歌詞",
     "exportSuccessDesc": "設定檔已儲存。",
     "exportFailed": "設定匯出失敗",
@@ -1284,6 +1299,18 @@ export default {
       "highlightIntensity": {
         "label": "突顯強度",
         "desc": "調整非使用中歌詞的透明度 (越低越暗)"
+      }
+    },
+    "instrumentalTrack": {
+      "title": "純音樂曲目",
+      "visual": {
+        "label": "曲目視覺效果",
+        "desc": "選擇確認整首曲目為純音樂時歌詞區域顯示的內容。",
+        "options": {
+          "wave": "波浪動畫",
+          "label": "純音樂標籤",
+          "hidden": "隱藏"
+        }
       }
     },
     "instrumentalBreak": {
@@ -1508,6 +1535,17 @@ export default {
       "replaceFullscreenButton": {
         "label": "替換全螢幕按鈕",
         "info": "將 Spotify 預設的全螢幕按鈕替換為 ivLyrics 全螢幕"
+      },
+      "trackSyncShortcuts": {
+        "decrease": {
+          "label": "將目前歌曲的歌詞延後 100 毫秒",
+          "info": "將目前歌曲的歌詞延後 100 毫秒. 可在歌詞頁面或全螢幕使用。預設快捷鍵: Shift+, (<)."
+        },
+        "increase": {
+          "label": "將目前歌曲的歌詞提前 100 毫秒",
+          "info": "將目前歌曲的歌詞提前 100 毫秒. 可在歌詞頁面或全螢幕使用。預設快捷鍵: Shift+. (>)."
+        },
+        "conflict": "此快捷鍵已被使用。請選擇其他快捷鍵。"
       },
       "quickSyncControls": {
         "label": "顯示曲目快速同步控制項",
@@ -2697,6 +2735,8 @@ export default {
       "motionReducedMotion": "已開啟減少動態效果，因此顯示影片舞台歌詞，而非動態歌詞。",
       "motionDirecting": "AI 正在編排動態演出…",
       "motionDirectFailed": "AI 演出生成失敗，已改用內建演出。",
+      "motionDirectionAi": "AI 編排",
+      "motionDirectionBuiltIn": "內建編排",
       "motionRedirect": "重新演出"
     },
     "settings": {
@@ -3045,6 +3085,13 @@ export default {
     "dismissAll": "全部關閉"
   },
   "syncCreator": {
+    "exportForLocalTrack": "匯出供本機歌曲使用",
+    "localTrackExportErrors": {
+      "invalidFile": "請選擇有效的 ivLyrics 卡拉 OK 同步 JSON 檔案。",
+      "missingDuration": "無法確認歌曲長度。請播放歌曲後再試一次。",
+      "incomplete": "部分歌詞行或人聲缺少時間標記。",
+      "timingOutsideTrack": "部分時間標記超出錄音長度。"
+    },
     "loginRequired": "建立卡拉 OK 同步需要登入 Discord。",
     "title": "建立卡拉OK同步",
     "syncGranularityLabel": "同步單位",

@@ -341,9 +341,14 @@ test('an explicit small seek bypasses heartbeat deduplication without resending 
   const playing = {source: 'ivlyrics', trackUri: uri, position: 1000, isPlaying: true, currentTrack: {title: 'Fixture'}};
   await overlay.sendProgressPayload('/progress', playing, uri);
   h.player.dispatchEvent({type: 'onseek'});
-  const nudged = {...playing, position: 1110, currentTrack: null};
+  const nudged = {...playing, position: 890, currentTrack: null};
   await overlay.sendProgressPayload('/progress', nudged, uri);
-  assert.deepEqual(sent.map(body => [body.position, body.currentTrack?.title]), [[1000, 'Fixture'], [1110, undefined]]);
+  h.clock.now += 2000;
+  await overlay.sendProgressPayload('/progress', {...nudged, position: 2890}, uri);
+  assert.deepEqual(sent.map(body => [body.position, body.currentTrack?.title, body.seekRevision]),
+    [[1000, 'Fixture', 0], [890, undefined, 1], [2890, undefined, 1]]);
+  assert.ok(sent[0].sampledAtMs < sent[1].sampledAtMs && sent[1].sampledAtMs < sent[2].sampledAtMs,
+    'a seek and normal progress in the same millisecond still have distinct sample times');
   assert.equal(overlay._lastProgressUri, uri);
   assert.equal(helper._lastProgress, null);
   overlay.destroy();
@@ -515,7 +520,8 @@ test('protocol 3 overlays get progress on changes, jumps and announced heartbeat
 
   const legacy = await run(1);
   assert.equal(legacy.playing, 40, 'older overlays still get every 250 ms anchor while playing');
-  assert.ok(legacy.sent.every(({payload, receipt}) => !('heartbeatMs' in payload) && !receipt));
+  assert.ok(legacy.sent.every(({payload, receipt}) => !('heartbeatMs' in payload) &&
+    !('sampledAtMs' in payload) && !('seekRevision' in payload) && !receipt));
 });
 
 test('a receipt without the delivered lyrics resends them, at most every five seconds', () => {

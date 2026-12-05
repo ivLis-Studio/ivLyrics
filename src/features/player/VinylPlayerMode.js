@@ -8,6 +8,7 @@ import { createVinylCompactDisc } from "./vinylCompactDisc.mjs";
 import { useVinylTrackTransition } from "./vinylTrackTransition.mjs";
 
 const NO_LYRICS = Object.freeze([]);
+const MOTION_DIRECTION_STORAGE_KEY = "ivLyrics:visual:fullscreen-motion-direction";
 
 const readVinylTypography = vinylSettings => ({
     "--iv-vinyl-original-font-family": `'${String(vinylSettings.originalFontFamily || "Pretendard Variable").replace(/'/g, "\\'")}'`,
@@ -154,12 +155,30 @@ export function createVinylPlayerMode({
             () => ({ intensity: motionIntensity, rotation: motionRotation, safe: motionSafe }),
             [motionIntensity, motionRotation, motionSafe]
         );
-        const [motionRetake, setMotionRetake] = useState({ uri: "", take: 0 });
-        const motionTake = motionRetake.uri === liveTrack.uri ? motionRetake.take : 0;
+        const [useAiDirection, setUseAiDirection] = useState(() => {
+            try { return window.localStorage.getItem(MOTION_DIRECTION_STORAGE_KEY) !== "local"; }
+            catch { return true; }
+        });
+        const [motionRetake, setMotionRetake] = useState({ uri: "", local: 0, ai: 0, aiSerial: 0 });
+        const trackTakes = motionRetake.uri === liveTrack.uri ? motionRetake : null;
+        const motionTake = trackTakes?.ai ?? 0;
+        const toggleMotionDirection = useCallback(() => {
+            const enabled = !useAiDirection;
+            setUseAiDirection(enabled);
+            setMotionRetake((current) => ({ ...current, ai: 0 }));
+            try { window.localStorage.setItem(MOTION_DIRECTION_STORAGE_KEY, enabled ? "ai" : "local"); }
+            catch { /* The switch still works for this session. */ }
+        }, [useAiDirection]);
         const redirectMotion = useCallback(() => {
             const uri = liveTrackRef.current.uri;
-            setMotionRetake((current) => ({ uri, take: current.uri === uri ? current.take + 1 : 1 }));
-        }, []);
+            const mode = useAiDirection ? "ai" : "local";
+            setMotionRetake((current) => {
+                const takes = current.uri === uri ? current : { uri, local: 0, ai: 0, aiSerial: 0 };
+                if (mode === "local") return { ...takes, local: takes.local + 1 };
+                const ai = takes.aiSerial + 1;
+                return { ...takes, ai, aiSerial: ai };
+            });
+        }, [useAiDirection]);
         const { displayedTrack, incomingTrack, trackTransition } = useVinylTrackTransition({
             react, host: window, liveTrack, liveTrackRef,
             isFullVinylPresentation, animationsEnabled, trackChangeEnabled, reducedMotion,
@@ -272,6 +291,10 @@ export function createVinylPlayerMode({
                 title: liveTrack.title,
                 artist: liveTrack.artist,
                 onStatus: reportMotionDirectionStatus,
+                aiEnabled: useAiDirection,
+                localRetake: trackTakes?.local ?? 0,
+                speakerColors: window.ivLyricsSpeakerColors,
+                speakerColorsRevision: lyricsSettingsRevision,
                 motion: motionComfort,
                 retake: motionTake,
                 cover: liveTrack.coverUrl
@@ -333,6 +356,8 @@ export function createVinylPlayerMode({
                 activeMode: normalizedPresentationMode,
                 visible: true,
                 onChange: onPresentationModeChange,
+                useAiDirection,
+                onToggleMotionDirection: motionPlayable ? toggleMotionDirection : null,
                 onRedirect: motionPlayable ? redirectMotion : null
             }),
             (isFullVinylPresentation || isVideoPresentation || isMotionPresentation) && react.createElement(StagePlaybackControls, {
