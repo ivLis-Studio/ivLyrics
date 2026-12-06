@@ -107,6 +107,7 @@ function startupFixture(path = "/", historyReady = true, persistence) {
     if (persistence) window.ivLyricsStoragePersistence = persistence;
     document.getElementById = () => null;
     document.querySelector = () => null;
+    document.querySelectorAll = () => [];
     const context = vm.createContext({
         window, document, CustomEvent, console,
         setTimeout(fn, delay) {
@@ -313,13 +314,13 @@ test("the settings, presentation and lyrics visibility actions keep their route 
     assert.equal(h.press("l", { code: "KeyL" }), false);
     h.window.lyricContainer.state.isFullscreen = true;
     h.set("fullscreen-tv-mode", "true");
-    h.document.querySelector = (selectors) => selectors.includes("#ivLyrics-settings-overlay") ? {} : null;
+    h.document.querySelectorAll = (selectors) => selectors.includes("#ivLyrics-settings-overlay") ? [{}] : [];
     assert.equal(h.press("5", { code: "Numpad5" }), false);
     assert.equal(h.press("F12"), false);
     assert.equal(h.press("t"), false);
     assert.equal(h.press("l", { code: "KeyL" }), false);
     assert.equal(visibilityChanges, 0);
-    h.document.querySelector = () => null;
+    h.document.querySelectorAll = () => [];
     assert.equal(h.press("l", { code: "KeyL", metaKey: true }), false);
     assert.equal(h.press("L", { code: "KeyL", shiftKey: true }), true);
     assert.equal(visibilityChanges, 1);
@@ -328,6 +329,28 @@ test("the settings, presentation and lyrics visibility actions keep their route 
     assert.deepEqual(h.changes.map(detail => [detail.name ?? detail.type, detail.value]), [
         ["fullscreen-tv-mode", false], ["fullscreen-presentation", "motion"],
     ]);
+});
+
+test("hidden dialogs do not disable global shortcuts", () => {
+    const h = startupFixture("/ivLyrics");
+    h.window.lyricContainer = { state: { isFullscreen: true } };
+    h.set("fullscreen-tv-mode", "true");
+    h.document.querySelectorAll = (selectors) => selectors.includes('[aria-modal="true"]')
+        ? [{ checkVisibility: () => false }]
+        : [];
+    assert.equal(h.press("t"), true);
+    assert.equal(h.values.get("ivLyrics:visual:fullscreen-tv-mode"), "false");
+});
+
+test("a visible dialog still disables global shortcuts", () => {
+    const h = startupFixture("/ivLyrics");
+    h.window.lyricContainer = { state: { isFullscreen: true } };
+    h.set("fullscreen-tv-mode", "true");
+    h.document.querySelectorAll = (selectors) => selectors.includes('[aria-modal="true"]')
+        ? [{ checkVisibility: () => true }]
+        : [];
+    assert.equal(h.press("t"), false);
+    assert.equal(h.values.get("ivLyrics:visual:fullscreen-tv-mode"), "true");
 });
 
 test("a saved sequence can begin with a shortcut reserved for settings, presentation or lyrics visibility", () => {
@@ -374,7 +397,7 @@ test("configured chords take priority over page shortcuts and stay disabled in r
     assert.equal(h.values.get("ivLyrics:visual:fullscreen-tv-mode"), "true");
     assert.equal(h.changes.filter(change => change.type === "fullscreen-presentation").length, 0);
 
-    h.document.querySelector = selectors => selectors.includes("#ivLyrics-sync-creator-overlay") ? {} : null;
+    h.document.querySelectorAll = selectors => selectors.includes("#ivLyrics-sync-creator-overlay") ? [{}] : [];
     assert.equal(h.press("s", { code: "KeyS" }), false);
     assert.equal(page.state.isFullscreen, true);
 });
@@ -487,9 +510,9 @@ test("track sync keys ignore editors, modal dialogs, composition and stale lyric
     h.document.activeElement = { tagName: "TEXTAREA" };
     assert.equal(h.less(), false);
     h.document.activeElement = null;
-    h.document.querySelector = selectors => selectors.includes('dialog[open]') ? {} : null;
+    h.document.querySelectorAll = selectors => selectors.includes('dialog[open]') ? [{}] : [];
     assert.equal(h.less(), false);
-    h.document.querySelector = () => null;
+    h.document.querySelectorAll = () => [];
     for (const options of [{ repeat: true }, { isComposing: true }, { keyCode: 229 },
         { getModifierState: key => key === "AltGraph" }, { code: "BracketLeft" }]) {
         assert.equal(h.less(options), false);
