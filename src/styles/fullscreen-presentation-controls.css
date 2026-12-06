@@ -199,7 +199,7 @@ html.is-lp-view-switch::view-transition-new(root) {
 
 .fullscreen-presentation-hotspot:hover + .fullscreen-presentation-switcher,
 .fullscreen-presentation-switcher:hover,
-.fullscreen-presentation-dock:focus-within .fullscreen-presentation-switcher {
+.fullscreen-presentation-dock:has(:focus-visible) .fullscreen-presentation-switcher {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
