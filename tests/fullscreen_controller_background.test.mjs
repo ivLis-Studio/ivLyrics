@@ -537,3 +537,33 @@ test("older hosts can remeasure on resize without polling", () => {
   h.stop();
   assert.equal(h.listeners.size, 0);
 });
+
+const focus = ".fullscreen-focus-controls";
+test("the focus bar keeps the stage dock's bottom-left, hide-until-hovered reveal", () => {
+  const focusIndex = styles.indexOf(`${focus} {`);
+  const mediaIndex = styles.indexOf("@media (max-width: 620px)", focusIndex);
+  const base = styles.slice(0, mediaIndex);
+  assert.ok(base.includes("bottom: max(24px, env(safe-area-inset-bottom))"));
+  assert.ok(base.includes("left: max(24px, env(safe-area-inset-left))"));
+  const css = declarations(focus);
+  assert.equal(css["pointer-events"], "none");
+  assert.equal(css.transform, "none");
+  const surface = declarations(`${focus} .fullscreen-player-controls`);
+  assert.equal(surface.visibility, "hidden");
+  assert.equal(surface.opacity, "0");
+  assert.equal(surface["pointer-events"], "none");
+  assert.equal(surface["transform-origin"], "bottom left");
+  const strip = declarations(`${focus}::before`);
+  assert.equal(strip.right, "auto");
+  assert.equal(strip.width, "min(calc(100% + 64px), 472px)");
+  assert.equal(strip["pointer-events"], "auto");
+});
+
+test("the narrow focus bar keeps both safe-area insets inside the viewport", () => {
+  const focusIndex = styles.indexOf(`${focus} {`);
+  const mediaIndex = styles.indexOf("@media (max-width: 620px)", focusIndex);
+  const media = styles.slice(mediaIndex, styles.indexOf("\n}", mediaIndex) + 2);
+  assert.ok(media.includes("right: max(16px, env(safe-area-inset-right))"), media);
+  assert.ok(media.includes("width: auto"), media);
+  assert.ok(media.includes(`${focus} .fullscreen-player-controls.with-background`), media);
+});

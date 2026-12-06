@@ -354,8 +354,6 @@ export function createFullscreenOverlay({
                 karaokeRenderGranularity,
                 karaokeSource,
                 lyricsSettingsRevision,
-                showStageControls: showControls,
-                showStageProgress: showProgress,
                 vinylSettings: getFullscreenVinylSettings(CONFIG?.visual),
                 onPrevious: () => Spicetify.Player.back(),
                 onSeek: (nextPosition) => {
@@ -372,6 +370,26 @@ export function createFullscreenOverlay({
                 onTogglePlayback: () => Spicetify.Player.togglePlay(),
                     onNext: () => Spicetify.Player.next()
                 }),
+                (showControls || showProgress) && react.createElement("div", {
+                    className: "fullscreen-bottom fullscreen-focus-controls",
+                    role: "group",
+                    tabIndex: 0,
+                    "aria-label": I18n.t("settingsAdvanced.fullscreenUI.showControls.desc") || "Player controls"
+                },
+                    react.createElement(PlayerControls, showControls ? {
+                        show: true,
+                        showVolume,
+                        buttonSize: controlButtonSize,
+                        showBackground: controlsBackground,
+                        showProgress
+                    } : {
+                        show: true,
+                        showVolume: false,
+                        showBackground: controlsBackground,
+                        showProgress: true,
+                        progressOnly: true
+                    })
+                ),
                 renderResearchConsentDialog()
         );
 
