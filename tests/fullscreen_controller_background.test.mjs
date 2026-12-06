@@ -6,6 +6,7 @@ import { createFullscreenPlaybackControls } from "../src/features/fullscreen/ful
 
 import { useFullscreenControlReveal } from "../src/features/fullscreen/fullscreenControlReveal.mjs";
 import { createFullscreenTrackPanels } from "../src/features/fullscreen/fullscreenTrackPanels.mjs";
+import { createVinylStageControls } from "../src/features/player/vinylStageControls.mjs";
 
 const styles = readPcStylesheet();
 const normalize = value => value.trim().replace(/\s+/g, " ");
@@ -287,6 +288,30 @@ test("hover gating ignores the (hover: none) media query Spotify's CEF gets wron
   assert.equal(pointer.value, false);
   fire("pointerdown", { pointerType: "mouse" });
   assert.equal(pointer.value, true);
+});
+
+test("the presentation dock only stays visible for a seen touch pointer", () => {
+  // Spotify's CEF reports (hover: none) and (pointer: coarse) with a mouse, so
+  // the dock cannot use either media query to mean "touch".
+  assert.doesNotMatch(styles, /@media \(hover: none\)/);
+  assert.equal(declarations(".fullscreen-presentation-switcher").visibility, "hidden");
+  assert.equal(
+    declarations(".fullscreen-presentation-dock.is-touch-pointer .fullscreen-presentation-switcher").visibility,
+    "visible",
+  );
+
+  const { PresentationSwitcher } = createVinylStageControls({
+    react: {
+      createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+      memo: component => component,
+      Fragment: Symbol("Fragment"),
+    },
+    i18n: { t: key => key },
+    spicetify: {},
+  });
+  const dock = forceVisible => PresentationSwitcher({ activeMode: "standard", onChange() {}, forceVisible });
+  assert.match(dock(true).props.className, /is-touch-pointer/);
+  assert.doesNotMatch(dock(false).props.className, /is-touch-pointer/);
 });
 
 test("the album art and metadata re-arm the reveal the hover strip drops", () => {

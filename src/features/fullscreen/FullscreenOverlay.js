@@ -338,6 +338,7 @@ export function createFullscreenOverlay({
                 react.createElement(VinylMode, {
                 track: liveVinylTrack,
                 albumRadius,
+                forceControlsVisible: !reveal.pointerCanHover,
                 isClosing: lpModeClosing,
                 isPortraitLayout: isPortraitViewport,
                 presentationMode: normalizedPresentationMode,
@@ -473,6 +474,7 @@ export function createFullscreenOverlay({
             !tvModeEnabled && !tmiMode && PresentationSwitcher && react.createElement(PresentationSwitcher, {
                 activeMode: normalizedPresentationMode,
                 visible: true,
+                forceVisible: !reveal.pointerCanHover,
                 onChange: handlePresentationModeChange
             }),
             // TMI Overlay for TV Mode & Portrait Mode (rendered above everything when active)
