@@ -15,7 +15,7 @@ const PRESENTATIONS = Object.freeze({
 });
 const DIALOGS = [
     "dialog[open]",
-    '[aria-modal="true"]:not([aria-hidden="true"])',
+    '[aria-modal="true"]:not([aria-hidden="true"]):not(.fullscreen-vinyl-overlay)',
     "#ivLyrics-settings-overlay",
     "#ivLyrics-sync-creator-overlay",
     '.ivlyrics-fluent-overlay:not([aria-hidden="true"])',
@@ -59,7 +59,12 @@ export function createFullscreenShortcutActions({
     };
     const ignoreShortcut = (event) => event.defaultPrevented || event.repeat || isKeyboardShortcutComposition(event)
         || isEditableElement(event.composedPath?.()[0] ?? event.target) || isEditableElement(document.activeElement);
-    const hasOpenDialog = () => !!document.querySelector(DIALOGS);
+    const isVisibleDialog = (element) => {
+        if (!element) return false;
+        if (typeof element.checkVisibility === "function") return element.checkVisibility({ checkVisibilityCSS: true });
+        return typeof element.getClientRects === "function" ? element.getClientRects().length > 0 : true;
+    };
+    const hasOpenDialog = () => Array.from(document.querySelectorAll(DIALOGS)).some(isVisibleDialog);
 
     function setTvMode(value) {
         writeSetting(TV_MODE_SETTING, String(value));
