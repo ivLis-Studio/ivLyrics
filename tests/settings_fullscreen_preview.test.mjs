@@ -175,3 +175,17 @@ test("fullscreen backdrop follows the selected mode, colour, brightness and nois
   assert.equal(p.tree.props.style["--preview-dim"], 0);
   assert.equal(preview({ "background-brightness": 100 }).tree.props.style["--preview-dim"], 0);
 });
+
+test("LP preview mirrors the shared focus bar instead of the removed stage dock", () => {
+  const p = preview({ "fullscreen-controls-background": true,
+    "fullscreen-show-controls": true, "fullscreen-show-progress": true,
+    "fullscreen-show-volume": true }, "vinyl");
+  const controls = p.find("settings-fs-controls");
+  assert.equal(controls.length, 1);
+  assert.equal(controls[0].props.children.filter(Boolean).length, 7,
+    "LP preview uses the standard transport, not the old three-button stage dock");
+  assert.equal(p.find("has-bg").length, 1, "LP preview follows the background switch");
+  assert.equal(p.within("settings-fs-control-surface", "settings-fs-progress").length, 1,
+    "the LP timeline lives inside the surface that owns the background");
+  assert.equal(p.find("settings-fs-volume").length, 1, "LP preview shows the standard volume row");
+});

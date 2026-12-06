@@ -45,7 +45,7 @@ export function createVinylPlayerMode({
     const { useState, useCallback, useRef } = react;
     const { useReducedMotion, useRotationSpeed } = createVinylMotionHooks({ react, host: window });
     const VinylPlayer = createVinylRecordPlayer({ react, host: window, document, i18n: I18n, useRotationSpeed });
-    const { PresentationSwitcher, StagePlaybackControls } = createVinylStageControls({
+    const { PresentationSwitcher } = createVinylStageControls({
         react, spicetify: Spicetify, i18n: I18n,
     });
     const CompactDisc = createVinylCompactDisc({
@@ -95,14 +95,10 @@ export function createVinylPlayerMode({
         karaokeRenderGranularity = null,
         lyricsSettingsRevision = 0,
         vinylSettings = {},
-        showStageControls = true,
-        showStageProgress = true,
         onPresentationModeChange,
-        onPrevious,
         onSeek,
         onStopPlayback,
-        onTogglePlayback,
-        onNext
+        onTogglePlayback
     }) => {
         const normalizedPresentationMode = normalizeFullscreenPresentation(presentationMode, "vinyl");
         const isFullVinylPresentation =
@@ -359,17 +355,6 @@ export function createVinylPlayerMode({
                 useAiDirection,
                 onToggleMotionDirection: motionPlayable ? toggleMotionDirection : null,
                 onRedirect: motionPlayable ? redirectMotion : null
-            }),
-            (isFullVinylPresentation || isVideoPresentation || isMotionPresentation) && react.createElement(StagePlaybackControls, {
-                isPlaying,
-                position,
-                duration,
-                showControls: showStageControls,
-                showProgress: showStageProgress,
-                onPrevious,
-                onTogglePlayback,
-                onNext,
-                onSeek
             }),
             lyricsEnabled && !motionPlayable ? react.createElement("div", {
                 className: `fullscreen-vinyl-lyric-stage${hasVisibleLyric ? "" : " is-empty"}`,
