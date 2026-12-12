@@ -69,6 +69,7 @@ export function createLrclibReadTransport({ request, readProxyTemplate, readClie
                 'x-user-agent': `spicetify v${readClientVersion() || 'unknown'}`
             },
             signal,
+            ...(options.cache === 'no-store' ? { cache: 'no-store' } : {}),
             credentials: 'omit',
             referrerPolicy: 'no-referrer'
         };

@@ -77,6 +77,8 @@ export const createInitialLyricsContainerState = ({ lockedMode, fullscreenPresen
   lyricsEditTranslationText: "",
   lyricsEditHasPronunciationCache: false,
   lyricsEditHasTranslationCache: false,
+  lyricsEditProtectManualEdits: false,
+  lyricsEditLoadFailed: false,
   lyricsEditError: "",
   isPlaybackPaused: true,
   lyricsRequestSeq: 0,

@@ -17,7 +17,9 @@ export function createLyricsViewClock({
         const position = Number(sample?.position);
         if (!Number.isFinite(position)) return Number(getSafePlayerProgress() ?? getPublicProgress()) || 0;
         if (sample.isPlaying && Number.isFinite(frameTime) && Number.isFinite(sample.sampledAt)) {
-            return position - Math.max(0, sample.sampledAt - frameTime);
+            const rate = sample.positionRate ?? sample.playbackRate ?? 1;
+            const frameAt = Math.max(frameTime, sample.positionEpochAt ?? -Infinity);
+            return Math.max(0, position - Math.max(0, sample.sampledAt - frameAt) * rate);
         }
         return position;
     }

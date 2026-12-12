@@ -3,6 +3,7 @@ import { isLyricsSectionHeader, lyricsTextComparison } from "./translationTextCo
 import { isPronunciationMode as isPronunciationDisplayMode } from "./lyricTranslationModes.mjs";
 import { buildLyricTranslationRequests, getTranslationPartText } from "./lyricTranslationVocals.mjs";
 import { isEditedLyricSupplement, setEditedLyricSupplements } from "./lyricSupplementEdits.mjs";
+import { getTranslationRowIdentity } from "./translationEditProtection.mjs";
 
 const getTranslationSourceCacheHash = (text) => {
   const value = String(text || "").normalize("NFC");
@@ -178,9 +179,6 @@ function createTranslationPresentation({
   const getLyricsProcessingShapeSignature = (lyrics = []) => {
     if (!Array.isArray(lyrics)) return "0:0:src-0-0:";
     const requests = buildTranslationLineRequests(lyrics);
-    const sourceHash = getTranslationSourceCacheHash(
-      requests.map((request) => request.text || "").join("\n")
-    );
     const vocalShape = lyrics.map((line) => {
       if (!line?.vocals?.lead) return "s";
       const backgroundCount = Array.isArray(line.vocals.background)
@@ -188,7 +186,7 @@ function createTranslationPresentation({
         : 0;
       return `v${backgroundCount + 1}`;
     }).join(".");
-    return `${lyrics.length}:${requests.length}:${sourceHash}:${vocalShape}`;
+    return `${lyrics.length}:${vocalShape}:${JSON.stringify(requests.map(getTranslationRowIdentity))}`;
   };
 
   const createTranslationLineMapper = (lyrics = [], options = {}) => {

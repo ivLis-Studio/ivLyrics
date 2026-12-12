@@ -1,4 +1,4 @@
-const VERSION = 2;
+const VERSION = 3;
 const DEFAULT_SNAP_THRESHOLD_MS = 500;
 const DEFAULT_DISCONTINUITY_THRESHOLD_MS = 1000;
 const DEFAULT_DISCONTINUITY_CONFIRMATION_MS = 120;
@@ -11,6 +11,8 @@ const DEFAULT_SMOOTHING_TIME_CONSTANT_MS = 300;
 const DEFAULT_MAX_CORRECTION_RATE = 0.3;
 const DEFAULT_LOCAL_SAMPLE_INTERVAL_MS = 50;
 const DEFAULT_IDLE_SAMPLE_INTERVAL_MS = 500;
+const SEEK_UPDATE_WINDOW_MS = 500;
+const SEEK_POSITION_TOLERANCE_MS = 32;
 const MIX_RATE_SAMPLE_MS = 250;
 const MIX_RATE_STALE_MS = 1000;
 
@@ -18,6 +20,8 @@ const toFiniteNumber = (value, fallback = Number.NaN) => {
     const numeric = Number(value);
     return Number.isFinite(numeric) ? numeric : fallback;
 };
+
+const toPosition = (value) => value == null ? Number.NaN : toFiniteNumber(value);
 
 const toNonNegativeNumber = (value, fallback = 0) => {
     const numeric = toFiniteNumber(value, fallback);
@@ -166,6 +170,8 @@ const createPlaybackClock = (options = {}) => {
         DEFAULT_IDLE_SAMPLE_INTERVAL_MS
     ));
 
+    const localSampleMaxAgeMs = Math.max(250, localSampleIntervalMs * 4);
+
     let destroyed = false;
     let started = false;
     let pollTimer = null;
@@ -174,10 +180,13 @@ const createPlaybackClock = (options = {}) => {
     let playbackIdentity = { uri: "", playbackId: "", key: "" };
     let localAnchor = null;
     let mixRateSample = null;
-    let lastStateReading = null;
-    let pendingStateDiscontinuity = null;
+    let stateAnchor = null;
+    let trustedStateAnchor = null;
+    let ignoredSeekStateAnchor = null;
+    let lastReading = null;
+    let pendingDiscontinuity = null;
+    let pendingSeek = null;
     let lastSnapshot = null;
-    let forceSnap = false;
     let sampleGeneration = 0;
 
     const readContext = () => {
@@ -228,23 +237,49 @@ const createPlaybackClock = (options = {}) => {
         return clamped;
     };
 
-    const getStateProgress = (context, currentWallTime) => {
-        const state = context.playerState;
-        const basePosition = toFiniteNumber(state?.positionAsOfTimestamp);
-        if (!Number.isFinite(basePosition)) return Number.NaN;
+    const project = (anchor, sampledAt) => anchor.position + (
+        anchor.isPlaying ? Math.max(0, sampledAt - anchor.sampledAt) * anchor.playbackRate : 0
+    );
 
-        const timestamp = toFiniteNumber(state?.timestamp);
-        if (context.isPlaying && (!Number.isFinite(timestamp) || timestamp <= 0)) {
-            return Number.NaN;
+    const getStateProgress = (context, sampledAt) => {
+        const state = context.playerState;
+        const basePosition = toPosition(state?.positionAsOfTimestamp);
+        const timestamp = toNonNegativeNumber(state?.timestamp);
+        if (!Number.isFinite(basePosition) || (context.isPlaying && !timestamp)) return Number.NaN;
+
+        // Only an accepted state can retire older packets. A speculative
+        // jump must not hide the return of the last good reading.
+        const trusted = trustedStateAnchor;
+        const olderThanTrusted = timestamp > 0 && trusted?.timestamp > timestamp;
+        const repeatsTrusted = trusted?.timestamp === timestamp && trusted.basePosition === basePosition;
+        if (olderThanTrusted || repeatsTrusted) stateAnchor = trusted;
+
+        const previous = stateAnchor;
+        if (!olderThanTrusted && (previous?.timestamp !== timestamp || previous?.basePosition !== basePosition)) {
+            const age = context.isPlaying ? Math.max(0, wallNow() - timestamp) : 0;
+            stateAnchor = {
+                timestamp, basePosition, position: basePosition + age * context.playbackRate,
+                sampledAt, isPlaying: context.isPlaying, playbackRate: context.playbackRate,
+            };
+        } else if (previous.isPlaying !== context.isPlaying || previous.playbackRate !== context.playbackRate) {
+            // A speed change without a new position only changes future advance.
+            stateAnchor.position = project(previous, sampledAt);
+            stateAnchor.sampledAt = sampledAt;
+            stateAnchor.isPlaying = context.isPlaying;
+            stateAnchor.playbackRate = context.playbackRate;
         }
-        const elapsed = context.isPlaying && Number.isFinite(timestamp) && timestamp > 0
-            ? Math.max(0, currentWallTime - timestamp) * context.playbackRate
-            : 0;
-        return clampToDuration(basePosition + elapsed, context.duration);
+        if (stateAnchor === ignoredSeekStateAnchor
+            || (stateAnchor.timestamp > 0 && stateAnchor.timestamp < ignoredSeekStateAnchor?.timestamp)) return Number.NaN;
+        return clampToDuration(project(stateAnchor, sampledAt), context.duration);
     };
 
     const getPublicProgress = (context) => {
-        const progress = toFiniteNumber(options.getPublicProgress?.());
+        const publicUri = context.playerData?.item?.uri || context.playerData?.track?.uri;
+        const publicPlaybackId = context.playerData?.playbackId;
+        if ((publicUri && context.uri && publicUri !== context.uri)
+            || (publicPlaybackId && context.playbackId && publicPlaybackId !== context.playbackId)) return Number.NaN;
+
+        const progress = toPosition(options.getPublicProgress?.());
         return Number.isFinite(progress)
             ? clampToDuration(progress, context.duration)
             : Number.NaN;
@@ -252,126 +287,85 @@ const createPlaybackClock = (options = {}) => {
 
     const resetIdentityState = (identityKey) => {
         currentIdentityKey = identityKey;
-        if (localAnchor?.identityKey !== identityKey) {
-            localAnchor = null;
-        }
+        if (localAnchor?.identityKey !== identityKey) localAnchor = null;
         if (mixRateSample?.identityKey !== identityKey) mixRateSample = null;
-        lastStateReading = null;
-        pendingStateDiscontinuity = null;
-        forceSnap = true;
+        stateAnchor = null;
+        trustedStateAnchor = null;
+        ignoredSeekStateAnchor = null;
+        lastReading = null;
+        pendingDiscontinuity = null;
+        pendingSeek = null;
     };
 
-    const acceptStateReading = (context, position, sampledAt) => {
-        lastStateReading ??= {};
-        lastStateReading.identityKey = context.identityKey;
-        lastStateReading.position = position;
-        lastStateReading.sampledAt = sampledAt;
-        lastStateReading.isPlaying = context.isPlaying;
-        lastStateReading.playbackRate = context.playbackRate;
-        pendingStateDiscontinuity = null;
-        return position;
+    const acceptReading = (context, position, sampledAt, playbackRate, source) => {
+        lastReading ??= {};
+        lastReading.position = position;
+        lastReading.sampledAt = sampledAt;
+        lastReading.isPlaying = context.isPlaying;
+        lastReading.playbackRate = playbackRate;
+        lastReading.source = source;
+        lastReading.stateAnchor = stateAnchor;
+        if (source === "player-state") trustedStateAnchor = stateAnchor;
+        pendingDiscontinuity = null;
     };
 
-    const observeStateProgress = (context, position, sampledAt) => {
-        if (!Number.isFinite(position)) {
-            pendingStateDiscontinuity = null;
-            return position;
-        }
+    const isDiscontinuityConfirmed = (context, position, expected, sampledAt, playbackRate, source, stateProgress) => {
+        const pending = pendingDiscontinuity;
+        const direction = Math.sign(position - expected);
+        const matches = pending?.source === source && pending.direction === direction
+            && Math.abs(position - project(pending, sampledAt)) < snapThresholdMs;
+        const sample = source === "local-position-state" ? localAnchor : position;
+        // Repainting the same native reply is not another sample. A state
+        // anchor can confirm by persisting, provided it isn't an old fallback
+        // that was already present while native positions were authoritative.
+        const reusingState = source === "player-state"
+            && lastReading.source !== source && lastReading.stateAnchor === stateAnchor;
+        if (reusingState) return false;
 
-        if (lastStateReading?.identityKey !== context.identityKey) {
-            return acceptStateReading(context, position, sampledAt);
-        }
+        const hasEvidence = source === "player-state"
+            || (matches && (sample !== pending.sample || (!context.isPlaying && source === "public-progress")));
+        if (hasEvidence && (discontinuityConfirmationMs === 0
+            || (matches && sampledAt - pending.sampledAt >= discontinuityConfirmationMs))) return true;
 
-        const elapsed = Math.max(0, sampledAt - lastStateReading.sampledAt);
-        const expected = lastStateReading.position + (
-            lastStateReading.isPlaying && context.isPlaying ? elapsed * lastStateReading.playbackRate : 0
-        );
-        const drift = position - expected;
-        if (Math.abs(drift) < discontinuityThresholdMs) {
-            return acceptStateReading(context, position, sampledAt);
-        }
+        const corroboratingPosition = source === "player-state" ? getPublicProgress(context) : stateProgress;
+        if (Math.abs(corroboratingPosition - position) < snapThresholdMs) return true;
 
-        const direction = Math.sign(drift);
-        const pendingElapsed = pendingStateDiscontinuity?.identityKey === context.identityKey
-            ? Math.max(0, sampledAt - pendingStateDiscontinuity.detectedAt)
-            : 0;
-        const pendingExpected = pendingStateDiscontinuity?.identityKey === context.identityKey
-            ? pendingStateDiscontinuity.position + (
-                pendingStateDiscontinuity.isPlaying && context.isPlaying
-                    ? Math.max(0, sampledAt - pendingStateDiscontinuity.sampledAt) * pendingStateDiscontinuity.playbackRate
-                    : 0
-            )
-            : Number.NaN;
-        const matchesPending = (
-            pendingStateDiscontinuity?.identityKey === context.identityKey &&
-            pendingStateDiscontinuity.direction === direction &&
-            Number.isFinite(pendingExpected) &&
-            Math.abs(position - pendingExpected) < discontinuityThresholdMs
-        );
-        let discontinuityConfirmed = forceSnap || (
-            matchesPending && pendingElapsed >= discontinuityConfirmationMs
-        );
-        if (!discontinuityConfirmed) {
-            const publicProgress = getPublicProgress(context);
-            discontinuityConfirmed = Number.isFinite(publicProgress) &&
-                Math.abs(publicProgress - position) < snapThresholdMs;
+        if (!matches) {
+            pendingDiscontinuity = {
+                position, sampledAt, isPlaying: context.isPlaying, playbackRate, source, direction, sample,
+            };
         }
-
-        if (discontinuityConfirmed) {
-            localAnchor = null;
-            mixRateSample = null;
-            forceSnap = true;
-            return acceptStateReading(context, position, sampledAt);
-        }
-
-        pendingStateDiscontinuity = {
-            identityKey: context.identityKey,
-            position,
-            sampledAt,
-            detectedAt: matchesPending
-                ? pendingStateDiscontinuity.detectedAt
-                : sampledAt,
-            direction,
-            isPlaying: context.isPlaying,
-            playbackRate: context.playbackRate,
-        };
-        return clampToDuration(expected, context.duration);
+        return false;
     };
 
     const getLocalAnchorProgress = (context, playbackRate, sampledAt) => {
-        if (!localAnchor || localAnchor.identityKey !== context.identityKey) {
+        const maxAge = context.isPlaying ? localSampleMaxAgeMs : idleSampleIntervalMs + localSampleMaxAgeMs;
+        if (localAnchor?.identityKey !== context.identityKey
+            || localAnchor.isPlaying !== context.isPlaying
+            || localAnchor.playbackRate !== context.playbackRate
+            || sampledAt - localAnchor.sampledAt > maxAge) {
             return Number.NaN;
         }
-        const elapsed = context.isPlaying
-            ? Math.max(0, sampledAt - localAnchor.sampledAt) * playbackRate
-            : 0;
+        const elapsed = context.isPlaying ? Math.max(0, sampledAt - localAnchor.sampledAt) * playbackRate : 0;
         return clampToDuration(localAnchor.position + elapsed, context.duration);
     };
 
+    const predictPosition = (context, playbackRate, sampledAt) => {
+        const advance = context.isPlaying && lastSnapshot.isPlaying
+            ? Math.max(0, sampledAt - lastSnapshot.sampledAt) * playbackRate
+            : 0;
+        return clampToDuration(lastSnapshot.position + advance, context.duration);
+    };
+
     const normalizeProgress = (context, measured, playbackRate, sampledAt) => {
-        const safeMeasured = clampToDuration(measured, context.duration);
-        if (forceSnap || lastSnapshot?.identityKey !== context.identityKey || !context.isPlaying) {
-            forceSnap = false;
-            return safeMeasured;
-        }
-
         const elapsed = Math.max(0, sampledAt - lastSnapshot.sampledAt);
-        const advance = lastSnapshot.isPlaying ? elapsed * playbackRate : 0;
-        let predicted = lastSnapshot.position + advance;
-        const error = safeMeasured - predicted;
-
-        if (Math.abs(error) >= snapThresholdMs) {
-            predicted = safeMeasured;
-        } else {
-            const alpha = 1 - Math.exp(-elapsed / smoothingTimeConstantMs);
-            const correction = error * alpha;
-            // Playing, the position keeps moving forward at a steady pace
-            // while it converges; it never stops or runs backwards.
-            const limit = lastSnapshot.isPlaying ? advance * maxCorrectionRate : Infinity;
-            predicted += Math.max(-limit, Math.min(limit, correction));
-        }
-
-        return clampToDuration(predicted, context.duration);
+        const advance = elapsed * playbackRate;
+        const predicted = lastSnapshot.position + advance;
+        const error = measured - predicted;
+        const alpha = 1 - Math.exp(-elapsed / smoothingTimeConstantMs);
+        const limit = advance * maxCorrectionRate;
+        const correction = Math.max(-limit, Math.min(limit, error * alpha));
+        return clampToDuration(predicted + correction, context.duration);
     };
 
     const updateSnapshot = () => {
@@ -380,43 +374,100 @@ const createPlaybackClock = (options = {}) => {
         }
 
         const sampledAt = now();
-        const currentWallTime = wallNow();
         const context = readContext();
         const djNarration = isDjNarrationPlayback(context.playerData, context.playerState);
         if (context.identityKey !== currentIdentityKey) {
             resetIdentityState(context.identityKey);
         }
 
-        const stateProgress = getStateProgress(context, currentWallTime);
-        const observedProgress = observeStateProgress(context, stateProgress, sampledAt);
+        const samePlayback = lastSnapshot?.identityKey === context.identityKey;
+        const playStateChanged = samePlayback && lastSnapshot.isPlaying !== context.isPlaying;
+        if (playStateChanged) pendingDiscontinuity = null;
+        const stateProgress = getStateProgress(context, sampledAt);
         const localRate = context.automix && context.playbackRate === 1 ? (localAnchor?.rate ?? 1) : context.playbackRate;
         const localProgress = context.isLocal
             ? getLocalAnchorProgress(context, localRate, sampledAt)
             : Number.NaN;
 
         let measured = localProgress;
+        let playbackRate = localRate;
         let source = "local-position-state";
         if (!Number.isFinite(measured)) {
-            measured = observedProgress;
-            source = pendingStateDiscontinuity
-                ? "guarded-player-state"
-                : "player-state";
+            measured = stateProgress;
+            playbackRate = context.playbackRate;
+            source = "player-state";
         }
         if (!Number.isFinite(measured)) {
             measured = getPublicProgress(context);
             source = "public-progress";
         }
-        if (!Number.isFinite(measured)) {
-            measured = 0;
-            source = "unavailable";
+
+        let snap = !samePlayback || !lastReading || playStateChanged;
+        const expected = lastReading ? clampToDuration(project(lastReading, sampledAt), context.duration) : Number.NaN;
+        if (pendingSeek && sampledAt - pendingSeek.requestedAt > SEEK_UPDATE_WINDOW_MS) pendingSeek = null;
+        if (pendingSeek) {
+            // An event can arrive while the platform state still describes the
+            // old position. Keep the seek pending through reads of that anchor.
+            if (Number.isFinite(stateProgress) && stateAnchor !== pendingSeek.stateAnchor) {
+                measured = stateProgress;
+                playbackRate = context.playbackRate;
+                source = "player-state";
+                snap = true;
+            } else {
+                const publicProgress = source === "public-progress" ? measured : getPublicProgress(context);
+                if (Math.abs(publicProgress - expected) > SEEK_POSITION_TOLERANCE_MS
+                    && (!Number.isFinite(stateProgress) || Math.abs(publicProgress - stateProgress) > SEEK_POSITION_TOLERANCE_MS)) {
+                    measured = publicProgress;
+                    playbackRate = context.playbackRate;
+                    source = "public-progress";
+                    snap = true;
+                } else if (Math.abs(localProgress - expected) > SEEK_POSITION_TOLERANCE_MS) {
+                    snap = true;
+                }
+                if (snap && source !== "player-state") ignoredSeekStateAnchor = stateAnchor;
+            }
+            if (snap) pendingSeek = null;
         }
 
-        const playbackRate = source === "local-position-state" ? localRate : context.playbackRate;
-        const position = normalizeProgress(context, measured, playbackRate, sampledAt);
+        let position;
+        if (!Number.isFinite(measured)) {
+            source = "unavailable";
+            position = samePlayback ? predictPosition(context, playbackRate, sampledAt) : 0;
+            pendingDiscontinuity = null;
+        } else if (!snap && Math.abs(measured - expected) >= discontinuityThresholdMs) {
+            if (isDiscontinuityConfirmed(context, measured, expected, sampledAt, playbackRate, source, stateProgress)) {
+                snap = true;
+            } else {
+                source = "guarded-" + source;
+                playbackRate = lastSnapshot.playbackRate;
+                position = predictPosition(context, playbackRate, sampledAt);
+            }
+        }
+
+        if (position === undefined) {
+            if (snap && samePlayback && source !== "local-position-state") {
+                localAnchor = null;
+                mixRateSample = null;
+                sampleGeneration += 1;
+            }
+            acceptReading(context, measured, sampledAt, playbackRate, source);
+            position = snap || !context.isPlaying
+                ? measured
+                : normalizeProgress(context, measured, playbackRate, sampledAt);
+        }
         const item = context.playerState?.item || null;
         // The last published position is also the next prediction's anchor.
         // Snapshot callers receive copies, so the internal record can be reused.
+        const elapsed = sampledAt - (lastSnapshot?.sampledAt ?? sampledAt);
+        let positionRate = 0;
+        if (context.isPlaying) {
+            positionRate = snap ? playbackRate : lastSnapshot.positionRate;
+            if (!snap && elapsed > 0) positionRate = Math.max(0, (position - lastSnapshot.position) / elapsed);
+        }
         lastSnapshot ??= { version: VERSION };
+        // Frame readers can project back within this span without crossing a seek.
+        if (snap) lastSnapshot.positionEpochAt = sampledAt;
+        lastSnapshot.positionRate = positionRate;
         lastSnapshot.uri = context.uri || null;
         lastSnapshot.playbackId = context.playbackId || null;
         lastSnapshot.identityKey = context.identityKey;
@@ -488,22 +539,29 @@ const createPlaybackClock = (options = {}) => {
             if (
                 before.identityKey &&
                 before.identityKey === after.identityKey &&
-                after.isLocal &&
+                after.isLocal && !destroyed &&
+                before.isPlaying === after.isPlaying &&
+                before.playbackRate === after.playbackRate &&
+                resolvedAt - requestStartedAt <= localSampleMaxAgeMs &&
                 requestGeneration === sampleGeneration
             ) {
-                const position = toFiniteNumber(result?.position ?? result);
+                const position = toPosition(result?.position ?? result);
                 if (Number.isFinite(position)) {
                     const sampledAt = requestStartedAt + (resolvedAt - requestStartedAt) / 2;
                     const sampledPosition = clampToDuration(position, after.duration);
                     const shouldReplaceAnchor = (
                         !localAnchor ||
                         localAnchor.identityKey !== after.identityKey ||
+                        localAnchor.isPlaying !== after.isPlaying ||
+                        localAnchor.playbackRate !== after.playbackRate ||
                         localAnchor.position !== sampledPosition ||
                         !after.isPlaying
                     );
                     if (shouldReplaceAnchor) {
                         localAnchor = {
                             identityKey: after.identityKey,
+                            isPlaying: after.isPlaying,
+                            playbackRate: after.playbackRate,
                             position: sampledPosition,
                             sampledAt,
                             rate: observeLocalMixRate(after, sampledPosition, sampledAt),
@@ -530,18 +588,17 @@ const createPlaybackClock = (options = {}) => {
         }
     }
 
-    const invalidate = () => {
+    const wakeLocalSampling = () => {
         sampleGeneration += 1;
         localAnchor = null;
         mixRateSample = null;
-        lastStateReading = null;
-        pendingStateDiscontinuity = null;
-        forceSnap = true;
         if (started) scheduleNextPoll(0);
     };
 
-    const handleSongChange = () => {
-        invalidate();
+    const invalidate = () => {
+        wakeLocalSampling();
+        pendingDiscontinuity = null;
+        pendingSeek = lastSnapshot ? { requestedAt: now(), stateAnchor } : null;
     };
 
     const destroy = () => {
@@ -550,10 +607,7 @@ const createPlaybackClock = (options = {}) => {
             cancel(pollTimer);
             pollTimer = null;
         }
-        localAnchor = null;
-        mixRateSample = null;
-        lastStateReading = null;
-        pendingStateDiscontinuity = null;
+        resetIdentityState("");
         lastSnapshot = null;
     };
 
@@ -562,7 +616,8 @@ const createPlaybackClock = (options = {}) => {
         start,
         destroy,
         invalidate,
-        handleSongChange,
+        handleSongChange: invalidate,
+        wakeLocalSampling,
         getProgress() {
             return updateSnapshot().position;
         },
@@ -599,15 +654,15 @@ const createSpotifyPlaybackClock = (spicetify, options = {}) => {
         getLocalPositionState: () => playerApi()?._contextPlayer?.getPositionState?.({}),
         onError: options.onError || (() => {})
     });
-    const wake = () => clock.invalidate();
     const player = spicetify?.Player;
-    for (const event of ["onplaypause", "onseek"]) {
-        player?.addEventListener?.(event, wake);
+    const listeners = [["onplaypause", clock.wakeLocalSampling], ["onseek", clock.invalidate]];
+    for (const [event, listener] of listeners) {
+        player?.addEventListener?.(event, listener);
     }
     const destroy = clock.destroy;
     clock.destroy = () => {
-        for (const event of ["onplaypause", "onseek"]) {
-            player?.removeEventListener?.(event, wake);
+        for (const [event, listener] of listeners) {
+            player?.removeEventListener?.(event, listener);
         }
         destroy();
     };

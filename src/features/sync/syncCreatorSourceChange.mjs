@@ -78,7 +78,10 @@ export function useSyncCreatorSourceChange({
 				const applied = applySyncCreatorSessionRecord(record, {
 					announce: false, preserveLrclibIdInput: lrclibIdInputEditedRef.current,
 				});
-				if (applied) announceRecoveredSession(applied);
+				if (applied) {
+					setIsLoading(false);
+					announceRecoveredSession(applied);
+				}
 				return applied;
 			} catch (error) {
 				console.warn('[SyncDataCreator] Offline draft recovery failed:', error);

@@ -139,9 +139,9 @@ async function prepareSyncCreatorFileImport(data, { lyricsText, currentSource, t
 	let target = currentSource;
 	const source = data.source;
 	const currentShape = getSyncCreatorLrclibTextShape(lyricsText);
-	const completeFileSource = isCompleteSyncCreatorLrclibSource(source);
 	let lrclibSource;
-	if (completeFileSource && !hasExactSyncCreatorLineShape(source.lineCharCounts, currentShape.lineCharCounts)) {
+	if (isCompleteSyncCreatorLrclibSource(source)
+		&& !hasExactSyncCreatorLineShape(source.lineCharCounts, currentShape.lineCharCounts)) {
 		// Validate the file before loading its exact text.
 		timing.validate(timing.sanitize(data));
 		const loaded = await prepareLrclibSource(source, isCurrent, signal);
@@ -150,19 +150,19 @@ async function prepareSyncCreatorFileImport(data, { lyricsText, currentSource, t
 			...loaded, lrclibSource: loaded.lrclibSource || source,
 			provider: SYNC_CREATOR_SOURCE_ADDON_ID, addonId: SYNC_CREATOR_SOURCE_ADDON_ID,
 		};
-		lrclibSource = source;
+		lrclibSource = target.lrclibSource;
 	} else {
-		// Matching row lengths allow positional timing import. The source ID
-		// still needs to describe the text the editor will actually display.
+		// A local positional import can fit the current rows without vouching
+		// for its file's LRCLIB ID. Submission verifies the editor's text anew.
 		lrclibSource = [source, currentSource.lrclibSource].find(candidate =>
 			doesSyncCreatorLrclibSourceMatchShape(candidate, currentShape)
-		) || (!completeFileSource && source?.provider === SYNC_CREATOR_SOURCE_ADDON_ID ? source : null);
+		) || null;
 		target = { ...currentSource, lrclibSource };
 	}
 	const sanitized = timing.sanitize(data, target.lyricsChars);
 	timing.validate(sanitized);
 	const imported = { ...sanitized };
 	if (lrclibSource) imported.source = lrclibSource;
-	else if (imported.source?.provider === SYNC_CREATOR_SOURCE_ADDON_ID) delete imported.source;
+	else delete imported.source;
 	return { data: imported, target };
 }
