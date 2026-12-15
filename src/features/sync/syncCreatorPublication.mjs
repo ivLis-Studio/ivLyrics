@@ -2,7 +2,9 @@ import { normalizeSyncDataIsrc } from "../../lyrics/syncDataIdentity.mjs";
 import { isCompleteSyncCreatorLrclibSource } from './lrclibSyncSource.mjs';
 import { hasPublishedSyncLines, prepareSyncCreatorPublishedSync, requestSyncCreatorPublishedSync } from './syncCreatorLoadedSource.mjs';
 import { createSyncCreatorSubmissionData, inspectSyncCreatorSubmission } from './syncCreatorSubmission.mjs';
-import { getSyncCreatorSubmitErrorMessage, sendSyncCreatorSubmission } from './syncCreatorSubmissionTransport.mjs';
+import {
+	getSyncCreatorSubmitErrorMessage, isSyncCreatorLrclibSourceRejection, sendSyncCreatorSubmission,
+} from './syncCreatorSubmissionTransport.mjs';
 import { sanitizeSyncCreatorLastCharEnds } from './timingValidation.mjs';
 import { finishSyncCreatorPublication, restoreSyncCreatorPublishedSession } from './syncCreatorSessionReplacement.mjs';
 
@@ -24,7 +26,7 @@ export function createSyncCreatorPublicationActions({
 	runPublication, track, canEdit, isRecording, hasHeldInput, lyrics, syncData, hasUnsubmittedSync,
 	timing, vocals, draft, published, layout, editor, isEditorOpen, dialog, transport, clearPublishedCaches,
 }) {
-	const { text, ...submissionLyrics } = lyrics;
+	const { text } = lyrics;
 	const isProviderCurrent = () => track.getProvider() === track.provider;
 	const canStillSubmit = () => isProviderCurrent() && !hasHeldInput();
 	return {
@@ -42,7 +44,7 @@ export function createSyncCreatorPublicationActions({
 		submit: () => runPublication(isDraftCurrent => {
 			const ownsSource = draft.captureSourceOwnership();
 			return submitSyncCreatorEdits({
-				track, canEdit, syncData, lyrics: submissionLyrics, timing, vocals, transport,
+				track, canEdit, syncData, lyrics, timing, vocals, transport,
 				dialog: { ...dialog, setBusy: dialog.setSubmitting },
 				isDraftCurrent,
 				onPublished: (isrc, data, provider) => finishSyncCreatorPublication(isrc, data, {
@@ -83,17 +85,39 @@ export async function submitSyncCreatorEdits({
 
 		const { id, title, artist, album, info, durationMs } = track;
 		const provider = track.provider || track.getProvider?.();
-		const expanded = attachSource(createSyncCreatorSubmissionData(materialized, {
+		let expanded = attachSource(createSyncCreatorSubmissionData(materialized, {
 			...metadata, multiVocalMode, trackDurationMs: durationMs,
 		}));
-		if (provider === 'lrclib' && !isCompleteSyncCreatorLrclibSource(expanded?.source)) {
+		const resolveSource = provider === 'lrclib' && transport.resolveLrclibSource;
+		if (provider === 'lrclib' && !resolveSource && !isCompleteSyncCreatorLrclibSource(expanded?.source)) {
 			toast.error(translate('syncCreator.lrclibIdInvalid') || 'Enter a valid LRCLIB ID.');
 			return;
 		}
 		validate(expanded);
-		const encoded = compact(expanded, lyrics.chars, lyrics.language || undefined);
+		const encode = snapshot => compact(snapshot, lyrics.chars, lyrics.language || undefined);
+		let encoded = encode(expanded);
 		busy = true;
 		setBusy(true);
+		const sourceMismatch = () => toast.error(translate('syncCreator.lrclibSubmitMismatch'));
+		const verifySource = async (source, rejectedSource) => {
+			const verified = await resolveSource({ source, rejectedSource, lyricsText: lyrics.text, track, isDraftCurrent });
+			if (!isDraftCurrent()) return null;
+			if (!verified) {
+				sourceMismatch();
+				return null;
+			}
+			if (verified.lrclibId !== String(source?.lrclibId || '') && !confirm(translate('syncCreator.lrclibSubmitUseMatch', {
+				id: verified.lrclibId, title: verified.trackName, artist: verified.artistName,
+				album: verified.albumName, duration: verified.duration,
+			}))) return null;
+			return verified;
+		};
+		if (resolveSource) {
+			const source = await verifySource(expanded.source || track.lrclibSource);
+			if (!source) return;
+			expanded = { ...expanded, source };
+			encoded = encode(expanded);
+		}
 		const isrc = track.isrc
 			|| await transport.getSyncService()?.resolveTrackIsrc?.(id, { ...info, title, artist, album })
 			|| '';
@@ -103,15 +127,31 @@ export async function submitSyncCreatorEdits({
 			return;
 		}
 
-		const submission = await sendSyncCreatorSubmission({
-			...transport,
-			isDraftCurrent,
-			saveWork: data => transport.saveWork(data, isrc),
-			syncData: encoded, trackId: id, provider, isrc, title, artist, album, durationMs, translate,
-		});
-		if (submission.cancelled) return;
+		const send = async syncData => {
+			try {
+				return await sendSyncCreatorSubmission({
+					...transport, isDraftCurrent,
+					saveWork: data => transport.saveWork(data, isrc),
+					syncData,
+					trackId: id, provider, isrc, title, artist, album, durationMs, translate,
+				});
+			} catch (error) {
+				if (!resolveSource || !isSyncCreatorLrclibSourceRejection(error)) throw error;
+				return error;
+			}
+		};
+		let submission = await send(encoded);
+		if (resolveSource && isSyncCreatorLrclibSourceRejection(submission) && isDraftCurrent()) {
+			const source = await verifySource(expanded.source, expanded.source);
+			if (!source) return;
+			expanded = { ...expanded, source };
+			submission = await send(encode(expanded));
+		}
 		if (!submission.submitted) {
-			if (isDraftCurrent()) toast.error(submission.message);
+			if (!submission.cancelled && isDraftCurrent()) {
+				if (resolveSource && isSyncCreatorLrclibSourceRejection(submission)) sourceMismatch();
+				else toast.error(submission.message);
+			}
 			return;
 		}
 		try {

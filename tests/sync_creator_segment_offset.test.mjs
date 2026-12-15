@@ -63,7 +63,7 @@ function createEditor({ rows = ['PRE', 'ABCD', 'TAIL'], data = null } = {}) {
     let input;
     let revision = 100;
     const context = vm.createContext({
-        console, structuredClone, Blob, window: {
+        console, structuredClone, Blob, AbortSignal, window: {
             confirm() { throw new Error('fixture unexpectedly required incomplete submission confirmation'); },
             SyncDataCodec: syncDataCodec }, clearTimeout() {}, setTimeout() {},
         useCallback: fn => fn, useMemo: fn => fn(),
@@ -130,6 +130,16 @@ function createEditor({ rows = ['PRE', 'ABCD', 'TAIL'], data = null } = {}) {
         submitSyncData: async (_trackId, _provider, data) => {
             submittedFile = plain(data);
             return true;
+        },
+    };
+    context.window.IvLyricsLrclibTransport = {
+        async fetch(url, options) {
+            assert.equal(url, 'https://lrclib.net/api/get/123');
+            assert.equal(options.cache, 'no-store');
+            return Response.json({
+                id: 123, trackName: context.trackName, artistName: context.artistName,
+                albumName: context.albumName, duration: 120, plainLyrics: rows.join('\n'),
+            });
         },
     };
     context.sessionAutosaveTimerRef = { current: null };
@@ -1474,18 +1484,20 @@ test('a file made on other lyrics loads them before its timings are placed', asy
     await importFile(editor, file);
     assert.equal(activated, 1);
     assert.deepEqual(requested, [plain(file.source)]);
-    assert.deepEqual(plain(editor.context.syncData), plain(reference.context.syncData),
+    assert.deepEqual(plain(editor.context.syncData.lines), plain(reference.context.syncData.lines),
         'the timings apply exactly as they do on the lyrics they were made on');
     assert.deepEqual(plain(editor.context.selectedLrclibSource), loadedSource);
+    assert.deepEqual(plain(editor.context.syncData.source), loadedSource);
 });
 
-test('files with matching line lengths keep their timing without claiming a different lyric text', async () => {
+test('matching line lengths allow imports without carrying an unrelated LRCLIB ID', async () => {
     const rows = ['PRE', 'ABCD', 'TAIL'];
     const exported = await createEditor({ rows }).export();
     const shown = createEditor({ rows });
     const original = lrclibSourceFor(shown.context, rows);
     const other = { ...lrclibSourceFor(shown.context, ['PRX', 'ABCE', 'TAIX']), lrclibId: '378' };
-    for (const source of [original, other, undefined]) {
+    const portable = { lyricsFingerprint: other.lyricsFingerprint, lineCharCounts: other.lineCharCounts };
+    for (const source of [original, other, portable, { provider: 'lrclib', lrclibId: '378' }, undefined]) {
         const editor = createEditor({ rows, data: { version: 5, lines: [] } });
         editor.context.lyrics.lrclibSource = original;
         await editor.import({ ...exported, source });
@@ -1502,6 +1514,7 @@ test('files with matching line lengths keep their timing without claiming a diff
     }
     const unbound = createEditor({ rows });
     await unbound.import({ ...exported, source: other });
+    assert.deepEqual(plain(unbound.context.syncData.lines), plain(exported.lines));
     assert.equal(unbound.context.selectedLrclibSource, null);
     assert.equal(unbound.context.syncData.source, undefined);
 });

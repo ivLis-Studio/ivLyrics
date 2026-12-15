@@ -38,6 +38,7 @@ import { useSyncCreatorLrclibActions } from '#ivlyrics/features/sync/syncCreator
 import { createLrclibSearchRequests } from '#ivlyrics/providers/lyrics/lrclibSearchRequests.mjs';
 import { useSyncCreatorSourceOperations } from '#ivlyrics/features/sync/syncCreatorSourceRequests.mjs';
 import { createSyncCreatorLrclibClient } from '#ivlyrics/features/sync/syncCreatorLrclibClient.mjs';
+import { resolveSyncCreatorLrclibSubmissionSource } from '#ivlyrics/features/sync/syncCreatorLrclibSubmissionSource.mjs';
 import { useSyncCreatorFurigana } from '#ivlyrics/features/sync/syncCreatorFurigana.mjs';
 import { renderSyncCreatorDialogs } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
 import {
@@ -664,12 +665,11 @@ export function createSyncDataCreator({
 		});
 		useSyncCreatorVisibility({ react, containerRef, preventNextTrackRef, trackUri, getPlayer: getSyncCreatorPlayer });
 
-		// 제작기에 진입하면 '다시 로드' 버튼과 같은 LRCLIB 로드 흐름을 한 번 실행한다.
-		// ref 가드는 callback 의존성이 갱신되더라도 같은 화면에서 중복 요청하지 않도록 한다.
+		// Reopen saved work on its original lyrics before looking for a new source.
 		useEffect(() => {
 			if (hasAutoLoadedLyricsRef.current) return;
 			hasAutoLoadedLyricsRef.current = true;
-			void loadLyrics();
+			void loadLyrics({ restoreDraft: true });
 		}, [loadLyrics]);
 
 		const onLrclibSearchQueryChange = useSyncCreatorLrclibQuery({
@@ -959,10 +959,10 @@ export function createSyncDataCreator({
 		// edits retain their original snapshots instead of turning into imported work.
 		const buildScoreSnapshot = useCallback(data => buildSyncCreatorScoreSnapshot(data, {
 			editingVersion: SYNC_CREATOR_SYNC_DATA_VERSION,
-			trackDurationMs, lyricsFullTextChars, lyricsLanguage, lyricsTextLrclibShape,
+			trackDurationMs, lyricsFullTextChars, lyricsLanguage,
 			prepareSyncCreatorWorkSnapshot, clipSyncCreatorSyncDataToLineBounds,
 			attachSelectedLrclibSource, compactSyncCreatorSyncData,
-		}), [attachSelectedLrclibSource, lyricsFullTextChars, lyricsLanguage, lyricsTextLrclibShape, trackDurationMs]);
+		}), [attachSelectedLrclibSource, lyricsFullTextChars, lyricsLanguage, trackDurationMs]);
 		const repairScoreSnapshot = useCallback(data => repairSyncCreatorScoreSnapshot(data, {
 			prepareSyncCreatorWorkSnapshot, clipSyncCreatorSyncDataToLineBounds, assertValidSyncCreatorSyncData, readSyncCreatorCodec,
 		}), []);
@@ -1065,6 +1065,7 @@ export function createSyncDataCreator({
 			track: {
 				id: trackId, isrc: trackIsrc, title: trackName, artist: artistName, album: albumName,
 				provider, getProvider: () => providerRef.current, info: trackInfo, durationMs: trackDurationMs,
+				lrclibSource: selectedLrclibSource || lyrics?.lrclibSource || { lrclibId: lyrics?.lrclibId },
 			},
 			lyrics: { text: lyricsText, lines: lyricsLines, offsets: lineCharOffsets, chars: lyricsFullTextChars, language: lyricsLanguage },
 			draft: { deleteActiveSyncCreatorDraft, captureSourceOwnership },
@@ -1103,13 +1104,14 @@ export function createSyncDataCreator({
 				setSubmitting: setIsSubmitting, setReverting: setIsReverting,
 			},
 			transport: {
+				resolveLrclibSource: options => resolveSyncCreatorLrclibSubmissionSource({ ...syncCreatorLrclibClient, ...options }),
 				account: Utils,
 				requireAuth: operation => Utils.requireDiscordAuth?.(I18n.t('syncCreator.loginRequired'), { operation }),
 				saveWork: (data, isrc) => {
 					if (!Utils.getAuthToken?.()) return {};
 					scoreContextRef.current.isrc = isrc;
 					scoreContextRef.current.accountId = Utils.getUserHash?.();
-					const tracker = ensureScoreTracker();
+					const tracker = ensureScoreTracker(data);
 					if (!tracker) throw new Error('Sync work could not be saved. Please try submitting again.');
 					return tracker.submission(data);
 				},

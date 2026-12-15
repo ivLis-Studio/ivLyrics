@@ -338,6 +338,7 @@ export function createFullscreenOverlay({
                 react.createElement(VinylMode, {
                 track: liveVinylTrack,
                 albumRadius,
+                forceControlsVisible: !reveal.pointerCanHover,
                 isClosing: lpModeClosing,
                 isPortraitLayout: isPortraitViewport,
                 presentationMode: normalizedPresentationMode,
@@ -355,7 +356,6 @@ export function createFullscreenOverlay({
                 karaokeSource,
                 lyricsSettingsRevision,
                 vinylSettings: getFullscreenVinylSettings(CONFIG?.visual),
-                onPrevious: () => Spicetify.Player.back(),
                 onSeek: (nextPosition) => {
                     playbackHost.getPlaybackPosition()?.clearSafePlayerProgressCorrection?.();
                     const liveDuration = Spicetify.Player.getDuration?.() || duration;
@@ -367,8 +367,7 @@ export function createFullscreenOverlay({
                     if (typeof Spicetify.Player?.pause === "function") Spicetify.Player.pause();
                     else Spicetify.Player?.togglePlay?.();
                 },
-                onTogglePlayback: () => Spicetify.Player.togglePlay(),
-                    onNext: () => Spicetify.Player.next()
+                onTogglePlayback: () => Spicetify.Player.togglePlay()
                 }),
                 (showControls || showProgress) && react.createElement("div", {
                     className: "fullscreen-bottom fullscreen-focus-controls",
@@ -491,6 +490,7 @@ export function createFullscreenOverlay({
             !tvModeEnabled && !tmiMode && PresentationSwitcher && react.createElement(PresentationSwitcher, {
                 activeMode: normalizedPresentationMode,
                 visible: true,
+                forceVisible: !reveal.pointerCanHover,
                 onChange: handlePresentationModeChange
             }),
             // TMI Overlay for TV Mode & Portrait Mode (rendered above everything when active)

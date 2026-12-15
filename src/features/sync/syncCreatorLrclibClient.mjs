@@ -13,14 +13,18 @@ export function createSyncCreatorLrclibClient({ getTransport, getLyricsSnapshot 
 
 	async function readLrclibJson(url, options) {
 		const response = await fetchLrclib(url, options);
-		if (!response.ok) throw new Error(`LRCLIB ${response.status}`);
+		if (!response.ok) throw Object.assign(new Error(`LRCLIB ${response.status}`), { status: response.status });
 		return response.json();
 	}
 
-	const getLrclibRecord = (id, signal) => readLrclibJson(`https://lrclib.net/api/get/${encodeURIComponent(id)}`, { signal });
+	const getLrclibRecord = async (id, signal) => {
+		const record = await readLrclibJson(`https://lrclib.net/api/get/${encodeURIComponent(id)}`, { signal, cache: 'no-store' });
+		if (normalizeSyncCreatorLrclibId(record?.id) !== String(id)) throw new Error('LRCLIB returned a different ID.');
+		return record;
+	};
 	const searchLrclibRecords = (query, signal) => {
 		const params = new URLSearchParams({ q: query });
-		return readLrclibJson(`https://lrclib.net/api/search?${params.toString()}`, { signal });
+		return readLrclibJson(`https://lrclib.net/api/search?${params.toString()}`, { signal, cache: 'no-store' });
 	};
 
 	function getLoadedLrclibId(trackUri) {

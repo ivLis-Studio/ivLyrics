@@ -1,4 +1,5 @@
-import { readTranslationOutput, normalizeTranslationOutputLines } from "./translationCache.mjs";
+import { isUserEditedTranslation, readTranslationResultLines } from "./translationCache.mjs";
+import { getTranslationEditContext } from "./translationEditProtection.mjs";
 import { prepareLyricSupplementResults } from "./lyricSupplementPipeline.mjs";
 
 const regenerationOwners = new WeakMap();
@@ -128,6 +129,7 @@ export async function regeneratePageTranslation(page, target, {
     const originalLyrics = selectOriginalLyrics(page.state, currentMode);
     const text = getNonSectionLyricsText(originalLyrics);
     const sourceLanguage = page.provideLanguageCode(originalLyrics, { publish: false }) || "auto";
+    const editContext = getTranslationEditContext(originalLyrics, lyricsState.provider, sourceLanguage);
     const sourcePreference = page.getSourceLanguagePreference?.();
 
     const currentUri = lyricsState.uri;
@@ -187,6 +189,7 @@ export async function regeneratePageTranslation(page, target, {
         sourceLang: sourceLanguage,
         provider: lyricsState.provider,
         ignoreCache: true,
+        editContext,
         ...phoneticStream,
         pronunciationSlots: shouldRequestPronunciationSlots(originalLyrics, lyricsState.karaokeSource),
       })
@@ -201,6 +204,7 @@ export async function regeneratePageTranslation(page, target, {
         sourceLang: sourceLanguage,
         provider: lyricsState.provider,
         ignoreCache: true,
+        editContext,
         ...translationStream,
       })
       : null;
@@ -208,14 +212,14 @@ export async function regeneratePageTranslation(page, target, {
     // page after the error is handled.
     const [phoneticSettled, translationSettled] = await Promise.allSettled([phoneticRequest, translationRequest]);
     if (!isCurrentRequest()) return;
-    const phoneticOutput = readTranslationOutput(phoneticSettled.value, true);
-    const translationOutput = readTranslationOutput(translationSettled.value, false);
     const mapFinal = (output, targetField) => {
-      const lines = normalizeTranslationOutputLines(output);
-      return lines ? mapTranslationLinesToLyrics(originalLyrics, lines, { targetField }) : null;
+      const lines = readTranslationResultLines(output, targetField === "phonetic");
+      return lines ? mapTranslationLinesToLyrics(originalLyrics, lines, {
+        targetField, userEdited: isUserEditedTranslation(output),
+      }) : null;
     };
-    const mappedPhonetic = mapFinal(phoneticOutput, "phonetic");
-    const mappedTranslation = mapFinal(translationOutput, "translation");
+    const mappedPhonetic = mapFinal(phoneticSettled.value, "phonetic");
+    const mappedTranslation = mapFinal(translationSettled.value, "translation");
 
     phoneticCompleted = ownsMode("gemini_romaji") && !!mappedPhonetic;
     translationCompleted = ownsMode("gemini_ko") && !!mappedTranslation;

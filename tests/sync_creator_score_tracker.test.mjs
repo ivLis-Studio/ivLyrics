@@ -901,8 +901,8 @@ test('a queued snapshot with an unverifiable LRCLIB source gives way to the curr
     }
   });
   const receipt = await value.tracker.submission(snapshot(3));
-  assert.deepEqual(value.sent.map(event => [event.eventId, event.action]),
-    [['stale-record', 'record'], ['stale-record', 'import'], [value.sent[2].eventId, 'checkpoint']]);
+  assert.deepEqual(value.sent.map(event => event.action), ['record', 'import', 'checkpoint']);
+  assert.notEqual(value.sent[1].eventId, value.sent[0].eventId);
   const superseded = codec.decode(codec.applyPatch(codec.encode(snapshot(0)), value.sent[1].patch));
   assert.equal(superseded.source.lyricsFingerprint, 'lrclib-abc-123', 'the current snapshot with its matching source');
   assert.equal(value.sent[1].target, undefined, 'it claims no manual input');
@@ -922,7 +922,28 @@ test('when the current snapshot names the same unverifiable source the queue sto
   value.tracker.stop();
 });
 
-test('the creator keeps a carried source only when it was made from the shown lyrics', () => {
+test('an already blocked score queue can submit a verified duplicate without replaying rejected evidence', async () => {
+  const stale = { eventId: 'stale-record', action: 'record', syncData: staleSourced(1), activeSeconds: 30 };
+  const value = fixture({ initial: staleSourced(0), saved: legacyWork([stale]), codec, request: event => {
+    if (event.eventId === stale.eventId) throw sourceRejection();
+    return codecAcknowledging(event);
+  } });
+  await assert.rejects(value.tracker.submission(staleSourced(2)), /Reload the source lyrics/);
+  const replacement = staleSourced(2);
+  replacement.source.lrclibId = '37711740';
+  const original = structuredClone(replacement);
+  const receipt = await value.tracker.submission(replacement);
+  assert.deepEqual(replacement, original);
+  assert.deepEqual(value.sent.map(event => event.action), ['record', 'import', 'checkpoint']);
+  assert.equal(value.sent[1].activeSeconds, 0);
+  const repaired = codec.decode(codec.applyPatch(codec.encode(snapshot(0)), value.sent[1].patch));
+  assert.equal(repaired.source.lrclibId, '37711740');
+  assert.deepEqual(repaired.lines, codec.decode(codec.encode(replacement)).lines);
+  assert.deepEqual(receipt, { workSessionId: 'server-session', workSequence: 4 });
+  value.tracker.stop();
+});
+
+test('the creator uses the resolved source instead of reviving a duplicate carried ID', () => {
   const lyricsText = 'The rain\nFalls slowly';
   const lyricsTextLrclibShape = getSyncCreatorLrclibTextShape(lyricsText);
   const base = { ...snapshot(0).source, lineCount: 2 };
@@ -934,14 +955,13 @@ test('the creator keeps a carried source only when it was made from the shown ly
   const stale = makeSource(getSyncCreatorLrclibTextShape('The moon\nRises slowly'));
   const build = source => buildSyncCreatorScoreSnapshot({ source, lines: [] }, {
     editingVersion: 5, trackDurationMs: 120000, lyricsFullTextChars: Array.from(lyricsText), lyricsLanguage: 'en',
-    lyricsTextLrclibShape,
     prepareSyncCreatorWorkSnapshot: data => data,
     clipSyncCreatorSyncDataToLineBounds: data => data,
     attachSelectedLrclibSource: data => ({ ...data, source: attached }),
     compactSyncCreatorSyncData: data => data,
   });
   assert.ok(isCompleteSyncCreatorLrclibSource(carried));
-  assert.equal(build(carried).source, carried);
+  assert.equal(build(carried).source, attached);
   assert.equal(build(stale).source, attached);
   assert.equal(build(carried).trackDurationMs, 120000);
 });

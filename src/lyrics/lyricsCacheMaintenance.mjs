@@ -1,5 +1,6 @@
 import { awaitIdbRequest } from "../core/indexedDbTransaction.mjs";
 import { DATABASE_BACKUP_RECEIPT_KEY, putBackupReceipt } from "../core/indexedDbBackupReceipt.mjs";
+import { PROTECTED_TRANSLATION_EDITS } from "./translationEditProtection.mjs";
 import {
     LYRICS_CACHE_STORES, visitLyricsCacheRecords, writeLyricsCacheTransaction,
 } from './lyricsCacheDatabase.mjs';
@@ -102,7 +103,7 @@ export async function removeExpiredLyricsCacheRecords(db, isExpired, measure = n
             visitLyricsCacheRecords(tx.objectStore(name), null, cursor => {
                 if (cursor.primaryKey === DATABASE_BACKUP_RECEIPT_KEY) return;
                 const record = cursor.value;
-                if (isExpired(record.cachedAt, expiryType(name, record))) cursor.delete();
+                if (record.type !== PROTECTED_TRANSLATION_EDITS && isExpired(record.cachedAt, expiryType(name, record))) cursor.delete();
                 else if (measure) keptBytes += measuredSize(record, measure);
             });
         });
@@ -123,7 +124,9 @@ export async function enforceLyricsCacheSizeLimit(db, limit, measure) {
                 const record = cursor.value;
                 const sizeBytes = sizeOf(record);
                 totalBytes += sizeBytes;
-                entries.push({ name, key: cursor.primaryKey, cachedAt: Number(record.cachedAt) || 0, sizeBytes });
+                if (record.type !== PROTECTED_TRANSLATION_EDITS) {
+                    entries.push({ name, key: cursor.primaryKey, cachedAt: Number(record.cachedAt) || 0, sizeBytes });
+                }
             }, resolve);
             request.onerror = () => reject(request.error);
         });

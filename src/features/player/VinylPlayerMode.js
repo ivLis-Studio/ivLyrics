@@ -98,7 +98,8 @@ export function createVinylPlayerMode({
         onPresentationModeChange,
         onSeek,
         onStopPlayback,
-        onTogglePlayback
+        onTogglePlayback,
+        forceControlsVisible = false
     }) => {
         const normalizedPresentationMode = normalizeFullscreenPresentation(presentationMode, "vinyl");
         const isFullVinylPresentation =
@@ -354,7 +355,8 @@ export function createVinylPlayerMode({
                 onChange: onPresentationModeChange,
                 useAiDirection,
                 onToggleMotionDirection: motionPlayable ? toggleMotionDirection : null,
-                onRedirect: motionPlayable ? redirectMotion : null
+                onRedirect: motionPlayable ? redirectMotion : null,
+                forceVisible: forceControlsVisible
             }),
             lyricsEnabled && !motionPlayable ? react.createElement("div", {
                 className: `fullscreen-vinyl-lyric-stage${hasVisibleLyric ? "" : " is-empty"}`,

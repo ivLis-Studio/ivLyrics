@@ -1,4 +1,6 @@
-import { SYNC_CREATOR_SOURCE_ADDON_ID, getSyncCreatorLyricsFingerprintFromText } from "./lrclibSyncSource.mjs";
+import {
+  SYNC_CREATOR_SOURCE_ADDON_ID, getSyncCreatorLyricsFingerprintFromText, normalizeSyncCreatorLrclibText,
+} from "./lrclibSyncSource.mjs";
 import { getSyncCreatorFlatLyricsCharsFromText, normalizeSyncCreatorStandaloneParentheticalLines } from "./syncCreatorLyricText.mjs";
 
 export function createSyncCreatorSessionRecord({
@@ -121,13 +123,16 @@ export async function findUnsubmittedSyncCreatorSession({
   readDraft = key => store.getDraft(key), readTrackDrafts = key => store.getDraftsForTrack(key),
 }) {
   if (!store || !trackKey || !text || (!provider && !addonId)) return null;
+  const currentText = normalizeSyncCreatorLrclibText(text);
+  const sourceId = String(lrclibSource?.lrclibId ?? '');
   const fingerprint = store.createLyricsFingerprint?.(text) || getSyncCreatorLyricsFingerprintFromText(text);
   const exactDraftKey = store.createDraftKey({
     trackKey, provider, addonId, lyricsFingerprint: fingerprint, lrclibId: lrclibSource?.lrclibId ?? "",
   });
   const hasTiming = record => record?.draft?.syncData?.lines?.length > 0;
   const validate = (record, allowUntimed = false) => {
-    if (!record) return null;
+    if (!record || String(record.lrclibSource?.lrclibId ?? '') !== sourceId
+      || normalizeSyncCreatorLrclibText(record.lyricsText) !== currentText) return null;
     try {
       const validated = validateRecord(record);
       return hasTiming(validated) || (allowUntimed && validated?.draft) ? validated : null;
