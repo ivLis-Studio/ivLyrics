@@ -807,6 +807,7 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
     ],
     limits: [
       "Local AI only translates and downloads a model of about 1–2 GB.",
+      "If Local AI reports a missing GPU shader compiler on Windows, re-run the ivLyrics install command and restart Spotify. Use the desktop Spotify installer from spotify.com if you have the Microsoft Store version.",
       "Each provider supports different tasks.",
     ],
     settings: ["ai-tasks", "ai-connections", "ai-request"],

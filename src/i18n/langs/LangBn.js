@@ -606,6 +606,7 @@ export default {
         "gpuUnavailable": "এই ডিভাইসে WebGPU উপলভ্য নয়।",
         "gpuNoOffload": "WebGPU মডেলের কোনো স্তর GPU-তে লোড করেনি।",
         "gpuLoadFailed": "WebGPU মডেলটি লোড করতে পারেনি।",
+        "gpuCompilerMissing": "WebGPU Windows-এর GPU শেডার কম্পাইলার লোড করতে পারেনি। ivLyrics ইনস্টল করার কমান্ডটি আবার চালান, তারপর Spotify পুনরায় চালু করুন।",
         "gpuRuntimeFailed": "অনুবাদের সময় WebGPU বন্ধ হয়ে গেছে।",
         "gpuPartial": "মডেলের {total}টি স্তরের মধ্যে {layers}টি GPU-তে চলছে।",
         "statusError": "ত্রুটি: {error}",

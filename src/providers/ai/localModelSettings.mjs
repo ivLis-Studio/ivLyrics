@@ -35,6 +35,7 @@ export function createLocalModelSettings({
             case 'gpuUnavailable': return t('gpuUnavailable', 'WebGPU is unavailable on this device.');
             case 'gpuNoOffload': return t('gpuNoOffload', 'WebGPU did not load any model layers on the GPU.');
             case 'gpuLoadFailed': return t('gpuLoadFailed', 'WebGPU could not load the model.');
+            case 'gpuCompilerMissing': return t('gpuCompilerMissing', 'WebGPU could not load the Windows GPU shader compiler. Re-run the ivLyrics install command, then restart Spotify.');
             case 'gpuRuntimeFailed': return t('gpuRuntimeFailed', 'WebGPU stopped during translation.');
         }
         return offload && offload.layers < offload.total

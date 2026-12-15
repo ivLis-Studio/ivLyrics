@@ -176,7 +176,7 @@ export const button = (tree, prefix) => nodes(tree).find((node) => node.type ===
 export function createHarness({
 	cached = ["high"], partial = {}, settings = {}, gpu = true, load = null, reply = null, inference = null, hold = false,
 	importGate = null, importModule = null, download = instantDownload, playing = null, config = null, uiLanguage = null,
-	completion = null, exit = null, gpuOffload = null, workerAdapter = null,
+	completion = null, exit = null, gpuOffload = null, workerAdapter = null, workerDevice = null, platform = "",
 } = {}) {
 	const store = new Map(Object.entries(settings));
 	const cache = new FakeCache();
@@ -208,10 +208,15 @@ export function createHarness({
 		async loadModel(model, params) {
 			loads.push({ url: model.url, gpuLayers: params.n_gpu_layers });
 			if (params.n_gpu_layers && workerAdapter) {
+				class GPUAdapter {
+					async requestDevice() { return workerDevice(); }
+				}
 				const worker = vm.createContext({
+					GPUAdapter,
 					navigator: { gpu: { requestAdapter: async (options) => {
 						workerOptions.push({ ...options });
-						return workerAdapter(options);
+						const adapter = await workerAdapter(options);
+						return adapter && workerDevice ? Object.assign(new GPUAdapter(), adapter) : adapter;
 					} } },
 					postMessage: ({ args }) => this.logger.warn(...args),
 				});
@@ -221,6 +226,7 @@ export function createHarness({
 					this.loaded = true;
 					return;
 				}
+				if (workerDevice) await result.requestDevice();
 			}
 			if (load) await load(model, params, this.logger);
 			// 3.8.1 forwards native INFO messages to logger.debug, unless native logging is suppressed.
@@ -275,7 +281,7 @@ export function createHarness({
 	vm.runInContext(addonSource, vm.createContext({
 		window,
 		Spicetify: { React, Player: player },
-		navigator: gpu ? { gpu: { requestAdapter: async () => assert.fail("WebGPU probing belongs to the wllama worker") } } : {},
+		navigator: { platform, ...(gpu ? { gpu: { requestAdapter: async () => assert.fail("WebGPU probing belongs to the wllama worker") } } : {}) },
 		AbortController,
 		console: { log() {}, warn() {}, error() {} },
 		setTimeout: (callback, ms) => { timers.set(++timerId, { callback, ms }); return timerId; },

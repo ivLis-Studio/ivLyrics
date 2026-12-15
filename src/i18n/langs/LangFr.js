@@ -606,6 +606,7 @@ export default {
         "gpuUnavailable": "WebGPU est indisponible sur cet appareil.",
         "gpuNoOffload": "WebGPU n’a chargé aucune couche du modèle sur le GPU.",
         "gpuLoadFailed": "WebGPU n’a pas pu charger le modèle.",
+        "gpuCompilerMissing": "WebGPU n’a pas pu charger le compilateur de shaders GPU pour Windows. Relancez la commande d’installation d’ivLyrics, puis redémarrez Spotify.",
         "gpuRuntimeFailed": "WebGPU s’est arrêté pendant la traduction.",
         "gpuPartial": "{layers} couches du modèle sur {total} sont traitées par le GPU.",
         "statusError": "Erreur : {error}",

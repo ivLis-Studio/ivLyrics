@@ -148,11 +148,70 @@ test("a native device-lost log recovers a stalled GPU translation on CPU and emi
 	assert.ok(h.debug.some((line) => line.includes("adapter disconnected")));
 });
 
+test("Windows DXC diagnostics explain how to restore GPU acceleration", async () => {
+	const missingCompiler = "DynamicLib.Open: dxcompiler.dll Windows Error: 87";
+	for (const platform of ["Win32", "MacIntel"]) {
+		const h = createHarness({
+			platform,
+			load: async (_model, params, logger) => {
+				if (!params.n_gpu_layers) return;
+				logger.error(missingCompiler);
+				throw new Error("WebGPU initialization failed");
+			},
+		});
+		await translate(h);
+		assert.deepEqual(attempts(h), [99999, 0]);
+		assert.ok(texts(h.render()).includes(platform === "Win32" ? english.gpuCompilerMissing : english.gpuLoadFailed));
+	}
+	assert.match(english.gpuCompilerMissing, /re-run the ivLyrics install command/i);
+	const rejectedDevice = createHarness({ platform: "Win32", load: async (_model, params) => {
+		if (params.n_gpu_layers) throw new Error("Failed to load dxil.dll while creating the compute pipeline");
+	} });
+	await translate(rejectedDevice);
+	assert.ok(texts(rejectedDevice.render()).includes(english.gpuCompilerMissing));
+});
+
+test("a Windows device-lost message about DXC explains the CPU fallback during translation", async () => {
+	let lost = false;
+	const h = createHarness({ platform: "Win32", inference: async (_call, logger) => {
+		if (lost) return;
+		lost = true;
+		logger.error("ggml_webgpu: Device lost! Reason: 0, Message: DynamicLib.Open: dxcompiler.dll Windows Error: 87");
+		await new Promise(() => {});
+	} });
+	assert.deepEqual(Array.from((await translate(h)).translation), ["KO:君の声"]);
+	assert.deepEqual(attempts(h), [99999, 0]);
+	assert.ok(texts(h.render()).includes(english.gpuCompilerMissing));
+});
+
+test("Windows forwards browser GPU errors from the bundled wllama worker", async () => {
+	for (const stage of ["device creation", "uncaptured pipeline error", "device loss"]) {
+		const message = "Failed to load dxcompiler.dll";
+		const h = createHarness({
+			platform: "Win32",
+			workerAdapter: () => adapter(true),
+			workerDevice: () => {
+				if (stage === "device creation") throw new Error(message);
+				return {
+					addEventListener(type, callback) {
+						assert.equal(type, "uncapturederror");
+						if (stage === "uncaptured pipeline error") callback({ error: new Error(message) });
+					},
+					lost: stage === "device loss" ? Promise.resolve({ message }) : new Promise(() => {}),
+				};
+			},
+		});
+		await translate(h);
+		assert.deepEqual(attempts(h), [99999, 0]);
+		assert.ok(texts(h.render()).includes(english.gpuCompilerMissing), stage);
+	}
+});
+
 test("the shared dictionaries translate the Local AI diagnostics and preserve the layer count placeholders", () => {
 	const localeFiles = readdirSync(new URL("../src/i18n/langs/", import.meta.url)).filter((file) => /^Lang.*\.js$/.test(file));
 	for (const file of localeFiles) {
 		const locale = diagnosticsOf(file);
-		for (const key of ["gpuUnavailable", "gpuNoOffload", "gpuLoadFailed", "gpuRuntimeFailed", "gpuPartial"]) {
+		for (const key of ["gpuUnavailable", "gpuNoOffload", "gpuLoadFailed", "gpuCompilerMissing", "gpuRuntimeFailed", "gpuPartial"]) {
 			assert.ok(locale[key]?.trim(), file + " " + key);
 			if (file !== "LangEn.js") assert.notEqual(locale[key], english[key], file + " " + key);
 		}

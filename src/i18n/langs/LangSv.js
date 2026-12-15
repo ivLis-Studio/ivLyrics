@@ -606,6 +606,7 @@ export default {
         "gpuUnavailable": "WebGPU är inte tillgängligt på den här enheten.",
         "gpuNoOffload": "WebGPU läste inte in några modellager på GPU:n.",
         "gpuLoadFailed": "WebGPU kunde inte läsa in modellen.",
+        "gpuCompilerMissing": "WebGPU kunde inte läsa in GPU-skuggkompilatorn för Windows. Kör installationskommandot för ivLyrics igen och starta sedan om Spotify.",
         "gpuRuntimeFailed": "WebGPU slutade fungera under översättningen.",
         "gpuPartial": "{layers} av {total} modellager körs på GPU:n.",
         "statusError": "Fel: {error}",

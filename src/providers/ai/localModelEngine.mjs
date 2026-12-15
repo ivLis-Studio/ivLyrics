@@ -4,11 +4,34 @@ const LOAD_PARAMS = Object.freeze({ n_ctx: 4096, n_batch: 512, n_ubatch: 512, n_
 const GPU_LOAD_TIMEOUT = 35_000;
 const CPU_LOAD_TIMEOUT = 45_000;
 const GPU_MEMORY_ERROR = /out of memory|\boom\b|could not allocate|allocation failed|failed to allocate|(?:buffer|binding) size.{0,80}(?:limit|exceed)/i;
+const GPU_COMPILER_ERROR = /\b(?:dxcompiler|dxil)\.dll\b[^\n]*(?:windows error|not found|missing|failed|could not|cannot|unable)|(?:failed|could not|cannot|unable) to (?:open|load|find)[^\n]*\b(?:dxcompiler|dxil)\.dll\b/i;
 
 // Serialized into wllama's worker, so this body must be independent of the page bundle.
-function configureWorkerAdapter(preferHighPerformance) {
+function configureWorkerAdapter(preferHighPerformance, compilerErrorPattern) {
     const gpu = globalThis.navigator?.gpu;
     if (!gpu) return;
+    if (compilerErrorPattern && globalThis.GPUAdapter) {
+        const pattern = new RegExp(compilerErrorPattern, 'i');
+        const diagnostics = {
+            report(error) {
+                const message = error?.message || '';
+                if (pattern.test(message)) globalThis.postMessage({ verb: 'console.error', args: [message] });
+            },
+        };
+        // Browser GPU errors can bypass the native logs that wllama forwards.
+        const { requestDevice } = GPUAdapter.prototype;
+        GPUAdapter.prototype.requestDevice = async function (...args) {
+            try {
+                const device = await requestDevice.apply(this, args);
+                device.addEventListener('uncapturederror', (event) => diagnostics.report(event.error));
+                void device.lost.then(diagnostics.report);
+                return device;
+            } catch (error) {
+                diagnostics.report(error);
+                throw error;
+            }
+        };
+    }
     const request = gpu.requestAdapter.bind(gpu);
     Object.defineProperty(gpu, 'requestAdapter', {
         async value(options) {
@@ -27,6 +50,9 @@ export function createLocalModelEngine({
     host = window, getQualityTier, getModelUrl, qualityTiers, getDevicePreference,
     t, localError, friendlyError, cancelledError, rawText, logDetail, onUnload,
 }) {
+    const isWindows = /^win/i.test(navigator.userAgentData?.platform || navigator.platform || '')
+        || /\bWindows NT\b/i.test(navigator.userAgent || '');
+    const compilerError = (message) => isWindows && GPU_COMPILER_ERROR.test(message);
     const noDevice = { device: null, offload: null, cpuReason: null };
     const state = { phase: 'unknown', loadedBytes: 0, totalBytes: 0, ...noDevice, error: null, downloadedTiers: [] };
     const listeners = new Set();
@@ -84,7 +110,7 @@ export function createLocalModelEngine({
             try {
                 const diagnostics = {
                     gpuRequested: false, offload: null, noAdapter: false,
-                    deviceError: false, memoryError: false, fault: null, reject: null, retired: false,
+                    deviceError: false, memoryError: false, compilerError: false, fault: null, reject: null, retired: false,
                 };
                 const readLog = (...args) => {
                     const line = args.map(rawText).join(' ');
@@ -97,12 +123,14 @@ export function createLocalModelEngine({
                         diagnostics.deviceError = true;
                     }
                     const memoryError = GPU_MEMORY_ERROR.test(line);
+                    const missingCompiler = diagnostics.gpuRequested && compilerError(line);
                     if (memoryError) diagnostics.memoryError = true;
-                    if (diagnostics.gpuRequested && (layers || /webgpu|adapter_info/i.test(line) || memoryError)) {
+                    if (missingCompiler) diagnostics.compilerError = true;
+                    if (diagnostics.gpuRequested && (layers || /webgpu|adapter_info/i.test(line) || memoryError || missingCompiler)) {
                         logDetail('Backend', line);
                     }
                     // wllama 3.8.1 logs worker errors and device loss without always rejecting the pending RPC.
-                    if (args[0]?.type === 'error' || /ggml_webgpu: Device lost!/i.test(line)) {
+                    if (missingCompiler || args[0]?.type === 'error' || /ggml_webgpu: Device lost!/i.test(line)) {
                         diagnostics.fault ||= Object.assign(new Error(line || 'Local AI worker stopped responding'), { name: 'RuntimeError' });
                         diagnostics.reject?.(diagnostics.fault);
                     }
@@ -179,7 +207,8 @@ export function createLocalModelEngine({
             const code = typeof source === 'string' ? await workerSources.get(source) : source.code;
             if (diagnostics.retired) return;
             // Apply to the same Emscripten script as wllama's selected WASM, including its compatibility build.
-            instance.getWorkerResources = () => ({ ...resources, jsPath: { code: `(${configureWorkerAdapter})(${preferAdapter});\n${code}` } });
+            const pattern = JSON.stringify(isWindows ? GPU_COMPILER_ERROR.source : '');
+            instance.getWorkerResources = () => ({ ...resources, jsPath: { code: `(${configureWorkerAdapter})(${preferAdapter}, ${pattern});\n${code}` } });
         } catch (error) {
             // The bundled worker can still try the host's default adapter.
             logDetail('Could not configure WebGPU adapter preference', error);
@@ -304,7 +333,9 @@ export function createLocalModelEngine({
                 logDetail('WebGPU did not offload model layers', 'Switching to the CPU');
             } catch (error) {
                 cpuReason = diagnostics.noAdapter ? 'gpuUnavailable' : 'gpuLoadFailed';
-                if (!diagnostics.noAdapter && attempt === 0) {
+                if (diagnostics.compilerError || compilerError(rawText(error))) {
+                    cpuReason = 'gpuCompilerMissing';
+                } else if (!diagnostics.noAdapter && attempt === 0) {
                     if (diagnostics.memoryError || GPU_MEMORY_ERROR.test(rawText(error))) {
                         params = { n_gpu_layers: 12, n_batch: 128, n_ubatch: 128 };
                         retry = true;
@@ -329,15 +360,16 @@ export function createLocalModelEngine({
             return await watchWorker(instance, () => run(instance));
         } catch (error) {
             const diagnostics = workerDiagnostics.get(instance);
+            const missingCompiler = diagnostics.compilerError || compilerError(rawText(error));
             const gpuFailure = diagnostics.fault || (error?.name !== 'AbortError' && (
                 /^(?:Wllama)?RuntimeError$/.test(error?.name) || /webgpu|\bgpu\b|device (?:was )?lost/i.test(rawText(error))
-                || GPU_MEMORY_ERROR.test(rawText(error))
+                || missingCompiler || GPU_MEMORY_ERROR.test(rawText(error))
             ));
             if (!diagnostics.offload?.layers || !gpuFailure) throw error;
             logDetail('WebGPU inference failed', error);
             await unloadModel();
             assertActive();
-            instance = await ensureLoaded('gpuRuntimeFailed');
+            instance = await ensureLoaded(missingCompiler ? 'gpuCompilerMissing' : 'gpuRuntimeFailed');
             assertActive();
             return watchWorker(instance, () => run(instance));
         }

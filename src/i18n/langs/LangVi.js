@@ -606,6 +606,7 @@ export default {
         "gpuUnavailable": "Thiết bị này không dùng được WebGPU.",
         "gpuNoOffload": "WebGPU không tải lớp nào của mô hình lên GPU.",
         "gpuLoadFailed": "WebGPU không thể tải mô hình.",
+        "gpuCompilerMissing": "WebGPU không tải được trình biên dịch shader GPU của Windows. Hãy chạy lại lệnh cài đặt ivLyrics, rồi khởi động lại Spotify.",
         "gpuRuntimeFailed": "WebGPU đã dừng trong khi dịch.",
         "gpuPartial": "GPU xử lý {layers} trong số {total} lớp của mô hình.",
         "statusError": "Lỗi: {error}",

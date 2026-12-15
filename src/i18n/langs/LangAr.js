@@ -606,6 +606,7 @@ export default {
         "gpuUnavailable": "WebGPU غير متاح على هذا الجهاز.",
         "gpuNoOffload": "لم يحمّل WebGPU أي طبقة من النموذج على وحدة معالجة الرسوميات.",
         "gpuLoadFailed": "تعذّر على WebGPU تحميل النموذج.",
+        "gpuCompilerMissing": "تعذّر على WebGPU تحميل مُصرّف التظليل لمعالج الرسومات في Windows. أعد تشغيل أمر تثبيت ivLyrics، ثم أعد تشغيل Spotify.",
         "gpuRuntimeFailed": "توقف WebGPU أثناء الترجمة.",
         "gpuPartial": "تعمل {layers} من أصل {total} طبقة من النموذج على وحدة معالجة الرسوميات.",
         "statusError": "خطأ: {error}",

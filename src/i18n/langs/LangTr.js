@@ -606,6 +606,7 @@ export default {
         "gpuUnavailable": "Bu cihazda WebGPU kullanılamıyor.",
         "gpuNoOffload": "WebGPU, modelin hiçbir katmanını GPU’ya yüklemedi.",
         "gpuLoadFailed": "WebGPU modeli yükleyemedi.",
+        "gpuCompilerMissing": "WebGPU, Windows GPU gölgelendirici derleyicisini yükleyemedi. ivLyrics kurulum komutunu yeniden çalıştırın, ardından Spotify’ı yeniden başlatın.",
         "gpuRuntimeFailed": "WebGPU çeviri sırasında durdu.",
         "gpuPartial": "Modelin {total} katmanından {layers} tanesi GPU’da çalışıyor.",
         "statusError": "Hata: {error}",

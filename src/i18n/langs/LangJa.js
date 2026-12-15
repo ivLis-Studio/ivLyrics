@@ -606,6 +606,7 @@ export default {
         "gpuUnavailable": "このデバイスでは WebGPU を利用できません。",
         "gpuNoOffload": "WebGPU はモデルのレイヤーを GPU に読み込めませんでした。",
         "gpuLoadFailed": "WebGPU でモデルを読み込めませんでした。",
+        "gpuCompilerMissing": "WebGPU が Windows の GPU シェーダーコンパイラーを読み込めませんでした。ivLyrics のインストールコマンドをもう一度実行し、Spotify を再起動してください。",
         "gpuRuntimeFailed": "翻訳中に WebGPU が停止しました。",
         "gpuPartial": "モデルの全 {total} レイヤーのうち {layers} レイヤーを GPU で処理します。",
         "statusError": "エラー: {error}",
