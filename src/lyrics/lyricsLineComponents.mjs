@@ -109,9 +109,9 @@ export function createLyricsLineBlock({
 		const hasParallelKaraokeRows = useMemo(() => isKara && hasKaraokeVocalRows(mainLine), [isKara, mainLine, settingsRevision]);
 		// Pronunciation fill: timed units for this row's pronunciation, only when
 		// they spell exactly the pronunciation shown.
-		const phoneticFillUnits = useMemo(() => isKara && !hasParallelKaraokeRows && mainLine?.phoneticUnits
+		const phoneticFillUnits = useMemo(() => isKara && karaokeRenderGranularity !== "word" && !hasParallelKaraokeRows && mainLine?.phoneticUnits
 			? getPhoneticFillUnits(mainLine?.phoneticUnits, mainLine?.phoneticText || mainLine?.phonetic)
-			: null, [isKara, hasParallelKaraokeRows, mainLine]);
+			: null, [isKara, karaokeRenderGranularity, hasParallelKaraokeRows, mainLine]);
 		const phoneticFillPosition = phoneticFillUnits ? position : 0;
 		const phoneticFillClock = phoneticFillUnits ? liveClock : null;
 		const phoneticFillActive = phoneticFillUnits ? isActive : false;
