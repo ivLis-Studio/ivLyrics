@@ -61,9 +61,14 @@ export function createKaraokeLine({
 		buildKaraokeWordElements, wrapKaraokeInlineStyleRuns,
 	} = textRenderer;
 
-	const KaraokeLine = react.memo(({ line, position, isActive, isEffectFocused = isActive, isEffectLive = isActive || isEffectFocused, settingsRevision = 0, phonetic = null, translation = null, furiganaMapOverride = null, charReadings = null, culturalAnnotations = null, renderGranularity = null, liveClock = null, livePositionMap = null }) => {
+	const KaraokeLine = react.memo(({
+		line, position, isActive, isEffectFocused = isActive, isEffectLive = isActive || isEffectFocused,
+		settingsRevision = 0, phonetic = null, translation = null, furiganaMapOverride = null, charReadings = null,
+		culturalAnnotations = null, renderGranularity = null, liveClock = null, livePositionMap = null,
+		renderLine = null, isVocalRow = false, vocalPhoneticUnits = null,
+	}) => {
 	  if (!line) {
-	          return "";
+	          return renderLine ? renderLine("", false) : "";
 	  }
 
 	  const wordTimed = renderGranularity
@@ -191,7 +196,7 @@ export function createKaraokeLine({
 	                                  style: row.speakerStyle,
 	                                  "data-karaoke-vocal-row-index": rowIndex,
 	                          },
-	                          react.createElement("span", { className: "lyrics-vocal-main" }, react.createElement(KaraokeLine, {
+	                          react.createElement(KaraokeLine, {
 	                                  line: rowLine,
 	                                  position: rowPosition,
 						isActive,
@@ -201,17 +206,10 @@ export function createKaraokeLine({
 						culturalAnnotations: culturalAnnotationsByRow[rowIndex],
 						renderGranularity,
 						...(vocalRowLivePositionMaps ? { liveClock, livePositionMap: vocalRowLivePositionMaps[rowIndex] } : {}),
-						})),
-					rowPhonetic && react.createElement(
-						"span",
-						{ className: "lyrics-lyricsContainer-LyricsLine-phonetic lyrics-karaoke-part-subline" },
-						phoneticUnits ? react.createElement(PhoneticFillText, {
-							units: phoneticUnits,
-							position: rowPosition,
-							active: isActive,
-							...(vocalRowLivePositionMaps ? { liveClock, livePositionMap: vocalRowLivePositionMaps[rowIndex] } : {}),
-						}) : rowPhonetic
-					),
+						isVocalRow: true,
+						phonetic: rowPhonetic,
+						vocalPhoneticUnits: phoneticUnits,
+					}),
 					rowTranslation && react.createElement(
 						"span",
 						{ className: "lyrics-lyricsContainer-LyricsLine-translation lyrics-karaoke-part-subline" },
@@ -549,6 +547,9 @@ export function createKaraokeLine({
 			}
 			glyphUpdates.elements = charElements;
 		}
+		// The hook can have readings available while the text-run path, or
+		// the current word grouping, emits none.
+		let hasRenderedWordReadings = false;
 		const lineChildren = effectiveUseTextRun
 			? buildKaraokeTextRunElements(
 				timedChars,
@@ -577,6 +578,7 @@ export function createKaraokeLine({
 				presentationCache: presentationCaches.characters,
 				elementCache: wrapperElementCache,
 				wordSupplementByKey: wordStack?.supplementByKey || null,
+				onWordReading: wordStack?.hasReading ? () => { hasRenderedWordReadings = true; } : null,
 				livePaint,
 				motionStyle: expressiveMotion ? KARAOKE_EXPRESSIVE_MOTION_STYLE : null,
 				expressiveWordStarts: expressiveUnits?.wordStarts || null,
@@ -588,10 +590,10 @@ export function createKaraokeLine({
 				elementCache: wrapperElementCache,
 			});
 
-		return react.createElement(
+		const content = react.createElement(
 			"span",
 			{
-				className: `lyrics-karaoke-line${wrapByWord || wordTimed || effectiveUseTextRun ? " has-word-wrap" : ""}${wordTimed ? " is-word-timed" : ""}${effectiveUseTextRun ? " is-text-run" : ""}${wordStack ? " has-word-stack" : ""}${wordStack?.hasReading ? " has-word-stack-readings" : ""}${textDirection === "rtl" ? " is-rtl" : ""}${isActive ? " is-active" : ""}${isEffectLive ? " is-effect-live" : ""}${isEffectFocused ? " is-effect-focused" : ""}${isComplete ? " is-complete" : ""}${hasCharReadings ? " has-char-readings" : ""}${Number(getVisualSettings()?.["original-outline-width"]) > 0 ? " has-glyph-outline" : ""}${expressiveMotion ? " is-motion-expressive" : ""}`,
+				className: `lyrics-karaoke-line${wrapByWord || wordTimed || effectiveUseTextRun ? " has-word-wrap" : ""}${wordTimed ? " is-word-timed" : ""}${effectiveUseTextRun ? " is-text-run" : ""}${wordStack && !effectiveUseTextRun ? " has-word-stack" : ""}${hasRenderedWordReadings ? " has-word-stack-readings" : ""}${textDirection === "rtl" ? " is-rtl" : ""}${isActive ? " is-active" : ""}${isEffectLive ? " is-effect-live" : ""}${isEffectFocused ? " is-effect-focused" : ""}${isComplete ? " is-complete" : ""}${hasCharReadings ? " has-char-readings" : ""}${Number(getVisualSettings()?.["original-outline-width"]) > 0 ? " has-glyph-outline" : ""}${expressiveMotion ? " is-motion-expressive" : ""}`,
 				dir: effectiveUseTextRun ? (textDirection === "rtl" ? "ltr" : textDirection) : undefined,
 				...(livePaint ? { ref: liveRootRef } : {}),
 			},
@@ -605,6 +607,21 @@ export function createKaraokeLine({
 					`[${annotation.marker}]`
 				))
 		);
+		if (isVocalRow) {
+			return react.createElement(
+				react.Fragment, null,
+				react.createElement("span", { className: "lyrics-vocal-main" }, content),
+				!hasRenderedWordReadings && phonetic && react.createElement(
+					"span",
+					{ className: "lyrics-lyricsContainer-LyricsLine-phonetic lyrics-karaoke-part-subline" },
+					vocalPhoneticUnits ? react.createElement(PhoneticFillText, {
+						units: vocalPhoneticUnits, position, active: isActive,
+						...(liveClock ? { liveClock, livePositionMap } : {}),
+					}) : phonetic
+				)
+			);
+		}
+		return renderLine ? renderLine(content, hasRenderedWordReadings) : content;
 	});
 	return KaraokeLine;
 }
