@@ -114,8 +114,8 @@ export function useSyncCreatorLrclibSnapshotSource({
 	// that match them, computed once per text rather than on every snapshot.
 	const lyricsTextLrclibShape = useMemo(() => getSyncCreatorLrclibTextShape(lyricsText), [lyricsText]);
 	const lrclibCandidateVariantsForLyrics = useMemo(
-		() => getSyncCreatorLrclibCandidateVariants(lrclibCandidates, lyricsTextLrclibShape),
-		[lrclibCandidates, lyricsTextLrclibShape],
+		() => getSyncCreatorLrclibCandidateVariants(lrclibCandidates, lyricsText),
+		[lrclibCandidates, lyricsText],
 	);
 	const attachSelectedLrclibSource = useCallback((data) => {
 		const sanitized = sanitizeSyncCreatorSyncData(data, lyricsFullTextChars);

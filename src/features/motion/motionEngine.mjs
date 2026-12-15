@@ -5,6 +5,7 @@ import { createBoardWindowIndex, collectVisibleBoards } from "./motionBoardWindo
 import { createDepthReader } from "./motionCameraFraming.mjs";
 import { cameraPose, lineIndexAt, progressAt, recentEvent, restAt } from "./motionCamera.mjs";
 import { createMotionContrast } from "./motionContrast.mjs";
+import { createOutlines } from "./motionDomEffects.mjs";
 import { createInterludeRenderer } from "./motionInterludeRenderer.mjs";
 import { translationOf } from "./motionLyricModel.mjs";
 import { clamp, round } from "./motionMath.mjs";
@@ -32,7 +33,9 @@ export function createEngine({
 	document, readTime, isTrackCurrent, now, readComputedStyle, createImage, shapedOutlines,
 	requestFrame, cancelFrame, scheduleTimer, cancelTimer,
 }) {
-	const mountBoard = createBoardMount({ document, camera, defs, shapedOutlines });
+	// One set of outline filters for the boards and the interludes (motionDomEffects.mjs, createOutlines).
+	const outlineOf = createOutlines(document, defs, shapedOutlines);
+	const mountBoard = createBoardMount({ document, camera, outlineOf });
 	let plan = null;
 	let boardWindows = [];
 	const visibleBoards = new Set();
@@ -68,7 +71,7 @@ export function createEngine({
 	};
 
 	const { clearScenes, paintInterludes } = createInterludeRenderer({
-		document, interlude, readPlan: () => plan, readPulses: () => pulses, write,
+		document, interlude, readPlan: () => plan, readPulses: () => pulses, write, outlineOf,
 	});
 	const contrast = createMotionContrast({
 		document, stage, createImage, readComputedStyle, readMountedBoards: () => mounted.values(), write,

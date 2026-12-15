@@ -12,6 +12,7 @@ const nodes = (node) => node && typeof node === "object"
 test("the cache editor changes timed pronunciation cells and shifts plain lines", () => {
     const changes = [];
     const translationChanges = [];
+    const protectionChanges = [];
     const units = [{ text: "一" }, { text: "二" }];
     const entry = { units, parts: ["one", "two"] };
     const Modal = createLyricsCacheEditModal({
@@ -29,10 +30,16 @@ test("the cache editor changes timed pronunciation cells and shifts plain lines"
         translationText: "first\nsecond\nthird",
         onPronunciationChange: (...args) => changes.push(args),
         onTranslationChange: (...args) => translationChanges.push(args),
+        onProtectionChange: value => protectionChanges.push(value),
     });
     assert.equal(view.props["data-ui-theme"], "light");
     const rendered = nodes(view);
-    const inputs = rendered.filter(({ type }) => type === "input");
+    const toggle = rendered.find(({ props }) => props?.role === "switch");
+    assert.equal(toggle.props.checked, false);
+    assert.equal(toggle.props["aria-label"], "lyricsCacheEditor.protectEdits");
+    toggle.props.onChange({ target: { checked: true } });
+    assert.deepEqual(protectionChanges, [true]);
+    const inputs = rendered.filter(({ type, props }) => type === "input" && props.type === "text");
     assert.equal(inputs[1].props.value, "two");
     inputs[1].props.onChange({ target: { value: "new\nvalue" } });
     assert.deepEqual(changes[0], ["one new value\nthree\nfour", [{ units, parts: ["one", "new value"] }, null, null]]);
@@ -52,6 +59,7 @@ test("the cache editor changes timed pronunciation cells and shifts plain lines"
 
 function editorFixture(sourceLanguage) {
     const tracks = new Map(), writes = [], successes = [], refreshed = [];
+    const protections = new Map();
     const revisions = new Map();
     const page = {
         state: { uri: "spotify:track:fixture", provider: "fixture-provider", lines: [{ text: "日本" }, { text: "自由" }] },
@@ -71,8 +79,14 @@ function editorFixture(sourceLanguage) {
     const cache = {
         getTranslationRevision: () => diskRevision,
         async getTranslation(...args) { return tracks.get(key(...args)) || null; },
-        async setTranslations(id, lang, provider, entries, canWrite) {
+        async getProtectedTranslationEdits(id, lang, context) {
+            return protections.get(key(id, lang, context)) ?? null;
+        },
+        async setTranslations(id, lang, provider, entries, canWrite, { editContext, protection }) {
             if (!canWrite()) return false;
+            const protectionKey = key(id, lang, editContext);
+            if (protection.after) protections.set(protectionKey, protection.after);
+            else protections.delete(protectionKey);
             writes.push(entries);
             for (const { isPhonetic, sourceHash, data } of entries) tracks.set(key(id, lang, isPhonetic, provider, sourceHash), data);
             return true;
@@ -95,9 +109,9 @@ function editorFixture(sourceLanguage) {
     });
     const seed = (isPhonetic, record, provider = "fixture-provider") => tracks.set(key("fixture", "ko", isPhonetic, provider, `日本\n自由:${isPhonetic}`), record);
     return {
-        page, cache, editor, writes, successes, refreshed, seed, translator,
+        page, cache, editor, writes, successes, refreshed, seed, translator, protections,
         setActivePage(nextPage) { activePage = nextPage; },
-        invalidateDiskCache() { tracks.clear(); diskRevision++; },
+        invalidateDiskCache() { tracks.clear(); protections.clear(); diskRevision++; },
     };
 }
 
@@ -120,9 +134,13 @@ test("saving cleared pronunciation lines preserves untouched translation and hid
     fixture.page.setState({ lyricsEditPronunciationText: "" });
     await fixture.editor.save();
     assert.equal(fixture.page.state.isLyricsEditModalOpen, false);
-    assert.deepEqual(fixture.writes, [[{
-        isPhonetic: true, sourceHash: "日本\n自由:true", data: { phonetic: ["", ""], userEdited: true },
-    }]]);
+    assert.equal(fixture.writes[0].length, 1);
+    const [{ isPhonetic, sourceHash, data }] = fixture.writes[0];
+    assert.equal(isPhonetic, true);
+    assert.equal(sourceHash, "日本\n自由:true");
+    assert.deepEqual(data.phonetic, ["", ""]);
+    assert.equal(data.userEdited, true);
+    assert.deepEqual(data.editorRows, [{ text: "" }, { text: "" }]);
     assert.deepEqual(fixture.refreshed, [fixture.page.state.uri]);
     await fixture.editor.open();
     assert.equal(fixture.page.state.lyricsEditPronunciationText, "\n");
@@ -141,6 +159,8 @@ test("removing timed cells without changing the joined reading saves only the ed
     await fixture.editor.save();
     assert.deepEqual(fixture.writes[0][0].data, {
         phonetic: ["니혼", "지유"], slots: buildRecordSlots(2, [null, ["지", "유"]]), userEdited: true,
+        editContext: JSON.stringify(["fixture-provider", "auto", [["日本", 0, null, null], ["自由", 1, null, null]]]),
+        editorRows: [{ text: "니혼" }, null],
     });
 });
 
@@ -250,4 +270,61 @@ test("clearing the disk cache during an edit prevents its outdated save from res
     assert.equal(fixture.page.state.lyricsEditError, "lyricsCacheEditor.saveFailed");
     await fixture.editor.open();
     assert.equal(fixture.page.state.lyricsEditPronunciationText, "\n");
+});
+
+test("protection is opt-in, persists only editable changes, and can be disabled without losing the current values", async () => {
+    const h = editorFixture("ja");
+    h.seed(true, { sourceLanguage: "ja", phonetic: ["니혼", "지유"], slots: buildRecordSlots(2, [["니", "혼"], ["지", "유"]]) });
+    h.seed(false, { sourceLanguage: "ja", translation: ["Japan", "Freedom"] });
+    await h.editor.open();
+    assert.equal(h.page.state.lyricsEditProtectManualEdits, false);
+    h.page.setState({
+        lyricsEditProtectManualEdits: true,
+        lyricsEditPronunciationSlots: [null, h.page.state.lyricsEditPronunciationSlots[1]],
+        lyricsEditTranslationText: "\nFreedom",
+    });
+    await h.editor.save();
+    assert.deepEqual(h.writes, [[]]);
+    assert.deepEqual([...h.protections.values()], [{
+        phonetic: [{ text: "니혼" }, null], translation: [{ text: "" }, null],
+    }]);
+
+    h.seed(false, { sourceLanguage: "ja", translation: ["Regenerated Japan", "Regenerated Freedom"] });
+    await h.editor.open();
+    assert.equal(h.page.state.lyricsEditProtectManualEdits, true);
+    assert.equal(h.page.state.lyricsEditTranslationText, "\nRegenerated Freedom");
+    assert.equal(h.page.state.lyricsEditPronunciationSlots[0], null);
+    assert.deepEqual(h.page.state.lyricsEditPronunciationSlots[1].parts, ["지", "유"]);
+    h.page.setState({ lyricsEditProtectManualEdits: false });
+    await h.editor.save();
+    assert.equal(h.protections.size, 0);
+    assert.deepEqual(h.writes[1][1].data.translation, ["", "Regenerated Freedom"]);
+    await h.editor.open();
+    assert.equal(h.page.state.lyricsEditProtectManualEdits, false);
+    assert.equal(h.page.state.lyricsEditTranslationText, "\nRegenerated Freedom");
+});
+
+test("enabling protection adopts a prior manual edit but leaves the untouched empty row available for generation", async () => {
+    const h = editorFixture();
+    await h.editor.open();
+    h.page.setState({ lyricsEditTranslationText: "Japan\n" });
+    await h.editor.save();
+    await h.editor.open();
+    h.page.setState({ lyricsEditProtectManualEdits: true });
+    await h.editor.save();
+    assert.deepEqual([...h.protections.values()][0].translation, [{ text: "Japan" }, null]);
+});
+
+test("saving after a same-track source change keeps the draft open and writes nothing", async () => {
+    const h = editorFixture();
+    await h.editor.open();
+    h.page.setState({
+        lyricsEditProtectManualEdits: true, lyricsEditTranslationText: "My edit",
+        lines: [{ text: "日本" }, { text: "違う行" }],
+    });
+    await h.editor.save();
+    assert.equal(h.page.state.isLyricsEditModalOpen, true);
+    assert.equal(h.page.state.lyricsEditError, "lyricsCacheEditor.saveFailed");
+    assert.equal(h.page.state.lyricsEditTranslationText, "My edit");
+    assert.deepEqual(h.writes, []);
 });

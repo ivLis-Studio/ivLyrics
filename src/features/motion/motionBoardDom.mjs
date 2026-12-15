@@ -1,15 +1,23 @@
 import { REVEAL_ENTERS } from "./motionDirectionVocabulary.mjs";
 import {
-	BOX_ACCENTS, applyFont, createLoop, createOutlines, createScribble, setOutlineText,
+	BOX_ACCENTS, applyFont, createLoop, createScribble, outlineHolder, setOutlineText,
 } from "./motionDomEffects.mjs";
 import { motionShapes } from "./MotionLyricsShapes.mjs";
 import { hashString, round } from "./motionMath.mjs";
 import { CHAR_FX, LETTER_EXITS, flexOf } from "./motionTypeEffects.mjs";
 import { FALLBACK_SPEC } from "./motionTypesetting.mjs";
 
-export function createBoardMount({ document, camera, defs, shapedOutlines }) {
+// Accents that draw the emphasised word itself hollow: its letters go into an outline (outlineHolder).
+const HOLLOW_ACCENTS = new Set(["outline", "neon"]);
+// Half an outline's width, in em of the word, where style.css stroked it before (half the stroke).
+const RING_EM = Object.freeze({ outline: 0.0225, neon: 0.025, trail: 0.014 });
+
+/**
+ * outlineOf (createOutlines, shared with the interludes) gives the filter
+ * for an outline half the given width; without one every outline is stroked.
+ */
+export function createBoardMount({ document, camera, outlineOf = () => "" }) {
 	const shapes = motionShapes;
-	const outlineOf = createOutlines(document, defs, shapedOutlines);
 
 	const mountWord = (board, line, word, wordIndex, spot, lineEl) => {
 		const wordEl = document.createElement("div");
@@ -57,17 +65,22 @@ export function createBoardMount({ document, camera, defs, shapedOutlines }) {
 			// Copies that step out from behind the word as it is sung: outlines (trail) or coloured fills (spectrum).
 			box = document.createElement("span");
 			box.className = "ivlyrics-motion-trails";
+			const ring = board.accent === "trail" ? outlineOf(Math.max(0.5, spot.size * RING_EM.trail)) : "";
 			for (let copy = 3; copy >= 1; copy -= 1) {
 				const trail = document.createElement("span");
 				trail.className = "ivlyrics-motion-trail";
 				trail.style.setProperty("--k", String(copy));
-				trail.textContent = spot.text || word.text;
+				setOutlineText(document, trail, spot.text || word.text, ring);
 				box.appendChild(trail);
 			}
 			wordEl.appendChild(box);
 		}
 		const solid = document.createElement("span");
 		solid.className = "ivlyrics-motion-solid";
+		// A hollow accent's letters are filled inside the outline's child, which the filter hollows; a word
+		// in its source's colours stays filled (style.css), as do other voices.
+		const hollow = spot.emph && !sourceColor && HOLLOW_ACCENTS.has(board.accent);
+		const ink = hollow ? outlineHolder(document, solid, outlineOf(Math.max(0.75, spot.size * RING_EM[board.accent]))) : solid;
 		const cased = (spot.text || word.text) !== word.text;
 		const textOf = char => cased ? char.ch.toLocaleUpperCase() : char.ch;
 		let chars = null;
@@ -81,7 +94,7 @@ export function createBoardMount({ document, camera, defs, shapedOutlines }) {
 				charEl.className = "ivlyrics-motion-char";
 				charEl.textContent = textOf(char);
 				if (mixedColors && char.color) charEl.style.color = char.color;
-				solid.appendChild(charEl);
+				ink.appendChild(charEl);
 				return { el: charEl, char, text: charEl.textContent, cache: { text: charEl.textContent } };
 			});
 		} else if (mixedColors) {
@@ -94,12 +107,12 @@ export function createBoardMount({ document, camera, defs, shapedOutlines }) {
 					run = document.createElement("span");
 					color = char.color;
 					if (color) run.style.color = color;
-					solid.appendChild(run);
+					ink.appendChild(run);
 				}
 				run.textContent += textOf(char);
 			}
 		} else {
-			solid.textContent = spot.text || word.text;
+			ink.textContent = spot.text || word.text;
 		}
 		wordEl.appendChild(solid);
 		if (spot.emph && board.accent === "spark" && shapes?.createSvg) {

@@ -7,6 +7,7 @@ export function renderLyricsCacheEditor({ react, page, LyricsCacheEditModal }) {
       isOpen: state.isLyricsEditModalOpen,
       isLoading: state.isLyricsEditLoading,
       isSaving: state.isLyricsEditSaving,
+      loadFailed: state.lyricsEditLoadFailed,
       originalLines: state.lyricsEditOriginalLines,
       pronunciationText: state.lyricsEditPronunciationText,
       pronunciationSlots: state.lyricsEditPronunciationSlots,
@@ -14,12 +15,15 @@ export function renderLyricsCacheEditor({ react, page, LyricsCacheEditModal }) {
       expectedLineCount: state.lyricsEditOriginalLines.length,
       hasPronunciationCache: state.lyricsEditHasPronunciationCache,
       hasTranslationCache: state.lyricsEditHasTranslationCache,
+      protectManualEdits: state.lyricsEditProtectManualEdits,
       trackTitle: state.title,
       trackArtist: state.artist,
       provider: state.provider,
       error: state.lyricsEditError,
       onClose: () => page.closeLyricsEditModal(),
       onSave: () => page.saveLyricsEditModal(),
+      onProtectionChange: (checked) =>
+        page.setState({ lyricsEditProtectManualEdits: checked, lyricsEditError: "" }),
       onPronunciationChange: (value, slots) =>
         page.setState({
           lyricsEditPronunciationText: value,

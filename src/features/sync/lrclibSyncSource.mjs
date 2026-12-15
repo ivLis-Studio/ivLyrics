@@ -1,8 +1,5 @@
 import {
     hasExactSyncDataLineShape as hasExactSyncCreatorLineShape,
-    findSyncDataLineShapePrefix as findSyncCreatorSourceLinePrefix,
-    getSyncDataLeadingCharOffset as getSyncCreatorLeadingCharOffset,
-    shiftSyncDataLineIndexes as shiftSyncCreatorLineIndexes,
     fingerprintSyncDataLyricsText,
 } from "./syncLyricSourceShape.mjs";
 import { SyncDataSourceCompatibility } from "../../lyrics/syncDataSourceCompatibility.mjs";
@@ -37,6 +34,8 @@ const normalizeSourceLines = (text) => String(text || '')
     .map(line => line.trim().normalize('NFC'))
     .filter(Boolean);
 
+const normalizeSyncCreatorLrclibText = text => normalizeSourceLines(text).join('\n');
+
 const getSyncCreatorLineCharCountsFromText = (text) => getLineCharCounts(normalizeSourceLines(text));
 
 const fingerprintSourceLines = (lines) => fingerprintSyncDataLyricsText(lines.join('\n'));
@@ -52,26 +51,13 @@ const normalizeSyncBodyForSource = (syncBody, lyricsText, decodeSyncBody) => {
 		: null;
 	const currentLines = normalizeSourceLines(lyricsText);
 	const currentLineCounts = getLineCharCounts(currentLines);
-	if (!sourceLineCounts) {
+	if (!syncBody.source?.lyricsFingerprint && !sourceLineCounts) {
 		return SyncDataSourceCompatibility.hasCompatibleLegacyLineRanges(syncBody.lines, currentLineCounts)
 			? syncBody
 			: null;
 	}
-	const prefix = findSyncCreatorSourceLinePrefix(sourceLineCounts, currentLineCounts);
-	if (prefix < 0) return null;
-	if (prefix === 0 && syncBody?.source?.lyricsFingerprint) {
-		const currentFingerprint = fingerprintSourceLines(currentLines);
-		if (syncBody.source.lyricsFingerprint !== currentFingerprint) return null;
-	}
-	if (prefix <= 0) return syncBody;
-
-	const charOffset = getSyncCreatorLeadingCharOffset(sourceLineCounts, prefix);
-	if (!charOffset) return syncBody;
-
-	return {
-		...syncBody,
-		lines: shiftSyncCreatorLineIndexes(syncBody.lines, charOffset)
-	};
+	return hasExactSyncCreatorLineShape(sourceLineCounts, currentLineCounts)
+		&& syncBody.source.lyricsFingerprint === fingerprintSourceLines(currentLines) ? syncBody : null;
 };
 
 // Fingerprint and line lengths of a lyrics text, as an LRCLIB source records them.
@@ -94,6 +80,7 @@ const doesSyncCreatorLrclibSourceMatchShape = (source, shape) => (
 export {
     SYNC_CREATOR_SOURCE_ADDON_ID,
     normalizeSyncCreatorLrclibId,
+    normalizeSyncCreatorLrclibText,
     isCompleteSyncCreatorLrclibSource,
     getSyncCreatorLineCharCountsFromText,
     hasExactSyncCreatorLineShape,

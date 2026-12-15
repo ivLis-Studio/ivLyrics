@@ -136,7 +136,7 @@ export default function initializeLrclibLyricsAddon() {
     // - GET /api/search?q=... : 자유 텍스트 검색
     // - GET /api/get?...      : 특정 가사 직접 조회
 
-    const LRCLIB_CACHE_VERSION_BASE = '2026-10-16-same-song-title-1';
+    const LRCLIB_CACHE_VERSION_BASE = '2026-12-16-lyrics-spacing-1';
     const LRCLIB_SETTING_KEYS = {
         customApiEndpoint: 'custom_api_endpoint',
         fallbackTitleArtist: 'enable_fallback_title_artist',

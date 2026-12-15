@@ -6,10 +6,13 @@ export function createTranslationRequestRegistry() {
     const pending = new Map();
     const { getRevision, invalidate } = createTrackRevisions();
 
-    function run(trackId, type, identity, { refresh, streamUpdates = false, observer, sourceLanguage }, execute) {
+    function run(trackId, type, identity, {
+        refresh, streamUpdates = false, observer, sourceLanguage, editContext, diskRevision,
+    }, execute) {
         const key = JSON.stringify([trackId, type, ...identity]);
         const existing = pending.get(key);
-        if (!refresh && existing && existing.sourceLanguage === sourceLanguage) {
+        if (!refresh && existing && existing.sourceLanguage === sourceLanguage
+            && existing.editContext === editContext && existing.diskRevision === diskRevision) {
             existing.stream?.subscribe(observer);
             return existing.promise;
         }
@@ -20,7 +23,7 @@ export function createTranslationRequestRegistry() {
         const isCurrent = () => pending.get(key) === request;
         const stream = streamUpdates ? createTranslationStream(isCurrent) : null;
         const request = {
-            trackId, type, promise, stream, sourceLanguage,
+            trackId, type, promise, stream, sourceLanguage, editContext, diskRevision,
             retire() {
                 stream?.close();
                 resolve(null);

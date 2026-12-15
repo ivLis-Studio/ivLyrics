@@ -16,7 +16,8 @@ import {
 	SMALL_WORDS, layoutAnamorph, layoutBleed, layoutChain, layoutFill, layoutFlash, layoutFrame,
 	layoutLockup, layoutMargin, layoutMarquee, layoutRails, layoutSeal,
 } from "./motionKineticLayouts.mjs";
-import { graphemesOf, pulsesInMs } from "./motionLyricModel.mjs";
+import { graphemesOf, lineEnergies, pulsesInMs } from "./motionLyricModel.mjs";
+import { sungPunches } from "./motionPulses.mjs";
 import { singsInto } from "./motionSongAnalysis.mjs";
 import { MAX_LINES } from "./motionDirectionVocabulary.mjs";
 import { motionShapes } from "./MotionLyricsShapes.mjs";
@@ -453,7 +454,12 @@ export const compose = (sourceModel, sourceDirection, options = {}) => {
 		feel: feelFor(tempo, comfort),
 	};
 	// Without an analysis, the beats found in the singing drive what pulses with the beat.
-	if (!plan.pulses && plan.grid) plan.pulses = { times: Float64Array.from(plan.grid.times), strengths: Float32Array.from(plan.grid.strengths) };
+	// They punch while lines are sung, by how much is sung (motionPulses.mjs).
+	if (!plan.pulses && plan.grid) {
+		const times = Float64Array.from(plan.grid.times);
+		const strengths = Float32Array.from(plan.grid.strengths);
+		plan.pulses = { times, strengths, punches: sungPunches(times, strengths, model, lineEnergies(model, null)), source: "words" };
+	}
 	if (!plan.lines.length) return { ...plan, flashes: [], slams: [], panels: [], bars: [], interludes: [], cues: [] };
 	placeBoards(boards, ctx, seed, plan.feel.turn);
 	timeline(plan, ctx);

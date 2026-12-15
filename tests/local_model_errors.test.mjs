@@ -88,15 +88,16 @@ test("memory, graphics and runtime failures are explained, and a crashed engine 
 
 	let lost = true;
 	const gpu = createHarness({ inference: async () => { if (lost) { lost = false; throw new Error("WebGPU device was lost: Device destroyed"); } } });
-	await assert.rejects(gpu.addon.translateLyrics({ trackId: "song", text: "君の声", lang: "ko" }),
-		{ message: "The graphics processor (WebGPU) stopped responding. Try again, or set Processor to CPU only." });
+	const recovered = await gpu.addon.translateLyrics({ trackId: "song", text: "君の声", lang: "ko" });
+	assert.deepEqual(Array.from(recovered.translation), ["KO:君の声"]);
 	assert.equal(gpu.exits, 1, "the engine with the lost device is released");
 	const retried = await gpu.addon.translateLyrics({ trackId: "song", text: "君の声", lang: "ko" });
 	assert.deepEqual(Array.from(retried.translation), ["KO:君の声"]);
-	assert.equal(gpu.loads.length, 2, "the next request loads a fresh engine");
+	assert.deepEqual(gpu.loads.map((load) => load.gpuLayers), [99999, 0], "the retry and next request use the same CPU engine");
 
 	// wllama names its runtime errors 'RuntimeError', like a WebAssembly trap.
 	const crash = createHarness({
+		settings: { device: "cpu" },
 		inference: async () => { throw Object.assign(new Error("memory access out of bounds"), { name: "RuntimeError" }); },
 	});
 	await assert.rejects(crash.addon.translateLyrics({ trackId: "song", text: "君の声", lang: "ko" }),

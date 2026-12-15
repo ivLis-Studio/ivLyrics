@@ -5,6 +5,7 @@ import { readPageLyricsSource, writePageLyricsSource } from "./pageLyricsSourceC
 import { getWordSupplementTrackId } from "./wordSupplementRuntime.mjs";
 import { isKaraokeRenderMode, resolveModeSpecificLyrics } from "./lyricsRenderModes.mjs";
 import { isKaraokePlaybackEnabled, selectPlaybackLyrics } from "./selectPlaybackLyrics.mjs";
+import { getTranslationEditContext } from "./translationEditProtection.mjs";
 
 function selectPrefetchLyrics(lyrics, mode, visual) {
   if (!lyrics) return [];
@@ -85,6 +86,7 @@ export function createLyricPrefetcher({
 
     const text = getNonSectionLyricsText(lyricsArray);
     if (!text.trim()) return;
+    const editContext = getTranslationEditContext(lyricsArray, lyrics.provider, sourceLanguage);
     const inputs = modes.map((mode) => ({
       mode, key: getDisplayModeCacheKey({ ...lyrics, currentLyrics: lyricsArray }, mode, sourceLanguage),
       options: getDisplayModeGenerationOptions(mode, sourceLanguage),
@@ -135,7 +137,7 @@ export function createLyricPrefetcher({
       const readStored = async (source, splitVocalParts) => {
         const cached = await getCachedTranslationForText({
           trackId, lang: targetLanguage, isPhonetic: phonetic, provider: lyrics.provider, text: source, sourceLanguage,
-          canUse,
+          editContext, legacy: !splitVocalParts, canUse,
         });
         return mapOutput(cached, field, splitVocalParts);
       };
@@ -147,7 +149,7 @@ export function createLyricPrefetcher({
           if (group.every(({ key }) => translationCache.get(key))) return true;
           const options = {
             trackId, artist: trackInfo.artist, title: trackInfo.title, text,
-            wantSmartPhonetic: phonetic, provider: lyrics.provider, ignoreCache: false, sourceLang: sourceLanguage,
+            wantSmartPhonetic: phonetic, provider: lyrics.provider, ignoreCache: false, sourceLang: sourceLanguage, editContext,
           };
           if (phonetic) {
             options.pronunciationSlots = !!getPronunciationSlots?.()?.isRequested?.(lyricsArray, lyrics.karaokeSource);

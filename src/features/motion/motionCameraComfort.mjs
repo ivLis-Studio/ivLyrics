@@ -26,14 +26,16 @@ export const normalizeMotionTempo = (value) => normalizePreset(value, TEMPO_FEEL
 export const cameraMoodOf = (plan) => MOODS[normalizeMotionMood(plan?.mood)];
 export const cameraFeelOf = (plan) => plan?.feel || TEMPO_FEEL[normalizeMotionTempo(plan?.tempo)];
 
-// intensity: calm, normal or wild (how far the camera swings, drifts and shakes);
+// intensity: calm, normal or wild (how far the camera swings, drifts and shakes, and how hard the beat punches);
 // rotation: full, gentle (no quarter turns, flips or barrel rolls) or off (the screen
 // and the picture never turn); safe: nothing that flashes or flickers (photosensitivity).
 const INTENSITY = Object.freeze({
-	calm: { swing: 0.55, drift: 0.7, shake: 0.45, sway: 0.7, spin: 0.7, dutch: 0.5 },
-	normal: { swing: 1, drift: 1, shake: 1, sway: 1, spin: 1, dutch: 1 },
-	wild: { swing: 1.3, drift: 1.25, shake: 1.35, sway: 1.2, spin: 1.3, dutch: 1.4 },
+	calm: { swing: 0.55, drift: 0.7, shake: 0.45, sway: 0.7, spin: 0.7, dutch: 0.5, punch: 0.5 },
+	normal: { swing: 1, drift: 1, shake: 1, sway: 1, spin: 1, dutch: 1, punch: 1 },
+	wild: { swing: 1.3, drift: 1.25, shake: 1.35, sway: 1.2, spin: 1.3, dutch: 1.4, punch: 1.35 },
 });
+/** The viewer's intensity settings, mildest first. */
+export const MOTION_INTENSITIES = Object.freeze(Object.keys(INTENSITY));
 export const TURNS = Object.freeze({ full: 1, gentle: 0.4, off: 0 });
 /** The viewer's comfort settings, checked. */
 export const comfortOf = (value) => ({
@@ -91,6 +93,7 @@ export const feelFor = (tempo, comfort) => {
 		sway: base.sway * scale.sway,
 		spin: base.spin * scale.spin,
 		swing: base.swing * scale.swing,
+		punch: scale.punch,
 		turn: TURNS[rotation],
 	};
 };

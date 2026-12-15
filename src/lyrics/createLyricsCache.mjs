@@ -3,6 +3,7 @@ import { awaitIdbRequest } from "../core/indexedDbTransaction.mjs";
 import { getLocalTrackUriFromCacheId, trackIdentity } from "../core/trackIdentity.mjs";
 import { isUserEditedTranslation } from "./translationCache.mjs";
 import { createLyricsCacheAccess } from "./lyricsCacheAccess.mjs";
+import { getProtectedTranslationKey, matchesTranslationEditContext, PROTECTED_TRANSLATION_EDITS } from "./translationEditProtection.mjs";
 
 import {
     openLyricsCacheDatabase, writeLyricsCacheTransaction, LYRICS_CACHE_DB_NAME, LYRICS_CACHE_DB_VERSION,
@@ -311,11 +312,21 @@ export function createLyricsCache({
             return readCacheData(this, trackId, 'translations', cacheKey, type, 'getTranslation');
         },
 
+        async getProtectedTranslationEdits(trackId, lang, context) {
+            return runCacheOperation(this, trackId, 'translation', 'getProtectedTranslationEdits', undefined, async db => {
+                const store = db.transaction('translations', 'readonly').objectStore('translations');
+                const record = await awaitIdbRequest(store.get(getProtectedTranslationKey(trackId, lang, context)));
+                return record?.data ?? null;
+            });
+        },
+
         async setTranslation(trackId, lang, isPhonetic, data, provider = null, sourceHash = null, canWrite, options) {
             return this.setTranslations(trackId, lang, provider, [{ isPhonetic, data, sourceHash }], canWrite, options);
         },
 
-        async setTranslations(trackId, lang, provider, entries, canWrite = () => true, { preserveUserEdits = false } = {}) {
+        async setTranslations(trackId, lang, provider, entries, canWrite = () => true, {
+            preserveUserEdits = false, editContext, protection,
+        } = {}) {
             return runCacheOperation(this, trackId, 'translation', 'setTranslation', false, async (db, isCurrent) => {
                 if (!canWrite()) return false;
                 let written = false;
@@ -323,29 +334,51 @@ export function createLyricsCache({
                 const cachedAt = Date.now();
                 await writeLyricsCacheTransaction(db, 'translations', tx => {
                     const store = tx.objectStore('translations');
-                    for (const { isPhonetic, sourceHash, data } of entries) {
-                        const cacheKey = this._getTranslationKey(trackId, lang, isPhonetic, provider, sourceHash);
-                        const write = () => {
-                            const sized = this._withSize({ cacheKey, trackId, lang, isPhonetic, provider, sourceHash, data, cachedAt });
-                            writtenBytes += sized.sizeBytes;
-                            store.put(sized);
-                            written = true;
-                        };
-                        if (!preserveUserEdits) {
-                            write();
-                            continue;
-                        }
-                        // The edit and the background write share a transaction boundary.
-                        const existing = store.get(cacheKey);
-                        existing.onsuccess = () => {
-                            const record = existing.result;
-                            const type = isPhonetic ? 'phonetic' : 'translation';
-                            if (isCurrent() && canWrite()
-                                && !(isUserEditedTranslation(record?.data) && !this._isExpired(record.cachedAt, type))) {
-                                write();
+                    const write = record => {
+                        const sized = this._withSize({ ...record, trackId, lang, cachedAt });
+                        writtenBytes += sized.sizeBytes;
+                        store.put(sized);
+                        written = true;
+                    };
+                    const writeEntries = () => {
+                        for (const { isPhonetic, sourceHash, data } of entries) {
+                            const cacheKey = this._getTranslationKey(trackId, lang, isPhonetic, provider, sourceHash);
+                            const record = { cacheKey, isPhonetic, provider, sourceHash, data };
+                            if (!preserveUserEdits) {
+                                write(record);
+                                continue;
                             }
-                        };
+                            const existing = store.get(cacheKey);
+                            existing.onsuccess = () => {
+                                const previous = existing.result;
+                                const type = isPhonetic ? 'phonetic' : 'translation';
+                                if (isCurrent() && canWrite()
+                                    && !(isUserEditedTranslation(previous?.data)
+                                        && matchesTranslationEditContext(previous.data, editContext)
+                                        && !this._isExpired(previous.cachedAt, type))) {
+                                    write(record);
+                                }
+                            };
+                        }
+                    };
+                    if (!protection) {
+                        writeEntries();
+                        return;
                     }
+                    // An editor with an older snapshot cannot replace another editor's protection.
+                    const { before, after } = protection;
+                    const cacheKey = getProtectedTranslationKey(trackId, lang, editContext);
+                    const existing = store.get(cacheKey);
+                    existing.onsuccess = () => {
+                        if (!isCurrent() || !canWrite()
+                            || JSON.stringify(existing.result?.data ?? null) !== JSON.stringify(before)) return;
+                        if (after) write({ cacheKey, type: PROTECTED_TRANSLATION_EDITS, data: after });
+                        else if (before) {
+                            store.delete(cacheKey);
+                            written = true;
+                        }
+                        writeEntries();
+                    };
                 });
                 if (written) this._scheduleSizeEnforcement(writtenBytes);
                 return written;

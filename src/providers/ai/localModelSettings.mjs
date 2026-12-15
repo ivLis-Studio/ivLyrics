@@ -22,11 +22,24 @@ export function createLocalModelSettings({
             }
             case 'downloaded': return t('statusDownloaded', 'Downloaded · Loads into memory when it translates');
             case 'loading': return t('statusLoading', 'Loading into memory…');
-            case 'ready': return t('statusReady', 'Ready · {device}', { device: snapshot.device || 'WebGPU' });
+            case 'ready': return t('statusReady', 'Ready · {device}', { device: snapshot.device });
             case 'error': return t('statusError', 'Error: {error}', { error: snapshot.error || '' });
             case 'missing': return t('statusNotDownloaded', 'Not downloaded yet. Download the model once to translate on this device.');
             default: return '…';
         }
+    }
+
+    function processorStatusDetail({ phase, cpuReason, offload }) {
+        if (phase !== 'ready') return null;
+        switch (cpuReason) {
+            case 'gpuUnavailable': return t('gpuUnavailable', 'WebGPU is unavailable on this device.');
+            case 'gpuNoOffload': return t('gpuNoOffload', 'WebGPU did not load any model layers on the GPU.');
+            case 'gpuLoadFailed': return t('gpuLoadFailed', 'WebGPU could not load the model.');
+            case 'gpuCompilerMissing': return t('gpuCompilerMissing', 'WebGPU could not load the Windows GPU shader compiler. Re-run the ivLyrics install command, then restart Spotify.');
+            case 'gpuRuntimeFailed': return t('gpuRuntimeFailed', 'WebGPU stopped during translation.');
+        }
+        return offload && offload.layers < offload.total
+            ? t('gpuPartial', '{layers} of {total} model layers on the GPU.', offload) : null;
     }
 
     const idleLabel = (minutes) => {
@@ -161,6 +174,7 @@ export function createLocalModelSettings({
         // Without a supported language the download is not offered, so the line
         // inviting one would only contradict the notice.
         const showStatus = languageSupported || (snapshot.phase !== 'missing' && snapshot.phase !== 'unknown');
+        const deviceDetail = processorStatusDetail(snapshot);
 
         return h('div', { className: 'ai-addon-settings local-model-settings' },
             qualityControl,
@@ -173,7 +187,9 @@ export function createLocalModelSettings({
                 showStatus && h('span', {
                     className: `ai-addon-test-status ${snapshot.phase === 'error' ? 'error' : snapshot.phase === 'ready' ? 'success' : ''}`,
                     role: 'status'
-                }, statusText(snapshot)),
+                }, statusText(snapshot), ...(deviceDetail ? [h('small', {
+                    className: 'local-model-hint', style: { display: 'block', marginTop: '4px' }
+                }, deviceDetail)] : [])),
                 snapshot.phase === 'downloading' && h('div', {
                     className: 'local-model-progress',
                     role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.floor(percent),

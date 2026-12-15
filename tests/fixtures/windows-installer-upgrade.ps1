@@ -12,6 +12,11 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('ivlyrics-installer-fixture-' + [G
 $profile = Join-Path $root (([string][char]0xAC00) + ' Spicetify profile')
 $config = Join-Path $profile 'config-xpui.ini'
 $customApps = Join-Path $profile 'CustomApps'
+$spotifyDir = Join-Path $root 'Classic Spotify'
+$dxCompiler = Join-Path $spotifyDir 'dxcompiler.dll'
+$dxil = Join-Path $spotifyDir 'dxil.dll'
+$dxcArchive = Join-Path $root 'official-dxc.zip'
+$dxcUrl = 'https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602.24/dxc_2026_05_27.zip'
 $app = Join-Path $customApps 'ivLyrics'
 $originalVersion = '7.1.16'
 $global:ivlFixtureTrace = [Collections.Generic.List[string]]::new()
@@ -28,6 +33,8 @@ $global:ivlFixtureRejectApp = $false
 $global:ivlFixtureSkipRegistrationWrite = $false
 $global:ivlFixtureUninstallFailure = ''
 $global:ivlFixtureOffline = $false
+$global:ivlFixtureDxcDownloads = 0
+$global:ivlFixtureBadDxc = $false
 $releaseUri = 'https://api.github.com/repos/ivLis-Studio/ivLyrics/releases/latest'
 $global:ivlFixtureVersion = $Version
 
@@ -42,6 +49,17 @@ function Invoke-WebRequest {
     if ($TimeoutSec -le 0) { throw "Missing request timeout for $Uri" }
     if ($global:ivlFixtureOffline) { throw 'Fixture is offline' }
     switch ($Uri) {
+        $dxcUrl {
+            $global:ivlFixtureDxcDownloads++
+            if ($global:ivlFixtureBadDxc) {
+                Set-Content -LiteralPath $OutFile -Value 'unverified archive' -Encoding Ascii
+                return
+            }
+            if (-not [IO.File]::Exists($dxcArchive)) {
+                Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -OutFile $dxcArchive -UseBasicParsing -TimeoutSec 45
+            }
+            [IO.File]::Copy($dxcArchive, $OutFile)
+        }
         'https://api.github.com' { return @{ StatusCode = 200 } }
         'https://release.example.test/ivLyrics.zip' {
             if ($global:ivlFixtureUseProxy) { throw 'Unexpected GitHub download' }
@@ -320,6 +338,9 @@ try {
     New-Item -ItemType File -Path $config | Out-Null
     $env:TEMP = $root
     $env:TMP = $root
+    $env:LOCALAPPDATA = Join-Path $root 'LocalAppData'
+    $env:APPDATA = Join-Path $root 'AppData'
+    New-Item -ItemType Directory -Path $env:LOCALAPPDATA, $env:APPDATA -Force | Out-Null
 
     Test-SpicetifyAdminBypass
     Write-Output 'PASS administrator-only Windows sessions run Spicetify with --bypass-admin'
@@ -352,10 +373,69 @@ try {
     $global:ivlFixtureOffline = $false
     Write-Output 'PASS offline recovery of an interrupted first install'
 
+    New-Item -ItemType Directory -Path (Join-Path $spotifyDir 'Apps') | Out-Null
+    $pe = [byte[]]::new(128)
+    $pe[0] = 0x4D
+    $pe[1] = 0x5A
+    $pe[0x3C] = 0x40
+    $pe[0x40] = 0x50
+    $pe[0x41] = 0x45
+    $pe[0x44] = 0x64
+    $pe[0x45] = 0x86
+    [IO.File]::WriteAllBytes((Join-Path $spotifyDir 'Spotify.exe'), $pe)
+    Set-Content -LiteralPath $config -Value @('[Setting]', "spotify_path = $spotifyDir") -Encoding UTF8
     Invoke-Installer 0 "-c|config custom_apps|probe|config custom_apps ivLyrics|config custom_apps|-n apply|apply:$Version|protocol|launch"
     Assert-Version $Version
+    Assert-Equal (Test-Path -LiteralPath $dxCompiler -PathType Leaf) $true 'DXC compiler next to Spotify.exe'
+    Assert-Equal (Test-Path -LiteralPath $dxil -PathType Leaf) $true 'DXIL validator next to Spotify.exe'
+    $pinnedCompilerHash = (Get-FileHash -LiteralPath $dxCompiler).Hash
+    $downloads = $global:ivlFixtureDxcDownloads
     Invoke-Installer 0 '-c|config custom_apps|protocol'
+    Assert-Equal $global:ivlFixtureDxcDownloads $downloads 'An intact runtime needs no network'
     Write-Output 'PASS clean install and version check'
+
+    Remove-Item -LiteralPath $dxCompiler
+    Set-Content -LiteralPath $dxil -Value 'provided by Spotify' -Encoding Ascii
+    $spotifyDxilHash = (Get-FileHash -LiteralPath $dxil).Hash
+    $global:ivlFixtureBadDxc = $true
+    Invoke-Installer 0 '-c|config custom_apps|protocol'
+    Assert-Equal (Test-Path -LiteralPath $dxCompiler) $false 'A bad DXC checksum leaves Spotify.exe untouched'
+    $global:ivlFixtureBadDxc = $false
+    Invoke-Installer 0 '-c|config custom_apps|protocol'
+    Assert-Equal (Get-FileHash -LiteralPath $dxCompiler).Hash $pinnedCompilerHash 'Same-version repair restores the x64 compiler'
+    Assert-Equal (Get-FileHash -LiteralPath $dxil).Hash $spotifyDxilHash 'Repair preserves a Spotify-provided validator'
+    Write-Output 'PASS DXC checksum failure and same-version repair'
+
+    $armSpotify = Join-Path $root 'ARM Spotify'
+    New-Item -ItemType Directory -Path (Join-Path $armSpotify 'Apps') | Out-Null
+    $pe[0x45] = 0xAA
+    [IO.File]::WriteAllBytes((Join-Path $armSpotify 'Spotify.exe'), $pe)
+    Set-Content -LiteralPath $config -Value @('[Setting]', "spotify_path = $armSpotify") -Encoding UTF8
+    Invoke-Installer 0 '-c|config custom_apps|protocol'
+    $armCompiler = Join-Path $armSpotify 'dxcompiler.dll'
+    $armDxil = Join-Path $armSpotify 'dxil.dll'
+    $manifestPath = Join-Path $env:LOCALAPPDATA 'ivLyrics/Dxc/installed.json'
+    $manifestEntries = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($manifestPath))
+    Assert-Equal @($manifestEntries).Count 4 'The DXC manifest holds one record per installed DLL'
+    foreach ($entry in $manifestEntries) {
+        if ($entry.Path -isnot [string]) { throw 'The DXC manifest entry must hold a single path' }
+    }
+    $readArchitecture = Get-TestScriptFunction -Path $Installer -Name 'Get-IvLyricsSpotifyArchitecture'
+    . $readArchitecture
+    foreach ($dll in @($dxCompiler, $armCompiler, $armDxil)) {
+        $expectedArch = if ($dll -eq $dxCompiler) { 'x64' } else { 'arm64' }
+        Assert-Equal (Get-IvLyricsSpotifyArchitecture -Executable $dll) $expectedArch 'DXC DLL architecture'
+    }
+    $storeSpotify = Join-Path $root 'WindowsApps/SpotifyAB.SpotifyMusic'
+    New-Item -ItemType Directory -Path (Join-Path $storeSpotify 'Apps') | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $storeSpotify 'Spotify.exe'), $pe)
+    Set-Content -LiteralPath $config -Value @('[Setting]', "spotify_path = $storeSpotify") -Encoding UTF8
+    $downloads = $global:ivlFixtureDxcDownloads
+    Invoke-Installer 0 '-c|config custom_apps|protocol'
+    Assert-Equal $global:ivlFixtureDxcDownloads $downloads 'Store Spotify never downloads DXC'
+    Assert-Equal (Test-Path -LiteralPath (Join-Path $storeSpotify 'dxcompiler.dll')) $false 'Store directory untouched'
+    Set-Content -LiteralPath $config -Value @('[Setting]', "spotify_path = $spotifyDir") -Encoding UTF8
+    Write-Output 'PASS DXC architecture selection and Microsoft Store guidance'
 
     $versionFile = Join-Path $app 'version.txt'
     New-Item -ItemType Directory -Path $interrupted | Out-Null
@@ -503,7 +583,15 @@ try {
         Assert-Equal $global:ivlFixtureActiveApps 'other|ivLyrics' 'Locked profile still has its configuration'
     }
     finally { $lock.Dispose() }
+    $armDxilHash = (Get-FileHash -LiteralPath $armDxil).Hash
+    [IO.File]::SetLastWriteTimeUtc($armDxil, [DateTime]::UtcNow.AddDays(-1))
     Invoke-Uninstaller 0 '-c|probe|config custom_apps|config custom_apps ivLyrics-|config custom_apps|apply'
+    foreach ($dll in @($dxCompiler, $armCompiler)) {
+        Assert-Equal (Test-Path -LiteralPath $dll) $false 'Uninstall removes its recorded DXC DLL'
+    }
+    Assert-Equal (Get-FileHash -LiteralPath $dxil).Hash $spotifyDxilHash 'Uninstall preserves Spotify-provided DXIL'
+    Assert-Equal (Get-FileHash -LiteralPath $armDxil).Hash $armDxilHash 'Uninstall preserves an independently installed copy of the same DLL'
+    Write-Output 'PASS DXC uninstall preserves third-party DLLs'
     Assert-Equal (Test-Path -LiteralPath $app) $false 'Successful removal removes the app'
     Assert-Equal $global:ivlFixtureActiveApps 'other' 'Successful removal preserves other custom apps'
     Assert-Equal (Test-Path -LiteralPath $lockPath) $false 'Removal releases its lock'

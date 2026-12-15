@@ -22,8 +22,6 @@ export function prepareSyncCreatorPublishedSync(body, lyricsText, { getCodec, sa
 	const matching = normalizeSyncBodyForSource(body, lyricsText, value => getCodec().decode(value));
 	if (!matching) {
 		debug?.('[SyncDataCreator] Existing sync source does not match the selected lyrics; starting without its timings');
-	} else if (matching !== body) {
-		debug?.('[SyncDataCreator] Trimmed leading sync-data source lines for current lyrics');
 	}
 	return sanitize(matching, getSyncCreatorFlatLyricsCharsFromText(lyricsText));
 }

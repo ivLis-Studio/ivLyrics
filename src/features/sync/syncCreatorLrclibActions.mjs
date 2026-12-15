@@ -5,7 +5,7 @@ import {
 	getLrclibRecordVariantForSource,
 } from './syncCreatorLrclibLyrics.mjs';
 import {
-	normalizeSyncCreatorLrclibId, SYNC_CREATOR_SOURCE_ADDON_ID, getSyncCreatorLyricsFingerprintFromText,
+	normalizeSyncCreatorLrclibId, normalizeSyncCreatorLrclibText, SYNC_CREATOR_SOURCE_ADDON_ID, getSyncCreatorLyricsFingerprintFromText,
 } from './lrclibSyncSource.mjs';
 import { getSyncCreatorFlatLyricsCharsFromText } from './syncCreatorLyricText.mjs';
 
@@ -30,6 +30,13 @@ export function useSyncCreatorLrclibActions({
 	const applySelectedLrclibCandidate = useCallback(async (candidateKey) => {
 		const candidate = lrclibCandidates.find(item => item.candidateKey === candidateKey);
 		if (!candidate) return;
+		const selected = selectedLrclibSourceRef.current;
+		const currentText = extractLyricsText(lyrics?.synced || lyrics?.unsynced);
+		if (selected?.lrclibId === normalizeSyncCreatorLrclibId(candidate.id)
+			&& currentText && normalizeSyncCreatorLrclibText(currentText) === normalizeSyncCreatorLrclibText(getLrclibCandidateText(candidate))) {
+			setSelectedLrclibCandidateKey(candidateKey);
+			return;
+		}
 
 		const sourceChangeRequestId = beginSyncCreatorSourceChange();
 		if (sourceChangeRequestId === null) return;
@@ -56,7 +63,7 @@ export function useSyncCreatorLrclibActions({
 		applyLoadedLyricsResult,
 		beginSyncCreatorSourceChange,
 		isCurrentSyncCreatorSourceChange,
-		lrclibCandidates, i18n, logger, resetSyncCreatorLyricsLoadingState, searchRequests,
+		lrclibCandidates, lyrics, selectedLrclibSourceRef, i18n, logger, resetSyncCreatorLyricsLoadingState, searchRequests,
 		setError, setIsLoading, setPreviewLrclibCandidateKey, setSelectedLrclibCandidateKey, setSelectedLrclibSourceValue
 	]);
 
@@ -225,9 +232,18 @@ export function useSyncCreatorLrclibActions({
 		try {
 			const body = await searchLrclibRecords(query, request.signal);
 			if (!request.isCurrent()) return;
+			const seen = new Set();
 			const candidates = (Array.isArray(body) ? body : [])
 				.map((candidate, index) => buildLrclibSearchCandidate(candidate, index, 'manual'))
-				.filter(candidate => candidate && getLrclibCandidateText(candidate).trim().length > 0);
+				.filter(candidate => {
+					const id = normalizeSyncCreatorLrclibId(candidate?.id);
+					const text = normalizeSyncCreatorLrclibText(candidate?.previewText);
+					if (!id || !text) return false;
+					const key = JSON.stringify([id, text]);
+					if (seen.has(key)) return false;
+					seen.add(key);
+					return true;
+				});
 			setLrclibCandidates(candidates);
 			setPreviewLrclibCandidateKey(candidates[0]?.candidateKey || '');
 			setSelectedLrclibCandidateKey(prev => (
@@ -268,7 +284,7 @@ export function useSyncCreatorLrclibActions({
 	]);
 
 	// Authoring uses the official LRCLIB entry so submitted timings have a stable source.
-	const loadLyrics = useCallback(async () => {
+	const loadLyrics = useCallback(async ({ restoreDraft = false } = {}) => {
 		const sourceChangeRequestId = beginSyncCreatorSourceChange();
 		if (sourceChangeRequestId === null) return;
 		const ownsCandidates = searchRequests.captureCandidates();
@@ -279,6 +295,11 @@ export function useSyncCreatorLrclibActions({
 		let loadError = null;
 		let rankedCandidates = null;
 		try {
+			if (restoreDraft) {
+				const restored = await recoverDraft?.();
+				if (restored) return;
+			}
+			if (!isCurrentSyncCreatorSourceChange(sourceChangeRequestId)) return;
 			let result = null;
 			const info = {
 				uri: trackUri,
@@ -298,7 +319,9 @@ export function useSyncCreatorLrclibActions({
 			debug?.('[SyncDataCreator] Trying fixed provider:', SYNC_CREATOR_SOURCE_ADDON_ID);
 
 			if (typeof lrclibAddon?.searchCandidates === 'function') {
-				const searchResult = await lrclibAddon.searchCandidates(info, { signal: getSourceSignal(sourceChangeRequestId) });
+				const searchResult = await lrclibAddon.searchCandidates(info, {
+					signal: getSourceSignal(sourceChangeRequestId), matchSourceVariant: getLrclibRecordVariantForSource,
+				});
 				if (!isCurrentSyncCreatorSourceChange(sourceChangeRequestId)) return;
 				if (!searchResult?.success) {
 					throw new Error(searchResult?.error || 'No lyrics found');
@@ -342,7 +365,7 @@ export function useSyncCreatorLrclibActions({
 		}
 
 		if (loadError) {
-			const restored = await recoverDraft?.();
+			const restored = !restoreDraft && await recoverDraft?.();
 			if (!isCurrentSyncCreatorSourceChange(sourceChangeRequestId)) return;
 			if (restored) return;
 			setError(loadError);
@@ -352,7 +375,7 @@ export function useSyncCreatorLrclibActions({
 			// The LRCLIB ID box suggests the id of the lyrics the app is currently
 			// showing (official LRCLIB only), so one "Load by ID" switches to them.
 			// The metadata search above is unaffected and a typed id is kept.
-			const prefillLrclibId = resolveSyncCreatorLoadedLyricsLrclibId(trackUri);
+			const prefillLrclibId = !rankedCandidates && resolveSyncCreatorLoadedLyricsLrclibId(trackUri);
 			if (prefillLrclibId && !lrclibIdInputEditedRef.current) setLrclibIdInput(prefillLrclibId);
 			setIsLoading(false);
 		}

@@ -1,7 +1,4 @@
-import { formatTime } from "./vinylPlayback.mjs";
-
 export function createVinylStageControls({ react, i18n: I18n, spicetify: Spicetify }) {
-    const { useState, useCallback } = react;
 
     const PRESENTATION_OPTIONS = Object.freeze([
         {
@@ -35,6 +32,18 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
             icon: "motion"
         }
     ]);
+
+    // The motion's intensity, mildest first (Settings › Fullscreen › LP mode, fullscreen-motion-intensity).
+    const MOTION_INTENSITIES = Object.freeze([
+        { id: "calm", labelKey: "vinyl.settings.motionIntensityCalm", fallback: "Calm" },
+        { id: "normal", labelKey: "vinyl.settings.motionIntensityNormal", fallback: "Normal" },
+        { id: "wild", labelKey: "vinyl.settings.motionIntensityWild", fallback: "Wild" }
+    ]);
+    const MOTION_INTENSITY_BARS = Object.freeze({
+        "intensity-calm": [2, 4, 5, 4, 2],
+        "intensity-normal": [4, 8, 11, 8, 4],
+        "intensity-wild": [7, 13, 16, 13, 7]
+    });
 
     const PresentationIcon = ({ name }) => {
         const renderFramedPresentationIcon = (pathD) => react.createElement("svg", {
@@ -81,6 +90,28 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         if (name === "motion") {
             return renderFramedPresentationIcon("M7 15.5 10 9l2.5 4.5L17 8.5M14.5 8.5H17v2.5");
         }
+        if (name === "ai") {
+            // Sparkles: who directs the motion (the AI, or the built-in direction).
+            return react.createElement("svg", {
+                viewBox: "0 0 24 24",
+                "aria-hidden": "true"
+            },
+                react.createElement("path", { d: "M11 4.5 12.6 9 17 10.6 12.6 12.2 11 16.7 9.4 12.2 5 10.6 9.4 9z" }),
+                react.createElement("path", { d: "M17.5 14.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" })
+            );
+        }
+        if (MOTION_INTENSITY_BARS[name]) {
+            // Five bars, taller the more the motion moves (calm, normal, wild).
+            return react.createElement("svg", {
+                viewBox: "0 0 24 24",
+                "aria-hidden": "true"
+            },
+                react.createElement("path", {
+                    d: MOTION_INTENSITY_BARS[name].map((height, index) => `M${5 + index * 3.5} ${12 - height / 2}V${12 + height / 2}`).join(""),
+                    strokeLinecap: "round"
+                })
+            );
+        }
         if (name === "redirect") {
             // Arrows going round: shoot the edit again.
             return react.createElement("svg", {
@@ -100,7 +131,10 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         onChange,
         useAiDirection = true,
         onToggleMotionDirection = null,
-        onRedirect = null
+        onRedirect = null,
+        motionIntensity = "normal",
+        onMotionIntensityChange = null,
+        forceVisible = false
     }) => {
         const hasMotionControls = activeMode === "motion" && typeof onRedirect === "function";
         const groupLabel = I18n.t("vinyl.presentation.switcherLabel")
@@ -108,9 +142,13 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         const redirectLabel = I18n.t("vinyl.presentation.motionRedirect") || "Direct again";
         const aiLabel = I18n.t("vinyl.presentation.motionDirectionAi") || "AI direction";
         const localLabel = I18n.t("vinyl.presentation.motionDirectionBuiltIn") || "Built-in direction";
+        const intensityIndex = MOTION_INTENSITIES.findIndex((option) => option.id === motionIntensity);
+        const intensity = MOTION_INTENSITIES[intensityIndex === -1 ? 1 : intensityIndex];
+        const intensityValue = I18n.t(intensity.labelKey) || intensity.fallback;
+        const intensityLabel = `${I18n.t("vinyl.settings.motionIntensityLabel") || "Motion intensity"}: ${intensityValue}`;
 
         return react.createElement("div", {
-            className: `fullscreen-presentation-dock${hasMotionControls ? " has-motion-controls" : ""}${visible ? "" : " is-hidden"}`
+            className: `fullscreen-presentation-dock${hasMotionControls ? " has-motion-controls" : ""}${forceVisible ? " is-touch-pointer" : ""}${visible ? "" : " is-hidden"}`
         },
             react.createElement("div", {
                 className: "fullscreen-presentation-hotspot",
@@ -157,7 +195,26 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
                                 event.stopPropagation();
                                 onToggleMotionDirection();
                             }
-                        }, react.createElement("span", null, useAiDirection ? aiLabel : localLabel)),
+                        },
+                            react.createElement(PresentationIcon, { name: "ai" }),
+                            react.createElement("span", null, useAiDirection ? aiLabel : localLabel)
+                        ),
+                        // Each press steps to the next intensity (calm, normal, wild), as the setting does.
+                        onMotionIntensityChange && react.createElement("button", {
+                            type: "button",
+                            className: "fullscreen-presentation-option fullscreen-motion-intensity",
+                            "data-intensity": intensity.id,
+                            "aria-label": intensityLabel,
+                            title: intensityLabel,
+                            onClick: (event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                onMotionIntensityChange(MOTION_INTENSITIES[(MOTION_INTENSITIES.indexOf(intensity) + 1) % MOTION_INTENSITIES.length].id);
+                            }
+                        },
+                            react.createElement(PresentationIcon, { name: "intensity-" + intensity.id }),
+                            react.createElement("span", null, intensityValue)
+                        ),
                         react.createElement("button", {
                             type: "button",
                             className: "fullscreen-presentation-option fullscreen-presentation-redirect",
@@ -177,133 +234,5 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         );
     });
 
-    const StagePlaybackControls = react.memo(({
-        isPlaying = false,
-        position = 0,
-        duration = 0,
-        showControls = true,
-        showProgress = true,
-        onPrevious,
-        onTogglePlayback,
-        onNext,
-        onSeek
-    }) => {
-        const [seekPreview, setSeekPreview] = useState(null);
-        const safeDuration = Math.max(Number(duration) || 0, 0);
-        const safePosition = Math.min(
-            safeDuration || Number.MAX_SAFE_INTEGER,
-            Math.max(Number(position) || 0, 0)
-        );
-        const displayedPosition = seekPreview === null
-            ? safePosition
-            : seekPreview;
-        const groupLabel = I18n.t("settingsAdvanced.fullscreenUI.showControls.desc")
-            || "Player controls";
-        const progressLabel = I18n.t("settingsAdvanced.fullscreenUI.showProgressBar.desc")
-            || "Playback position";
-
-        const previewSeek = useCallback((event) => {
-            setSeekPreview(Number(event.currentTarget.value) || 0);
-        }, []);
-
-        const commitSeek = useCallback((event) => {
-            const nextPosition = Math.max(Number(event.currentTarget.value) || 0, 0);
-            setSeekPreview(null);
-            onSeek?.(nextPosition);
-        }, [onSeek]);
-
-        if (!showControls && !showProgress) return null;
-
-        const renderIconButton = ({
-            key,
-            className = "",
-            label,
-            icon,
-            onClick
-        }) => react.createElement("button", {
-            key,
-            type: "button",
-            className: `fullscreen-stage-control-button ${className}`.trim(),
-            onClick,
-            "aria-label": label,
-            title: label
-        },
-            react.createElement("svg", {
-                viewBox: "0 0 16 16",
-                fill: "currentColor",
-                "aria-hidden": "true",
-                dangerouslySetInnerHTML: { __html: icon || "" }
-            })
-        );
-
-        return react.createElement("div", {
-            className: "fullscreen-stage-controls-dock",
-            role: "group",
-            tabIndex: 0,
-            "aria-label": groupLabel
-        },
-            react.createElement("div", {
-                className: "fullscreen-stage-controls-surface"
-            },
-                showProgress && react.createElement("div", {
-                    className: "fullscreen-stage-controls-progress"
-                },
-                    react.createElement("span", {
-                        className: "fullscreen-stage-controls-time"
-                    }, formatTime(displayedPosition)),
-                    react.createElement("input", {
-                        className: "fullscreen-stage-controls-range",
-                        type: "range",
-                        min: 0,
-                        max: Math.max(safeDuration, 1),
-                        step: 250,
-                        value: Math.min(displayedPosition, Math.max(safeDuration, 1)),
-                        disabled: safeDuration <= 0,
-                        "aria-label": progressLabel,
-                        onPointerDown: (event) => {
-                            event.currentTarget.setPointerCapture?.(event.pointerId);
-                        },
-                        onInput: previewSeek,
-                        onChange: previewSeek,
-                        onPointerUp: commitSeek,
-                        onPointerCancel: () => setSeekPreview(null),
-                        onKeyUp: commitSeek,
-                        onBlur: seekPreview === null ? undefined : commitSeek
-                    }),
-                    react.createElement("span", {
-                        className: "fullscreen-stage-controls-time"
-                    }, formatTime(safeDuration))
-                ),
-                showControls && react.createElement("div", {
-                    className: "fullscreen-stage-controls-buttons"
-                }, [
-                    renderIconButton({
-                        key: "previous",
-                        label: I18n.t("fullscreen.controls.previous") || "Previous",
-                        icon: Spicetify.SVGIcons["skip-back"],
-                        onClick: onPrevious
-                    }),
-                    renderIconButton({
-                        key: "play-pause",
-                        className: "is-primary",
-                        label: isPlaying
-                            ? (I18n.t("fullscreen.controls.pause") || "Pause")
-                            : (I18n.t("fullscreen.controls.play") || "Play"),
-                        icon: isPlaying
-                            ? Spicetify.SVGIcons.pause
-                            : Spicetify.SVGIcons.play,
-                        onClick: onTogglePlayback
-                    }),
-                    renderIconButton({
-                        key: "next",
-                        label: I18n.t("fullscreen.controls.next") || "Next",
-                        icon: Spicetify.SVGIcons["skip-forward"],
-                        onClick: onNext
-                    })
-                ])
-            )
-        );
-    });
-
-    return { PresentationSwitcher, StagePlaybackControls };
+    return { PresentationSwitcher };
 }

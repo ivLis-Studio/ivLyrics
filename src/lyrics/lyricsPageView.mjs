@@ -188,6 +188,7 @@ export function renderLyricsPage(page, {
       karaokeRenderGranularity: getKaraokeRenderGranularity(mode), getPlainLyricsLineText, lyricsSettingsRevision: page.reRenderLyricsPage,
       vinylTrackAccent, fullscreenPresentation, handleFocusedLyricsChange: page.handleFocusedLyricsChange,
       setFullscreenPresentation: next => page.setFullscreenPresentation(next), toggleFullscreen: page.toggleFullscreen,
+      changeVisualSetting: page.changeFullscreenVisualSetting,
     }),
     // Tab bar for mode switching
     topBarContent,

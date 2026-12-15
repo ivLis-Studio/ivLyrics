@@ -1,5 +1,6 @@
 import { isUserEditedTranslation, readTranslationResultLines } from "./translationCache.mjs";
 import { createTranslationStream } from "./translationStream.mjs";
+import { getTranslationEditContext } from "./translationEditProtection.mjs";
 
 export function createTranslationRequester({
   registerLegacySettings, getMemoryCacheKey, getGenerationOptions, readMemoryCache, writeMemoryCache,
@@ -61,6 +62,7 @@ export function createTranslationRequester({
     pending?.stream.close();
 
     const text = getNonSectionLyricsText(lyrics);
+    const editContext = getTranslationEditContext(lyrics, lyricsState.provider, sourceLanguage);
     const legacyText = getLegacyNonSectionLyricsText(lyrics);
     const lang = session.getTargetLanguage();
     const isCurrentRequest = () =>
@@ -73,9 +75,9 @@ export function createTranslationRequester({
 
     const loadingToken = session.startLoading(wantSmartPhonetic);
     let loadingCompleted = false;
-    const getCachedOutput = cacheText => getCachedTranslationForText({
+    const getCachedOutput = (cacheText, legacy = false) => getCachedTranslationForText({
       trackId, lang, isPhonetic: wantSmartPhonetic, provider: lyricsState.provider, text: cacheText, sourceLanguage,
-      canUse: isCurrentRequest,
+      editContext, legacy, canUse: isCurrentRequest,
     });
 
     // Establish request ownership before invoking any asynchronous provider callbacks.
@@ -86,7 +88,7 @@ export function createTranslationRequester({
       let splitVocalParts = true;
       let output = await getCachedOutput(text);
       if (!output && legacyText !== text && isCurrentRequest()) {
-        const legacyOutput = await getCachedOutput(legacyText);
+        const legacyOutput = await getCachedOutput(legacyText, true);
         if (legacyOutput) {
           splitVocalParts = false;
           output = legacyOutput;
@@ -110,6 +112,7 @@ export function createTranslationRequester({
           wantSmartPhonetic,
           sourceLang: sourceLanguage,
           provider: lyricsState.provider,
+          editContext,
           onLine: stream.onLine,
           onStreamReset: stream.onStreamReset,
           pronunciationSlots: wantSmartPhonetic && shouldRequestPronunciationSlots(lyrics, lyricsState.karaokeSource),

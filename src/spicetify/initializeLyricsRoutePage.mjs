@@ -58,6 +58,9 @@ export function initializeLyricsRoutePage(page, {
       page.setState({ fullscreenFocusedLyricsActive });
     }
   };
+  // Settings the fullscreen view changes itself (the motion intensity in its dock), saved and
+  // published like the toolbar's; one function for the page's life, so the view need not re-render.
+  page.changeFullscreenVisualSetting = (name, value) => page.handleFloatingToolbarConfigChange(name, value);
   page.state = createInitialLyricsContainerState({
     lockedMode: getRememberedLyricsRenderModeLock(),
     fullscreenPresentation: getRememberedIvLyricsFullscreenPresentation(),

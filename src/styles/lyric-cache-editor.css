@@ -85,6 +85,72 @@
   flex-shrink: 0;
 }
 
+.ivlyrics-cache-edit-protection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(127, 127, 127, 0.32);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ivlyrics-cache-edit-protection-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.ivlyrics-cache-edit-protection-copy > span {
+  opacity: 0.75;
+  font-size: 12px;
+}
+
+.ivlyrics-cache-edit-protection input {
+  appearance: none;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: #686872;
+  cursor: inherit;
+}
+
+.ivlyrics-cache-edit-protection input::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.ivlyrics-cache-edit-protection input:checked {
+  background: var(--spice-button, #1d8050);
+}
+
+.ivlyrics-cache-edit-protection input:checked::before {
+  transform: translateX(16px);
+}
+
+.ivlyrics-cache-edit-protection input:dir(rtl):checked::before {
+  transform: translateX(-16px);
+}
+
+.ivlyrics-cache-edit-protection input:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.ivlyrics-cache-edit-protection input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .ivlyrics-cache-edit-status-item {
   display: inline-flex;
   align-items: center;
