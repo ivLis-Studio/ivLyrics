@@ -1,0 +1,13 @@
+{
+  "id": 41290393,
+  "name": "DEMON'S SHOT",
+  "trackName": "DEMON'S SHOT",
+  "artistName": "Aiobahn +81, Aiobahn",
+  "albumName": "DEMON'S SHOT",
+  "duration": 262.0,
+  "instrumental": false,
+  "hasWordSync": true,
+  "plainLyrics": "Ah-ha-ha, cheers\nSatan's on our side, why not join us for the ride?",
+  "syncedLyrics": "[00:00.00]Ah-ha-ha,cheers\n[00:09.18]Satan'sonourside,whynotjoinusfortheride?",
+  "lyricsfile": "version: '1.0'\nmetadata:\n  title: DEMON'S SHOT\n  artist: Aiobahn +81, Aiobahn\n  album: DEMON'S SHOT\n  duration_ms: 261500\n  instrumental: false\nlines:\n- text: Ah-ha-ha, cheers\n  start_ms: 0\n  end_ms: 1680\n  words:\n  - text: Ah-ha-ha,\n    start_ms: 0\n    end_ms: 980\n  - text: cheers\n    start_ms: 1040\n    end_ms: 1680\n- text: Satan's on our side, why not join us for the ride?\n  start_ms: 9180\n  end_ms: 13150\n  words:\n  - text: Satan's\n    start_ms: 9180\n    end_ms: 10080\n  - text: 'on'\n    start_ms: 10080\n    end_ms: 10240\n  - text: our\n    start_ms: 10240\n    end_ms: 10360\n  - text: side,\n    start_ms: 10360\n    end_ms: 10840\n  - text: why\n    start_ms: 10840\n    end_ms: 11120\n  - text: not\n    start_ms: 11120\n    end_ms: 11320\n  - text: join\n    start_ms: 11320\n    end_ms: 11580\n  - text: us\n    start_ms: 11580\n    end_ms: 11840\n  - text: for\n    start_ms: 11840\n    end_ms: 12080\n  - text: the\n    start_ms: 12080\n    end_ms: 12300\n  - text: ride?\n    start_ms: 12300\n    end_ms: 13150\n"
+}
