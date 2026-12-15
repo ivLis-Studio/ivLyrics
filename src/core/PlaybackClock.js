@@ -182,6 +182,7 @@ const createPlaybackClock = (options = {}) => {
     let mixRateSample = null;
     let stateAnchor = null;
     let trustedStateAnchor = null;
+    let retiredClockAnchor = null;
     let ignoredSeekStateAnchor = null;
     let lastReading = null;
     let pendingDiscontinuity = null;
@@ -200,7 +201,8 @@ const createPlaybackClock = (options = {}) => {
         const identityKey = playbackIdentity.key;
         const pausedFromState = playerState?.isPaused;
         const pausedFromData = playerData?.isPaused;
-        const isPlaying = typeof pausedFromState === "boolean"
+        const isBuffering = (playerState?.isBuffering ?? playerData?.isBuffering) === true;
+        const isUnpaused = typeof pausedFromState === "boolean"
             ? !pausedFromState
             : (typeof pausedFromData === "boolean"
                 ? !pausedFromData
@@ -219,7 +221,9 @@ const createPlaybackClock = (options = {}) => {
             uri,
             playbackId,
             identityKey,
-            isPlaying,
+            isPlaying: isUnpaused && !isBuffering,
+            isBuffering,
+            isUnpaused,
             duration,
             isLocal: !!options.isLocalPlayback?.(),
             playbackRate: toPlaybackRate(playerState?.speed ?? (
@@ -241,6 +245,10 @@ const createPlaybackClock = (options = {}) => {
         anchor.isPlaying ? Math.max(0, sampledAt - anchor.sampledAt) * anchor.playbackRate : 0
     );
 
+    const matchesStatePacket = (anchor, timestamp, basePosition) => (
+        anchor?.timestamp === timestamp && anchor.basePosition === basePosition
+    );
+
     const getStateProgress = (context, sampledAt) => {
         const state = context.playerState;
         const basePosition = toPosition(state?.positionAsOfTimestamp);
@@ -250,16 +258,26 @@ const createPlaybackClock = (options = {}) => {
         // Only an accepted state can retire older packets. A speculative
         // jump must not hide the return of the last good reading.
         const trusted = trustedStateAnchor;
-        const olderThanTrusted = timestamp > 0 && trusted?.timestamp > timestamp;
-        const repeatsTrusted = trusted?.timestamp === timestamp && trusted.basePosition === basePosition;
-        if (olderThanTrusted || repeatsTrusted) stateAnchor = trusted;
+        const repeatsTrusted = matchesStatePacket(trusted, timestamp, basePosition);
+        if (repeatsTrusted) stateAnchor = trusted;
+        const repeatsAnchor = matchesStatePacket(stateAnchor, timestamp, basePosition)
+            && stateAnchor.isBuffering === context.isBuffering;
+        const wallTime = repeatsAnchor ? stateAnchor.wallTime : wallNow();
+        // A fresh packet can have a lower timestamp after a system clock step.
+        // Require an observed wall-clock rollback as well as a current packet.
+        const previousClock = timestamp > 0 && timestamp <= wallTime
+            && wallTime < trusted?.wallTime && trusted.timestamp > timestamp ? trusted : null;
+        const olderThanTrusted = matchesStatePacket(retiredClockAnchor, timestamp, basePosition)
+            || (!previousClock && timestamp > 0 && trusted?.timestamp > timestamp);
+        if (olderThanTrusted) stateAnchor = trusted;
 
         const previous = stateAnchor;
-        if (!olderThanTrusted && (previous?.timestamp !== timestamp || previous?.basePosition !== basePosition)) {
-            const age = context.isPlaying ? Math.max(0, wallNow() - timestamp) : 0;
+        if (!olderThanTrusted && !repeatsAnchor) {
+            const age = context.isPlaying ? Math.max(0, wallTime - timestamp) : 0;
             stateAnchor = {
                 timestamp, basePosition, position: basePosition + age * context.playbackRate,
                 sampledAt, isPlaying: context.isPlaying, playbackRate: context.playbackRate,
+                isBuffering: context.isBuffering, wallTime, previousClock,
             };
         } else if (previous.isPlaying !== context.isPlaying || previous.playbackRate !== context.playbackRate) {
             // A speed change without a new position only changes future advance.
@@ -268,8 +286,8 @@ const createPlaybackClock = (options = {}) => {
             stateAnchor.isPlaying = context.isPlaying;
             stateAnchor.playbackRate = context.playbackRate;
         }
-        if (stateAnchor === ignoredSeekStateAnchor
-            || (stateAnchor.timestamp > 0 && stateAnchor.timestamp < ignoredSeekStateAnchor?.timestamp)) return Number.NaN;
+        if (stateAnchor === ignoredSeekStateAnchor || (!stateAnchor.previousClock
+            && stateAnchor.timestamp > 0 && stateAnchor.timestamp < ignoredSeekStateAnchor?.timestamp)) return Number.NaN;
         return clampToDuration(project(stateAnchor, sampledAt), context.duration);
     };
 
@@ -285,12 +303,27 @@ const createPlaybackClock = (options = {}) => {
             : Number.NaN;
     };
 
+    const mirrorsStateProgress = (context, progress) => {
+        if (!options.publicProgressMayMirrorState || !Number.isFinite(progress)) return false;
+        const state = context.playerState;
+        const position = toPosition(state?.positionAsOfTimestamp);
+        const timestamp = toNonNegativeNumber(state?.timestamp);
+        if (!Number.isFinite(position) || !timestamp) return false;
+
+        // Spicetify may report the previous state with a fresh wall-clock age.
+        // Its difference from the monotonic reading is not evidence of a seek.
+        const age = context.isUnpaused ? wallNow() - timestamp : 0;
+        const mirrored = clampToDuration(position + age, context.duration);
+        return Math.abs(progress - mirrored) <= SEEK_POSITION_TOLERANCE_MS;
+    };
+
     const resetIdentityState = (identityKey) => {
         currentIdentityKey = identityKey;
         if (localAnchor?.identityKey !== identityKey) localAnchor = null;
         if (mixRateSample?.identityKey !== identityKey) mixRateSample = null;
         stateAnchor = null;
         trustedStateAnchor = null;
+        retiredClockAnchor = null;
         ignoredSeekStateAnchor = null;
         lastReading = null;
         pendingDiscontinuity = null;
@@ -305,7 +338,16 @@ const createPlaybackClock = (options = {}) => {
         lastReading.playbackRate = playbackRate;
         lastReading.source = source;
         lastReading.stateAnchor = stateAnchor;
-        if (source === "player-state") trustedStateAnchor = stateAnchor;
+        lastReading.nativeValidUntil = source === "local-position-state"
+            ? localAnchor.sampledAt + localSampleMaxAgeMs : sampledAt;
+        if (source === "player-state") {
+            if (stateAnchor.previousClock) {
+                retiredClockAnchor = stateAnchor.previousClock;
+                ignoredSeekStateAnchor = null;
+                stateAnchor.previousClock = null;
+            }
+            trustedStateAnchor = stateAnchor;
+        }
         pendingDiscontinuity = null;
     };
 
@@ -350,10 +392,21 @@ const createPlaybackClock = (options = {}) => {
         return clampToDuration(localAnchor.position + elapsed, context.duration);
     };
 
-    const predictPosition = (context, playbackRate, sampledAt) => {
-        const advance = context.isPlaying && lastSnapshot.isPlaying
-            ? Math.max(0, sampledAt - lastSnapshot.sampledAt) * playbackRate
-            : 0;
+    const getCoastRate = (context, sampledAt) => (
+        sampledAt < lastReading?.nativeValidUntil ? lastReading.playbackRate : context.playbackRate
+    );
+
+    const predictPosition = (context, sampledAt) => {
+        if (!context.isPlaying || !lastSnapshot.isPlaying) {
+            return clampToDuration(lastSnapshot.position, context.duration);
+        }
+        const elapsed = Math.max(0, sampledAt - lastSnapshot.sampledAt);
+        // Through a frame gap, retain the last confirmed Mix rate only for
+        // the part of the gap in which its native sample was still fresh.
+        const nativeElapsed = Math.min(elapsed, Math.max(0,
+            (lastReading?.nativeValidUntil ?? lastSnapshot.sampledAt) - lastSnapshot.sampledAt));
+        const advance = nativeElapsed * (lastReading?.playbackRate ?? context.playbackRate)
+            + (elapsed - nativeElapsed) * context.playbackRate;
         return clampToDuration(lastSnapshot.position + advance, context.duration);
     };
 
@@ -416,6 +469,7 @@ const createPlaybackClock = (options = {}) => {
             } else {
                 const publicProgress = source === "public-progress" ? measured : getPublicProgress(context);
                 if (Math.abs(publicProgress - expected) > SEEK_POSITION_TOLERANCE_MS
+                    && !mirrorsStateProgress(context, publicProgress)
                     && (!Number.isFinite(stateProgress) || Math.abs(publicProgress - stateProgress) > SEEK_POSITION_TOLERANCE_MS)) {
                     measured = publicProgress;
                     playbackRate = context.playbackRate;
@@ -432,15 +486,16 @@ const createPlaybackClock = (options = {}) => {
         let position;
         if (!Number.isFinite(measured)) {
             source = "unavailable";
-            position = samePlayback ? predictPosition(context, playbackRate, sampledAt) : 0;
+            playbackRate = getCoastRate(context, sampledAt);
+            position = samePlayback ? predictPosition(context, sampledAt) : 0;
             pendingDiscontinuity = null;
         } else if (!snap && Math.abs(measured - expected) >= discontinuityThresholdMs) {
             if (isDiscontinuityConfirmed(context, measured, expected, sampledAt, playbackRate, source, stateProgress)) {
                 snap = true;
             } else {
                 source = "guarded-" + source;
-                playbackRate = lastSnapshot.playbackRate;
-                position = predictPosition(context, playbackRate, sampledAt);
+                playbackRate = getCoastRate(context, sampledAt);
+                position = predictPosition(context, sampledAt);
             }
         }
 
@@ -543,6 +598,7 @@ const createPlaybackClock = (options = {}) => {
                 before.isPlaying === after.isPlaying &&
                 before.playbackRate === after.playbackRate &&
                 resolvedAt - requestStartedAt <= localSampleMaxAgeMs &&
+                (result?.error == null || Number(result.error) === 0) &&
                 requestGeneration === sampleGeneration
             ) {
                 const position = toPosition(result?.position ?? result);
@@ -645,6 +701,7 @@ const createSpotifyPlaybackClock = (spicetify, options = {}) => {
         getPlayerData: () => spicetify?.Player?.data || null,
         getPlayerState: () => playerApi()?._state || null,
         getPublicProgress: () => readPlayerValue("getProgress"),
+        publicProgressMayMirrorState: true,
         getDuration: () => readPlayerValue("getDuration"),
         isPlaying: () => readPlayerValue("isPlaying") === true,
         isLocalPlayback: () => (
