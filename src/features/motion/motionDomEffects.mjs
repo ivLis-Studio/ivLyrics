@@ -54,24 +54,20 @@ const SVG_FILTER_UNITS = Object.freeze({ x: "-0.1", y: "-0.3", width: "1.2", hei
 let engineSerial = 0;
 
 /**
- * Outlines drawn round each word's shape: the text filled, widened and
- * hollowed by an SVG filter (half the width outside the letters, half
- * inside, like the stroke it replaces). A text stroke also traces every
- * contour inside the letters where a variable face's parts overlap (Hangul
- * in Pretendard, Han in Noto Sans TC and JP, even their single-weight
- * files), which reads as a broken wireframe. Every hollow text uses this
- * (waiting lines, echoes, word walls, trails, the outline and neon accents,
- * the interludes' outlined rows and digits), on the desktop and in the
- * phones' WebViews alike. ivLyricsMotionConfig.shapedOutlines === false
- * falls back to the stroke (style.css).
- *
- * The filter sits on a child (outlineHolder) whose parent is a layer of its
- * own (style.css: will-change, or a 3D-placed word, fill or echo), so it
- * runs once when the text is drawn, not on every frame the parent moves,
- * fades or throbs.
+ * Builds SVG rings by widening and hollowing the filled glyphs. Using the
+ * glyphs' alpha avoids tracing their overlapping inner contours.
+ * The child holds the ring while its parent moves and fades. Large static
+ * copies can use a CSS text mask where supported. Setting shapedOutlines
+ * to false falls back to the text stroke.
  */
 export const createOutlines = (document, defs, shapedOutlines) => {
 	if (!defs || shapedOutlines === false || typeof document?.createElementNS !== "function") return () => "";
+	// WebKit rasterises large SVG morphology layers again while the camera zooms or blurs, so
+	// the WKWebView host (its webkit.messageHandlers bridge) draws large static outlines with
+	// the text mask in motion-lyrics.css. Chromium accepts that CSS too, but its rings don't
+	// stall, so Spicetify and the Android WebView keep the exact SVG rings.
+	const webkitBridge = document.defaultView?.webkit?.messageHandlers?.ivLyricsMotion;
+	if (typeof webkitBridge?.postMessage === "function") defs.parentElement?.classList.add("has-text-outline-mask");
 	engineSerial += 1;
 	const prefix = "ivlyrics-motion-ring-" + engineSerial + "-";
 	const filters = new Map();

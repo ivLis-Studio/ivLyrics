@@ -117,8 +117,7 @@
    createOutlines and outlineHolder): the text is filled in the outline's colour
    inside a child the filter hollows, so contours that overlap inside a letter
    draw no lines. The child has no stroke or shadow of its own (they would be
-   hollowed too); its parent is a layer of its own, so the filter runs when the
-   text is drawn, not every frame the parent moves or fades. The colour is
+   hollowed too); movement and fading belong to its parent. The colour is
    opaque and its alpha (--iv-motion-ring-alpha) applies after the filter: a
    see-through fill would leave the letters' insides partly filled. */
 .ivlyrics-motion-shape {
@@ -626,6 +625,54 @@
   -webkit-text-stroke: max(1.5px, 0.012em) rgba(255, 255, 255, 0.9);
   opacity: 0;
   transform-origin: 0 0;
+}
+
+/* Large SVG morphology surfaces can be rasterized again as the camera zooms.
+   Where text masks are available, offset sharp shadows supply the outline.
+   XOR removes the filled glyphs from the mask, including overlapping contours. */
+@supports ((-webkit-mask-clip: text) and (-webkit-mask-composite: xor)) {
+  .has-text-outline-mask .ivlyrics-motion-fill.is-shaped {
+    --iv-motion-mask-spread: max(1px, 0.02em);
+  }
+
+  .has-text-outline-mask .ivlyrics-motion-echo.is-shaped {
+    --iv-motion-mask-spread: max(1.5px, 0.012em);
+  }
+
+  .has-text-outline-mask .ivlyrics-motion-scene-row.is-outline.is-shaped {
+    --iv-motion-mask-spread: 1.5px;
+  }
+
+  .has-text-outline-mask .ivlyrics-motion-scene-digits.is-outline.is-shaped {
+    --iv-motion-mask-spread: 2px;
+  }
+
+  .has-text-outline-mask :is(.ivlyrics-motion-fill, .ivlyrics-motion-echo,
+      .ivlyrics-motion-scene-row.is-outline, .ivlyrics-motion-scene-digits.is-outline).is-shaped > .ivlyrics-motion-shape {
+    --spread: var(--iv-motion-mask-spread);
+    --half: calc(var(--spread) * 0.5);
+    --diagonal: calc(var(--spread) * 0.866);
+    filter: none;
+    -webkit-text-fill-color: transparent;
+    -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+    -webkit-mask-clip: border-box, text;
+    -webkit-mask-composite: xor;
+    padding: var(--spread);
+    margin: calc(-1 * var(--spread));
+    text-shadow:
+      var(--spread) 0 currentColor,
+      var(--diagonal) var(--half) currentColor,
+      var(--half) var(--diagonal) currentColor,
+      0 var(--spread) currentColor,
+      calc(-1 * var(--half)) var(--diagonal) currentColor,
+      calc(-1 * var(--diagonal)) var(--half) currentColor,
+      calc(-1 * var(--spread)) 0 currentColor,
+      calc(-1 * var(--diagonal)) calc(-1 * var(--half)) currentColor,
+      calc(-1 * var(--half)) calc(-1 * var(--diagonal)) currentColor,
+      0 calc(-1 * var(--spread)) currentColor,
+      var(--half) calc(-1 * var(--diagonal)) currentColor,
+      var(--diagonal) calc(-1 * var(--half)) currentColor;
+  }
 }
 
 /* A colour panel that sweeps across the screen on panel cuts. */

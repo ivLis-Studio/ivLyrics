@@ -2123,18 +2123,20 @@ const makeEngineNode = () => {
 
 
 // Mounts one shot of a line with its second word emphasised, and lists every node under the camera.
-const mountOutlines = (accent, shapedOutlines) => {
+const mountOutlines = (accent, shapedOutlines, defaultView) => {
 	const { motion, director, type } = load();
 	const lyrics = [line(["너를", "사랑해", "오늘도"], 2000)];
 	const model = motion.buildModel(lyrics);
 	const direction = director.normalizeDirection({ shots: [{ from: 0, to: 0, layout: "column", accent }], lines: [{ n: 0, emph: [1] }] }, model, { seed: 2 });
 	const plan = compose(motion, type, model, direction, 2, "ko");
+	const stage = makeEngineNode();
 	const camera = makeEngineNode();
 	const defs = makeEngineNode();
+	defs.parentElement = stage;
 	const engine = createMotionEngine({
-		stage: makeEngineNode(), viewport: makeEngineNode(), camera, flash: makeEngineNode(), wash: makeEngineNode(), subtitle: makeEngineNode(), defs,
+		stage, viewport: makeEngineNode(), camera, flash: makeEngineNode(), wash: makeEngineNode(), subtitle: makeEngineNode(), defs,
 	}, {
-		document: { createElement: makeEngineNode, createElementNS: makeEngineNode },
+		document: { createElement: makeEngineNode, createElementNS: makeEngineNode, defaultView },
 		readTime: () => 2200,
 		now: () => 2200,
 		isTrackCurrent: () => true,
@@ -2149,7 +2151,7 @@ const mountOutlines = (accent, shapedOutlines) => {
 	walk(camera);
 	engine.destroy();
 	const emphSolid = nodes.find((node) => node.className === "ivlyrics-motion-solid" && /\bis-emph\b/.test(node.parent?.className || ""));
-	return { nodes, defs, emphSolid, plan };
+	return { nodes, defs, emphSolid, plan, stage };
 };
 const textOf = (node) => (node.textContent || "") + (node.children || []).map(textOf).join("");
 
@@ -2219,8 +2221,35 @@ test("every stroked outline in the stylesheet has a ring-filter form with an opa
 	assert.equal(declared(".ivlyrics-motion-shape", "opacity"), "var(--iv-motion-ring-alpha, 1)");
 	assert.equal(declared(".ivlyrics-motion-shape", "-webkit-text-stroke"), "0");
 	assert.equal(declared(".ivlyrics-motion-shape", "text-shadow"), "none");
-	// The phones draw the same outlines (MotionLyricsMobileHost.js no longer turns the filter off).
+	// The mobile host keeps SVG rings available when text masks are unsupported.
 	assert.doesNotMatch(readMotionScript("src/features/motion/mobile/MotionLyricsMobileHost.js"), /shapedOutlines\s*:\s*false/);
+});
+
+test("large static outlines can use an outside-only text mask instead of SVG morphology", () => {
+	const webkit = { messageHandlers: { ivLyricsMotion: { postMessage() {} } } };
+	const ios = mountOutlines("outline", true, { webkit });
+	assert.ok(ios.stage.classList.contains("has-text-outline-mask"));
+	assert.ok(ios.defs.children.length > 0, "WKWebView keeps SVG rings for other outlines and as a fallback");
+	for (const view of [{ ivLyricsMotionNative: { postMessage() {} } }, { webkit: { messageHandlers: {} } }, {}]) {
+		assert.ok(!mountOutlines("outline", true, view).stage.classList.contains("has-text-outline-mask"));
+	}
+	assert.ok(!mountOutlines("outline", false, { webkit }).stage.classList.contains("has-text-outline-mask"));
+	const css = readPcStylesheet();
+	const support = /@supports \(\(-webkit-mask-clip: text\) and \(-webkit-mask-composite: xor\)\) \{([\s\S]*?)\n\}/;
+	const mask = css.match(support)?.[1];
+	assert.ok(mask, "the mask requires both text clipping and XOR compositing");
+	const shape = mask.match(/\.has-text-outline-mask :is\(([^)]*)\)\.is-shaped > \.ivlyrics-motion-shape \{([^}]+)\}/);
+	assert.ok(shape);
+	assert.deepEqual(shape[1].split(",").map(selector => selector.trim()), [
+		".ivlyrics-motion-fill", ".ivlyrics-motion-echo", ".ivlyrics-motion-scene-row.is-outline", ".ivlyrics-motion-scene-digits.is-outline",
+	]);
+	assert.match(shape[2], /filter: none;/);
+	assert.match(shape[2], /-webkit-text-fill-color: transparent;/);
+	assert.match(shape[2], /-webkit-mask-clip: border-box, text;/);
+	assert.match(shape[2], /-webkit-mask-composite: xor;/);
+	assert.match(shape[2], /margin: calc\(-1 \* var\(--spread\)\);/);
+	assert.equal(shape[2].match(/currentColor/g)?.length, 12, "sharp offsets surround the glyph before its fill is cut out");
+	assert.doesNotMatch(css.replace(support, ""), /-webkit-mask-clip: border-box, text/);
 });
 
 
