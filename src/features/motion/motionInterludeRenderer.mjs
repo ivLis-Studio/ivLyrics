@@ -1,11 +1,11 @@
-import { applyFont, SVG_NS } from "./motionDomEffects.mjs";
+import { applyFont, outlineHolder, setOutlineText, SVG_NS } from "./motionDomEffects.mjs";
 import { CUE_BEATS, SCENE_FADE_MS } from "./motionInterludes.mjs";
 import { graphemesOf } from "./motionLyricModel.mjs";
 import { motionShapes as shapes } from "./MotionLyricsShapes.mjs";
 import { between, clamp, clamp01, createRandom, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, easeOutExpo, round } from "./motionMath.mjs";
 import { easeInCubic } from "./motionTypeEffects.mjs";
 
-export function createInterludeRenderer({ document, interlude, readPlan, readPulses, write }) {
+export function createInterludeRenderer({ document, interlude, readPlan, readPulses, write, outlineOf = () => "" }) {
 	// ---- Interludes: scenes over the video while no lyrics are on screen (interludesOf)
 	let cueCache = {};
 	const scenesShown = new Map();
@@ -125,7 +125,9 @@ export function createInterludeRenderer({ document, interlude, readPlan, readPul
 					const row = node("div", "ivlyrics-motion-scene-row" + (index % 2 ? " is-fill" : " is-outline"), field);
 					applyFont(row, set.spec);
 					row.style.fontSize = round(set.rowSize) + "px";
-					row.textContent = set.unit.repeat(copies);
+					// Half the 1.5px stroke style.css draws without the filter.
+					if (index % 2) row.textContent = set.unit.repeat(copies);
+					else setOutlineText(document, row, set.unit.repeat(copies), outlineOf(0.75));
 					return part(row);
 				});
 				break;
@@ -185,7 +187,10 @@ export function createInterludeRenderer({ document, interlude, readPlan, readPul
 				const digits = node("div", "ivlyrics-motion-scene-count", el);
 				digits.style.fontSize = round(H * 0.42) + "px";
 				state.outline = part(node("span", "ivlyrics-motion-scene-digits is-outline", digits));
+				// The seconds are written into the outline's holder (half the 2px stroke style.css draws without the filter).
+				state.outline.text = outlineHolder(document, state.outline.el, outlineOf(1));
 				state.fill = part(node("span", "ivlyrics-motion-scene-digits is-fill", digits));
+				state.fill.text = state.fill.el;
 				node("div", "ivlyrics-motion-scene-rail", el);
 				state.track = part(node("div", "ivlyrics-motion-scene-track", el));
 				break;
@@ -344,7 +349,7 @@ export function createInterludeRenderer({ document, interlude, readPlan, readPul
 				const target = scene.cue ?? scene.end;
 				const left = target - time;
 				const text = String(Math.max(0, Math.ceil(left / 1000)));
-				for (const entry of [state.outline, state.fill]) write(entry.cache, "text", text, (value) => { entry.el.textContent = value; });
+				for (const entry of [state.outline, state.fill]) write(entry.cache, "text", text, (value) => { entry.text.textContent = value; });
 				const within = left > 0 ? 1 - (left % 1000) / 1000 : 1;
 				const enter = easeOutExpo(clamp01(within * 4));
 				const shape = "translateY(" + round((1 - enter) * 0.18, 3) + "em) scale(" + round(1 + beat * 0.03, 3) + ")";

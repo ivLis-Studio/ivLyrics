@@ -2119,6 +2119,108 @@ const makeEngineNode = () => {
 	};
 };
 
+// Mounts one shot of a line with its second word emphasised, and lists every node under the camera.
+const mountOutlines = (accent, shapedOutlines) => {
+	const { motion, director, type } = load();
+	const lyrics = [line(["너를", "사랑해", "오늘도"], 2000)];
+	const model = motion.buildModel(lyrics);
+	const direction = director.normalizeDirection({ shots: [{ from: 0, to: 0, layout: "column", accent }], lines: [{ n: 0, emph: [1] }] }, model, { seed: 2 });
+	const plan = compose(motion, type, model, direction, 2, "ko");
+	const camera = makeEngineNode();
+	const defs = makeEngineNode();
+	const engine = createMotionEngine({
+		stage: makeEngineNode(), viewport: makeEngineNode(), camera, flash: makeEngineNode(), wash: makeEngineNode(), subtitle: makeEngineNode(), defs,
+	}, {
+		document: { createElement: makeEngineNode, createElementNS: makeEngineNode },
+		readTime: () => 2200,
+		now: () => 2200,
+		isTrackCurrent: () => true,
+		shapedOutlines,
+		scheduleTimer: () => 1,
+		cancelTimer() {},
+	});
+	engine.setLyrics(lyrics);
+	engine.setPlan(plan, "track");
+	const nodes = [];
+	const walk = (node) => { nodes.push(node); node.children?.forEach(walk); };
+	walk(camera);
+	engine.destroy();
+	const emphSolid = nodes.find((node) => node.className === "ivlyrics-motion-solid" && /\bis-emph\b/.test(node.parent?.className || ""));
+	return { nodes, defs, emphSolid, plan };
+};
+const textOf = (node) => (node.textContent || "") + (node.children || []).map(textOf).join("");
+
+test("every hollow word is drawn by the ring filter, which leaves out the contours inside a variable face's letters", () => {
+	for (const accent of ["outline", "neon"]) {
+		const { nodes, defs, emphSolid, plan } = mountOutlines(accent);
+		assert.equal(plan.boards[0].accent, accent);
+		assert.ok(defs.children.length > 0, accent + ": the ring filters are defined once for the stage");
+		assert.ok(emphSolid.classList.contains("is-shaped"), accent + ": the emphasised word is hollowed by the filter");
+		const [ink] = emphSolid.children;
+		assert.equal(ink.className, "ivlyrics-motion-shape");
+		assert.match(ink.style["--iv-motion-ring"], /^url\(#ivlyrics-motion-ring-\d+-\d+\)$/);
+		// Letter effects may be mid-way (a scramble shows other letters for a moment): count what the ring holds.
+		assert.equal(emphSolid.children.length, 1, accent + ": nothing is drawn beside the ring");
+		assert.equal([...textOf(ink)].length, 3, accent + ": the letters (or letter spans) are filled inside the ring");
+		const ghosts = nodes.filter((node) => node.className === "ivlyrics-motion-ghost");
+		assert.ok(ghosts.length >= 3 && ghosts.every((ghost) => ghost.classList.contains("is-shaped") && ghost.children[0]?.className === "ivlyrics-motion-shape"),
+			accent + ": waiting words are outlined by the filter as well");
+	}
+	const trail = mountOutlines("trail");
+	const copies = trail.nodes.filter((node) => node.className === "ivlyrics-motion-trail");
+	assert.equal(copies.length, 3);
+	assert.ok(copies.every((copy) => copy.classList.contains("is-shaped") && textOf(copy) === "사랑해"), "the trail's outlined copies use the filter");
+	assert.equal(trail.emphSolid.classList.contains("is-shaped"), false, "a trail's word itself stays solid");
+	const spectrum = mountOutlines("spectrum");
+	const fills = spectrum.nodes.filter((node) => node.className === "ivlyrics-motion-trail");
+	assert.ok(fills.length === 3 && fills.every((copy) => !copy.classList.contains("is-shaped") && copy.textContent === "사랑해"), "the spectrum's copies are filled, not outlined");
+
+	// Without the filter (ivLyricsMotionConfig.shapedOutlines === false) every outline falls back to style.css's stroke.
+	for (const accent of ["outline", "neon", "trail"]) {
+		const { nodes, defs, emphSolid } = mountOutlines(accent, false);
+		assert.equal(defs.children.length, 0);
+		assert.ok(!nodes.some((node) => node.className === "ivlyrics-motion-shape"), accent + ": no ring children without the filter");
+		assert.equal([...textOf(emphSolid)].length, 3);
+		assert.equal(emphSolid.classList.contains("is-shaped"), false);
+	}
+});
+
+test("every stroked outline in the stylesheet has a ring-filter form with an opaque fill and no stroke", () => {
+	const css = readPcStylesheet().replace(/\/\*[\s\S]*?\*\//g, "");
+	const rules = new Map();
+	for (const block of css.split("}")) {
+		const open = block.lastIndexOf("{");
+		if (open < 0) continue;
+		const body = block.slice(open + 1);
+		for (const selector of block.slice(0, open).split(",").map((part) => part.trim().replace(/\s+/g, " ")).filter(Boolean)) {
+			rules.set(selector, (rules.get(selector) || "") + ";" + body);
+		}
+	}
+	const declared = (selector, property) => [...(rules.get(selector) || "").matchAll(new RegExp("(?:^|;)\\s*" + property.replace(/[-]/g, "\\-") + "\\s*:\\s*([^;]+)", "g"))].map((match) => match[1].trim()).at(-1);
+	// A hollow text: no fill, a stroke (a source-coloured word paints its fill over the stroke and is not hollow).
+	const hollow = [...rules.keys()].filter((selector) => !selector.includes("is-shaped") && !selector.includes("@")
+		&& declared(selector, "color") === "transparent" && /^(?!0\b)/.test(declared(selector, "-webkit-text-stroke") || "0"));
+	const expected = [
+		".ivlyrics-motion-ghost", ".ivlyrics-motion-trail", ".ivlyrics-motion-fill", ".ivlyrics-motion-echo",
+		".accent-outline .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid", ".accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid",
+		".ivlyrics-motion-scene-row.is-outline", ".ivlyrics-motion-scene-digits.is-outline",
+	];
+	assert.deepEqual([...hollow].sort(), [...expected].sort(), "every stroked outline is known to the ring filter");
+	for (const selector of hollow) {
+		const shaped = selector + ".is-shaped";
+		assert.equal(declared(shaped, "-webkit-text-stroke"), "0", shaped + " drops the stroke");
+		const color = declared(shaped, "color");
+		assert.ok(color && color !== "transparent" && !/rgba?\([^)]*,\s*0?\.\d+\s*\)|\/\s*0?\.\d/.test(color), shaped + " fills its letters with an opaque colour (" + color + ")");
+	}
+	assert.equal(declared(".ivlyrics-motion-shape", "filter"), "var(--iv-motion-ring)");
+	assert.equal(declared(".ivlyrics-motion-shape", "opacity"), "var(--iv-motion-ring-alpha, 1)");
+	assert.equal(declared(".ivlyrics-motion-shape", "-webkit-text-stroke"), "0");
+	assert.equal(declared(".ivlyrics-motion-shape", "text-shadow"), "none");
+	// The phones draw the same outlines (MotionLyricsMobileHost.js no longer turns the filter off).
+	assert.doesNotMatch(readMotionScript("src/features/motion/mobile/MotionLyricsMobileHost.js"), /shapedOutlines\s*:\s*false/);
+});
+
+
 test("the renderer recomputes visible scene windows when a paused direction is replaced", () => {
 	const makeNode = makeEngineNode;
 	const { motion, director, type } = load();
