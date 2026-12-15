@@ -7,8 +7,11 @@ import re
 import subprocess
 import sys
 import textwrap
+import time
 import urllib.error
 import urllib.request
+from collections import Counter
+from http.client import IncompleteRead, InvalidURL
 from pathlib import Path
 
 
@@ -342,86 +345,111 @@ def normalize_title(value):
     return title[:80].rstrip() or "Release"
 
 
-def normalize_commit_list(value):
-    if not isinstance(value, list):
-        return []
-    return [str(item).strip() for item in value if str(item).strip()]
+class InvalidAIReply(ValueError):
+    def __init__(self, reason, feedback=None):
+        super().__init__(reason)
+        self.feedback = feedback or reason
 
 
-def normalize_note_item(item):
+def normalize_note_item(item, location):
     if not isinstance(item, dict):
-        return {}
-    title = str(item.get("title") or "").strip()
-    details = str(item.get("details") or "").strip()
-    commits = normalize_commit_list(item.get("commits"))
-    if not title or not details or not commits:
-        return {}
-    return {"title": title, "details": details, "commits": commits}
+        raise InvalidAIReply(f"{location} is missing title, details, and commits")
+    fields = ("title", "details")
+    missing = [field for field in fields
+               if not isinstance(item.get(field), str) or not item[field].strip()]
+    commits = item.get("commits")
+    if not isinstance(commits, list) or not commits or any(
+        not isinstance(commit, str) or not commit.strip() for commit in commits
+    ):
+        missing.append("commits")
+    if missing:
+        raise InvalidAIReply(f"{location} is missing valid {', '.join(missing)}")
+    return {
+        "title": item["title"].strip(),
+        "details": item["details"].strip(),
+        "commits": [commit.strip() for commit in commits],
+    }
 
 
-def normalize_note_section(section):
-    if not isinstance(section, dict):
-        return {}
+def normalize_note_section(section, language):
+    groups = section.get("sections", [])
+    if not isinstance(groups, list):
+        raise InvalidAIReply(f"{language}: sections must be an array")
     sections = []
-    for group in section.get("sections") or []:
-        if not isinstance(group, dict):
-            continue
-        title = str(group.get("title") or "").strip()
-        items = [
-            normalized
-            for item in group.get("items") or []
-            if (normalized := normalize_note_item(item))
-        ]
-        if title and items:
-            sections.append({"title": title, "items": items})
+    for group_index, group in enumerate(groups, 1):
+        location = f"{language} section {group_index}"
+        title = group.get("title") if isinstance(group, dict) else None
+        if not isinstance(title, str) or not title.strip():
+            raise InvalidAIReply(f"{location} is missing a valid title")
+        items = group.get("items")
+        if not isinstance(items, list) or not items:
+            raise InvalidAIReply(f"{location} is missing a non-empty items array")
+        sections.append({
+            "title": title.strip(),
+            "items": [
+                normalize_note_item(item, f"{location}, item {item_index}")
+                for item_index, item in enumerate(items, 1)
+            ],
+        })
     return {
         "summary": str(section.get("summary") or "").strip(),
         "sections": sections,
     }
 
 
-def covered_commits(section):
-    return [
-        commit
-        for group in section.get("sections") or []
-        for item in group.get("items") or []
-        for commit in item.get("commits") or []
-    ]
-
-
-def has_complete_commit_coverage(content, commits):
-    expected = [commit["hash"] for commit in commits]
-    if not expected:
-        return False
+def validate_commit_coverage(content, commits):
+    expected = {commit["hash"] for commit in commits}
+    reasons = []
+    feedback = []
     for language in ("ko", "en"):
-        actual = covered_commits(content.get(language) or {})
-        if len(actual) != len(expected) or set(actual) != set(expected):
-            return False
-    return True
+        counts = Counter(
+            commit
+            for group in content[language]["sections"]
+            for item in group["items"]
+            for commit in item["commits"]
+        )
+        missing = expected.difference(counts)
+        unknown = counts.keys() - expected
+        repeated = {commit for commit, count in counts.items() if count > 1}
+        for label, hashes in (
+            ("missing hashes", missing),
+            ("unknown hashes", unknown),
+            ("hashes listed more than once", repeated),
+        ):
+            if hashes:
+                # Only trusted Git hashes may appear in logs. Model values can contain secrets.
+                logged = ", ".join(sorted(hashes & expected))
+                count = len(hashes)
+                reasons.append(f"{language}: {label} ({count})" + (f": {logged}" if logged else ""))
+                feedback.append(f"{language}: {label}: {json.dumps(sorted(hashes))}")
+    if reasons:
+        raise InvalidAIReply("; ".join(reasons), "; ".join(feedback))
 
 
 def parse_ai_json(text, commits):
-    value = (text or "").strip()
-    value = re.sub(r"^```(?:json)?\s*", "", value, flags=re.IGNORECASE)
+    value = re.sub(r"^```(?:json)?\s*", "", text.strip(), flags=re.IGNORECASE)
     value = re.sub(r"\s*```$", "", value)
     try:
         data = json.loads(value)
-    except json.JSONDecodeError:
-        return {}
+    except (ValueError, RecursionError):
+        raise InvalidAIReply("invalid JSON") from None
     if not isinstance(data, dict):
-        return {}
-    ko = data.get("ko") if isinstance(data.get("ko"), dict) else {}
-    en = data.get("en") if isinstance(data.get("en"), dict) else {}
-    if not ko or not en:
-        return {}
-    content = {
-        "title": normalize_title(data.get("title")),
-        "ko": normalize_note_section(ko),
-        "en": normalize_note_section(en),
-    }
-    if not has_complete_commit_coverage(content, commits):
-        return {}
-    return content
+        raise InvalidAIReply("JSON must contain the ko and en objects")
+    missing = [language for language in ("ko", "en") if not isinstance(data.get(language), dict)]
+    if missing:
+        raise InvalidAIReply(f"missing language object(s): {', '.join(missing)}")
+
+    content = {}
+    problems = []
+    for language in ("ko", "en"):
+        try:
+            content[language] = normalize_note_section(data[language], language)
+        except InvalidAIReply as exc:
+            problems.append(str(exc))
+    if problems:
+        raise InvalidAIReply("; ".join(problems))
+    validate_commit_coverage(content, commits)
+    return {"title": normalize_title(data.get("title")), **content}
 
 
 def ai_release_content(version, tag, previous, commits, stat_text):
@@ -431,6 +459,7 @@ def ai_release_content(version, tag, previous, commits, stat_text):
     if not api_key or not api_url:
         return {}
 
+    required_hashes = ", ".join(commit["hash"] for commit in commits)
     prompt = textwrap.dedent(
         f"""
         You write bilingual GitHub release notes for ivLyrics, a Spicetify custom app that displays synchronized lyrics, karaoke effects, translations, and music-player enhancements.
@@ -489,6 +518,11 @@ def ai_release_content(version, tag, previous, commits, stat_text):
         - Use only changes supported by the commit evidence and aggregate diff stat.
         - Do not mention secrets, private URLs, internal tokens, or a Full Changelog link.
         - Do not describe the version-number-only edits as a product feature.
+        - Include version bumps, release bookkeeping, and CI-only commits in maintenance items in both languages.
+          A release commit may summarize changes already covered by other commits. List its hash with the release bookkeeping.
+        - Check both languages against the required hash list before answering. Copy each hash exactly as supplied.
+
+        Required hashes for each language: {required_hashes}
 
         Commit evidence:
         {commit_evidence(commits)}
@@ -511,44 +545,69 @@ def ai_release_content(version, tag, previous, commits, stat_text):
         ],
         "temperature": 0.15,
     }
-    request = urllib.request.Request(
-        api_url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "ivLyrics-ReleaseBot/1.0",
-        },
-        method="POST",
-    )
     try:
         timeout_seconds = int(os.environ.get("AI_TIMEOUT_SECONDS", "300"))
     except ValueError:
         timeout_seconds = 300
     timeout_seconds = max(60, min(timeout_seconds, 900))
-
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace").strip()
-        if len(body) > 1200:
-            body = body[:1200] + "...(truncated)"
-        detail = f"HTTP {exc.code}: {exc.reason or ''}".strip()
-        if body:
-            detail += f" / {body}"
-        print(f"AI release note generation failed: {detail}", file=sys.stderr)
-        return {}
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        print(f"AI release note generation failed: {exc}", file=sys.stderr)
-        return {}
+        attempts = int(os.environ.get("AI_ATTEMPTS", "3"))
+    except ValueError:
+        attempts = 3
+    attempts = max(1, min(attempts, 5))
 
-    choices = data.get("choices") or []
-    if not choices:
-        return {}
-    message = choices[0].get("message") or {}
-    return parse_ai_json(message.get("content") or "", commits)
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "ivLyrics-ReleaseBot/1.0",
+    }
+    for attempt in range(1, attempts + 1):
+        retry = True
+        reply = None
+        try:
+            request = urllib.request.Request(
+                api_url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST"
+            )
+            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+                try:
+                    data = json.loads(response.read().decode("utf-8"))
+                    reply = data["choices"][0]["message"]["content"]
+                except (ValueError, RecursionError, KeyError, IndexError, TypeError):
+                    raise InvalidAIReply("invalid chat response JSON or missing assistant reply") from None
+            if not isinstance(reply, str):
+                raise InvalidAIReply("missing assistant text")
+            return parse_ai_json(reply, commits)
+        except InvalidAIReply as exc:
+            reason = str(exc)
+            if attempt < attempts and isinstance(reply, str):
+                payload["messages"].extend([
+                    {"role": "assistant", "content": reply},
+                    {"role": "user", "content": (
+                        f"The previous reply was rejected. {exc.feedback}. "
+                        "Return the complete corrected JSON for both ko and en."
+                    )},
+                ])
+        except urllib.error.HTTPError as exc:
+            reason = f"HTTP {exc.code}"
+            retry = exc.code == 429 or 500 <= exc.code <= 599
+            exc.close()
+        except TimeoutError:
+            reason = "request timed out"
+        except urllib.error.URLError as exc:
+            reason = "request timed out" if isinstance(exc.reason, TimeoutError) else "network error"
+        except (ConnectionError, IncompleteRead):
+            reason = "connection interrupted"
+        except (InvalidURL, ValueError):
+            reason = "invalid AI request configuration"
+            retry = False
+
+        print(f"AI release note generation failed (attempt {attempt}/{attempts}): {reason}", file=sys.stderr)
+        if not retry:
+            break
+        if attempt < attempts:
+            time.sleep(2 ** (attempt - 1))
+    return {}
 
 
 def markdown_sections(sections, fallback_title, fallback_text):
@@ -602,6 +661,10 @@ def write_github_outputs(values):
             output.write(f"{key}={value}\n")
 
 
+def release_notes_require_ai():
+    return os.environ.get("RELEASE_NOTES_REQUIRE_AI", "").strip().lower() in {"1", "true", "yes"}
+
+
 def existing_release_notes(tag):
     # Keep the environment key used by workflows retrying older tagged builds.
     if os.environ.get("RELEASE_NOTES_REUSE_PUBLISHED", "").lower() != "true":
@@ -620,8 +683,12 @@ def existing_release_notes(tag):
     release = json.loads(result.stdout)
     title = " ".join((release.get("name") or tag).splitlines())
     notes = release.get("body") or ""
-    if release.get("isDraft") and not notes.strip():
-        return None
+    if release.get("isDraft"):
+        if not notes.strip():
+            return None
+        if release_notes_require_ai() and re.search(r"Changed [0-9]+ files with \+[0-9]+/-[0-9]+ lines\.", notes):
+            print("Saved draft has fallback release notes. Generating new AI notes.", file=sys.stderr)
+            return None
     return title, notes if notes.strip() else f"# {title}"
 
 
@@ -650,13 +717,11 @@ def main():
         }
         stat_text = git_diff_stat(previous, current_ref)
         content = ai_release_content(version, tag, previous, commits, stat_text)
-        require_ai = os.environ.get("RELEASE_NOTES_REQUIRE_AI", "").strip().lower() in {
-            "1", "true", "yes",
-        }
-        if not content and require_ai:
+        if not content and release_notes_require_ai():
             raise RuntimeError(
-                "AI release-note generation did not return complete bilingual notes; "
-                "the release was stopped instead of publishing fallback statistics."
+                "AI release-note generation did not return complete bilingual notes. "
+                "Release stopped because RELEASE_NOTES_REQUIRE_AI is enabled. "
+                "Check the AI configuration and any attempt errors above."
             )
         content = content or fallback_content(version, commits)
         title = normalize_title(content.get("title"))
