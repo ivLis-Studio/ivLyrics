@@ -4,6 +4,7 @@ import {
     parseLrcRedWordSyncResponse,
     withParsedLrcRedLyrics as withParsedLyrics,
 } from "./lrcRedWordTiming.mjs";
+import { foldLyricsResultRadicals } from "../../lyrics/lyricRadicals.mjs";
 
 const SYNC_RETRY_MS = 10 * 60 * 1000;
 
@@ -65,12 +66,14 @@ export function createLrcRedWordSyncQueue({
             debug('[lrc.red Lyrics Addon] Automatic word sync unavailable', { isrc, error: error.message });
             return null;
         }).then(parsed => {
-            job.parsed = parsed;
+            // Generated timing reaches surfaces without the lyrics lookup, so
+            // it folds here once, and every delivery shares the same rows.
+            job.parsed = foldLyricsResultRadicals(parsed);
             job.settled = true;
             job.retryAt = parsed ? Date.now() + 60 * 60 * 1000
                 : job.phase === 'generating' ? Date.now() + SYNC_RETRY_MS : 0;
             pendingSyncs--;
-            return parsed;
+            return job.parsed;
         });
         syncQueue = job.promise;
         wordSyncJobs.set(isrc, job);
