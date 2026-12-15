@@ -1,3 +1,5 @@
+import { isSyncCreatorLrclibSourceRejection } from './syncCreatorSubmissionTransport.mjs';
+
 const clone = value => JSON.parse(JSON.stringify(value));
 const eventId = () => globalThis.crypto?.randomUUID?.()
   || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -15,11 +17,6 @@ const sameSnapshot = (left, right) => Boolean(left && right)
 // timing: backwards marks, and parts/ranges a stale layout left outside their
 // saved row. Other validation failures keep the queue stopped as evidence.
 const REPAIRABLE_SNAPSHOT_ERROR = /^Invalid work snapshot: .+: (?:time goes backwards|.+ is outside the parent line(?: interior)?)$/;
-// The server checks a snapshot's LRCLIB source against LRCLIB before it
-// takes any work. These say the queued snapshot names a source it cannot
-// match (a version of the lyrics loaded earlier, or recorded by an older
-// editor); replaying it can never succeed.
-const UNVERIFIABLE_SOURCE_ERROR = /^(?:The lyric source has changed or its line boundaries do not match LRCLIB|Sync lines must stay within the verified lyric source|The LRCLIB source does not contain supported lyrics)/;
 
 // This queue records editor actions, never decides points. Imported files and
 // recovered drafts contain no trusted evidence; only the server owns credit.
@@ -27,6 +24,12 @@ export function createSyncCreatorScoreTracker(options) {
   const now = options.now || Date.now;
   const scope = `${options.accountId}:${options.isrc}:lrclib`;
   const codec = options.codec;
+  const sourceKey = value => {
+    let source;
+    try { source = (codec ? codec.decode(value) : value)?.source; } catch { source = value?.source; }
+    return source ? JSON.stringify([String(source.lrclibId ?? ''), source.preferredLyricsSource || '',
+      source.lyricsFingerprint || '', source.lineCharCounts || []]) : '';
+  };
   // Hosts loading old work without the v6 codec retain the legacy queue format.
   const compact = value => {
     if (!codec) return clone(value);
@@ -83,7 +86,6 @@ export function createSyncCreatorScoreTracker(options) {
   let conflictError = null;
   let rejectedWorkError = null;
   const attemptedSnapshotRepairs = new Set();
-  const attemptedSourceRecoveries = new Set();
   const isAuthorized = () => options.isAuthorized?.() !== false;
   const persist = () => {
     const snapshot = packState(state);
@@ -129,6 +131,19 @@ export function createSyncCreatorScoreTracker(options) {
     state.queue.push({ eventId: eventId(), action, syncData: clone(latest), ...(target ? { target: clone(target) } : {}), activeSeconds });
     if (!loading) persist();
     flush().catch(error => { lastError = error; });
+    return true;
+  };
+  // A rejected source supplied no verified evidence. Send the replacement
+  // snapshot as a whole, without carrying over input claims from those events.
+  const supersedeUnverifiableSource = (next, error, replacement = latest) => {
+    if (!isSyncCreatorLrclibSourceRejection(error)) return false;
+    const rejected = sourceKey(next.syncData);
+    const current = sourceKey(replacement);
+    if (!current || current === rejected) return false;
+    if (!isAuthorized()) throw new Error('Sync scoring account changed.');
+    const superseded = { eventId: eventId(), syncData: clone(replacement),
+      action: next.action === 'start' ? 'start' : 'import', activeSeconds: 0 };
+    state.queue = [superseded, ...state.queue.slice(1).filter(event => sourceKey(event.syncData) !== rejected)];
     return true;
   };
   async function flush() {
@@ -189,35 +204,6 @@ export function createSyncCreatorScoreTracker(options) {
         delete superseded.target;
         delete superseded.request;
         state.queue[0] = superseded;
-        await persist();
-        return true;
-      };
-      // A queued snapshot whose LRCLIB source the server cannot verify holds
-      // no evidence it could accept, yet it stopped every later edit and
-      // every submission, even when the editor's lyrics and source were
-      // right. The editor's current snapshot takes its place as import
-      // provenance (a start stays the start), and later queued snapshots that
-      // name the same unverifiable source go with it. When the current
-      // snapshot names that source too, nothing changes and the queue stops.
-      const supersedeUnverifiableSource = async (next, error) => {
-        if (error?.status !== 400 || typeof error.message !== 'string'
-          || !UNVERIFIABLE_SOURCE_ERROR.test(error.message) || attemptedSourceRecoveries.has(next.eventId)) return false;
-        attemptedSourceRecoveries.add(next.eventId);
-        const sourceKey = value => {
-          let source = null;
-          try { source = (codec ? codec.decode(value) : value)?.source || null; } catch { source = value?.source || null; }
-          return source ? JSON.stringify([String(source.lrclibId ?? ''), source.preferredLyricsSource || '',
-            source.lyricsFingerprint || '', source.lineCharCounts || []]) : '';
-        };
-        const rejected = sourceKey(next.syncData);
-        const current = latest && sourceKey(latest);
-        if (!current || current === rejected) return false;
-        if (!isAuthorized()) throw new Error('Sync scoring account changed.');
-        const superseded = { ...next, syncData: clone(latest),
-          action: next.action === 'start' ? 'start' : 'import', activeSeconds: 0, snapshotRepaired: true };
-        delete superseded.target;
-        delete superseded.request;
-        state.queue = [superseded, ...state.queue.slice(1).filter(event => sourceKey(event.syncData) !== rejected)];
         await persist();
         return true;
       };
@@ -315,7 +301,7 @@ export function createSyncCreatorScoreTracker(options) {
           result = await options.request(payload);
         } catch (error) {
           if (await repairInvalidSnapshot(next, error)) continue;
-          if (await supersedeUnverifiableSource(next, error)) continue;
+          if (supersedeUnverifiableSource(next, error)) continue;
           // A validation rejection cannot recover by replaying the identical
           // event. Keep the FIFO evidence and local drafts, but stop automatic
           // retries (including heartbeat, edits, submission and close).
@@ -360,7 +346,10 @@ export function createSyncCreatorScoreTracker(options) {
     observe(syncData) { latest = compact(syncData); },
     async submission(syncData) {
       if (conflictError) throw conflictError;
-      if (rejectedWorkError) throw rejectedWorkError;
+      if (rejectedWorkError) {
+        if (!supersedeUnverifiableSource(state.queue[0], rejectedWorkError, compact(syncData))) throw rejectedWorkError;
+        rejectedWorkError = null;
+      }
       if (!enqueue('checkpoint', syncData)) throw new Error('Sync scoring account changed.');
       await flush();
       if (state.queue.length || !state.sessionId) throw lastError || new Error('Sync work could not be saved.');

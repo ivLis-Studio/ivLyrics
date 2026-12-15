@@ -10,6 +10,8 @@ import { buildSyncDataVocalLine } from "./syncRenderVocalLine.mjs";
 import { buildLrclibSyncDataParallelParts } from "./syncLrclibVocalGroups.mjs";
 import { normalizeSyncDataParallelParentheticalRanges } from "./syncRenderVocalRanges.mjs";
 import { normalizeSyncDataInlineStyleRanges, findSyncDataInlineStyleRange } from "./syncRenderInlineStyle.mjs";
+import { getSyncDataDisplayChars, getSyncDataSourceGaps } from "./lyricsWhitespace.mjs";
+import { foldLyricRadicals } from "./lyricRadicals.mjs";
 import {
     getSyncDataMilliseconds,
     normalizeSyncDataGranularity,
@@ -21,9 +23,9 @@ import {
     applySyncDataDurationOffsetToLines,
 } from "./syncRenderTiming.mjs";
 
-const getSyncDataBaseLyricsLines = (lyrics, removeStandaloneParentheticalWrappers) => {
+const getSyncDataBaseLyricsLines = (lyrics, removeStandaloneParentheticalWrappers, readText = line => line?.text) => {
     const sourceLines = (Array.isArray(lyrics) ? lyrics : [])
-        .map(line => (line?.text || '').normalize('NFC').trim())
+        .map(line => (readText(line) || '').normalize('NFC').trim())
         .filter(line => line.trim().length > 0);
 
     if (!removeStandaloneParentheticalWrappers) {
@@ -35,6 +37,10 @@ const getSyncDataBaseLyricsLines = (lyrics, removeStandaloneParentheticalWrapper
         .map(line => line.trim())
         .filter(line => line.trim().length > 0);
 };
+
+// A row can show text with more whitespace than its sourceText, which is the
+// text its sync offsets and fingerprint refer to.
+const readSyncDataSourceText = line => line?.sourceText || line?.text;
 
 const getSyncDataLineCharCounts = (lines) => (
     (Array.isArray(lines) ? lines : [])
@@ -83,7 +89,12 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
             const shouldNormalizeParentheticalLines =
                 Number(syncBody.version ?? syncData.version ?? 1) >= 2
                 || hasNormalizedSourceLineShape;
-            const baseLyricsLines = getSyncDataBaseLyricsLines(lyrics, shouldNormalizeParentheticalLines);
+            const baseLyricsLines = getSyncDataBaseLyricsLines(
+                lyrics, shouldNormalizeParentheticalLines, readSyncDataSourceText
+            );
+            const displayLyricsLines = Array.isArray(lyrics) && lyrics.some(line => line?.sourceText)
+                ? getSyncDataBaseLyricsLines(lyrics, shouldNormalizeParentheticalLines)
+                : baseLyricsLines;
             const baseLyricsTimingRows = getSyncDataBaseLyricsTimingRows(lyrics);
             const baseLyricsText = baseLyricsLines.join('\n');
             let normalizedSyncLines = syncLines;
@@ -171,11 +182,11 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
                     frontRatio: SYNC_DATA_DURATION_FRONT_OFFSET_RATIO
                 });
             }
-            return { syncSource, baseLyricsLines, baseLyricsTimingRows, normalizedSyncLines };
+            return { syncSource, baseLyricsLines, displayLyricsLines, baseLyricsTimingRows, normalizedSyncLines };
         };
         const syncLineNormalization = resolveNormalizedSyncLines();
         if (!syncLineNormalization) return null;
-        const { syncSource, baseLyricsLines, baseLyricsTimingRows } = syncLineNormalization;
+        const { syncSource, baseLyricsLines, displayLyricsLines, baseLyricsTimingRows } = syncLineNormalization;
         let normalizedSyncLines = syncLineNormalization.normalizedSyncLines;
 
         // 전체 가사 텍스트를 하나로 합침 (줄바꿈 없이 - SyncDataCreator와 동일하게)
@@ -191,6 +202,10 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
             .map(line => Array.from(line))
             .flat();
         normalizedSyncLines = normalizeSyncDataParallelParentheticalRanges(normalizedSyncLines, fullTextChars);
+        // Rendered text shows these gaps and folded radicals, one character for
+        // one, while every index still refers to fullTextChars.
+        const sourceGaps = getSyncDataSourceGaps(baseLyricsLines, displayLyricsLines);
+        const displayTextChars = fullTextChars.map(foldLyricRadicals);
 
         const result = [];
         const timingRepairStats = {
@@ -406,7 +421,8 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
             };
 
             // 해당 범위의 텍스트 추출 (유니코드 문자 배열에서 slice 사용)
-            const lineText = fullTextChars.slice(lineData.start, lineData.end + 1).join('');
+            const lineText = getSyncDataDisplayChars(displayTextChars, sourceGaps, lineData.start, lineData.end)
+                .map(char => char.text).join('');
 
             const lineTimingRepair = lineTimingRepairs[i];
             const lineCharTimes = lineTimingRepair.times;
@@ -440,7 +456,8 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
 
             // 각 글자별 syllable 생성
             let syllables = [];
-            const chars = Array.from(lineText); // 유니코드 문자 지원
+            const chars = displayTextChars.slice(lineData.start, lineData.end + 1); // 유니코드 문자 지원
+            const timedCharCount = Math.min(lineData.chars.length, chars.length);
             const lineGranularity = normalizeSyncDataGranularity(lineData.granularity);
             // An explicit end for the last character (a held final note). Without
             // it the last character keeps the natural, capped duration below.
@@ -467,7 +484,8 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
                 }
 
                 syllables.push(applyInlineStyle({
-                    text: chars[j],
+                    // A shown gap stays with the character before it, so it ends that word.
+                    text: j + 1 < timedCharCount ? chars[j] + (sourceGaps[lineData.start + j] || '') : chars[j],
                     startTime: charStartTime,
                     endTime: charEndTime
                 }, lineData.start + j));
@@ -538,7 +556,9 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
                     recordTimingRepair(rangeTimingRepair);
 
                     for (let sourceIndex = range.start; sourceIndex <= range.end; sourceIndex++) {
-                        const char = fullTextChars[sourceIndex] || '';
+                        // Range joins add their own space, so no gap follows a range's last character.
+                        const char = (displayTextChars[sourceIndex] || '')
+                            + (sourceIndex < range.end ? sourceGaps[sourceIndex] || '' : '');
                         const rangeCharIndex = sourceIndex - range.start;
                         const fallbackCharStart = getSyncDataMilliseconds(part.chars[partCharIndex])
                             ?? getSyncDataMilliseconds(lineData.chars[0])
@@ -602,7 +622,7 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
             };
 
             const groupedParallelParts = buildLrclibSyncDataParallelParts(
-                lineData, fullTextChars, buildParallelPart
+                lineData, displayTextChars, buildParallelPart, sourceGaps
             );
             const parallelParts = groupedParallelParts ?? (Array.isArray(lineData.parallel?.parts)
                 ? lineData.parallel.parts.map(buildParallelPart).filter(Boolean)

@@ -195,18 +195,18 @@ export function createSettingsFullscreenPreview({
     // keeps its timeline inside the surface that owns the background.
     const player = (placement, showControls, showProgress, showVolume = false) => {
       if (!showControls && !showProgress) return null;
-      const inSurface = placement === "bottom" || (placement === "left" && showControls);
+      const inSurface = placement === "bottom" || placement === "stage" || (placement === "left" && showControls);
       const progressRow = showProgress ? react.createElement("div", { className: "settings-fs-progress-row" },
           react.createElement("small", null, "1:24"),
           react.createElement("span", { className: "settings-fs-progress" }),
           react.createElement("small", null, "3:42")) : null;
       const surface = showControls || (showProgress && inSurface) ? react.createElement("div", {
-          className: `settings-fs-control-surface${!tvMode && !focused && flag("fullscreen-controls-background", false) ? " has-bg" : ""}`,
+          className: `settings-fs-control-surface${!tvMode && flag("fullscreen-controls-background", false) ? " has-bg" : ""}`,
         },
         inSurface ? progressRow : null,
         showControls ? react.createElement("span", { className: "settings-fs-controls" },
-          ...(tvMode || focused ? [0, 1, 2] : [0, 1, 2, 3, 4, 5, 6]).map(index =>
-            react.createElement("i", { key: index, className: index === (tvMode || focused ? 1 : 3) ? "is-play" : "" }))) : null,
+          ...(tvMode ? [0, 1, 2] : [0, 1, 2, 3, 4, 5, 6]).map(index =>
+            react.createElement("i", { key: index, className: index === (tvMode ? 1 : 3) ? "is-play" : "" }))) : null,
         showControls && showVolume ? react.createElement("span", { className: "settings-fs-volume" }) : null) : null;
       return react.createElement("div", { key: `player-${placement}`, className: `settings-fs-player is-${placement}` },
         // TV puts its timeline below the transport, the bottom bar inside the
@@ -312,7 +312,7 @@ export function createSettingsFullscreenPreview({
       const tvPlayer = player("tv", flag("fullscreen-tv-show-controls", true), flag("fullscreen-tv-show-progress", true));
       if (tvPlayer || lyricProgress) nodes.push(react.createElement("div", { key: "tv-controls", className: "settings-fs-el settings-fs-tv-stack" }, lyricProgress, tvPlayer));
     }
-    else if (focused) nodes.push(player("stage", controls, progress));
+    else if (focused) nodes.push(player("stage", controls, progress, flag("fullscreen-show-volume", true)));
     else if (controlsPosition === "bottom") nodes.push(player("bottom", controls, progress, flag("fullscreen-show-volume", true)));
     nodes.push(react.createElement("span", { key: "menu", className: "settings-fs-el settings-fs-menu", "aria-hidden": "true" }, "≡"));
     const backgroundMode = getCurrentSettingsBackgroundMode();

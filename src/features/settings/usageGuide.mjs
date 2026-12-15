@@ -185,7 +185,7 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
   {
     id: "lyrics-cache-editor",
     title: "Correct the saved pronunciation or translation by hand",
-    questions: ["번역 한 줄만 직접 고치고 싶어", "저장된 발음 수정하는 법", "Can I edit the translation myself?"],
+    questions: ["번역 한 줄만 직접 고치고 싶어", "저장된 발음 수정하는 법", "재생성해도 수동 편집 유지", "Can I edit the translation myself?", "Keep edits after regeneration"],
     access: [
       "Lyrics page toolbar › [[menu.translation]] › [[menu.regenerateTranslation]] › [[lyricsCacheEditor.button]] › [[buttons.edit]]",
     ],
@@ -193,11 +193,13 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
       "Open [[menu.translation]] and click [[buttons.edit]] next to [[lyricsCacheEditor.button]].",
       "Each line shows the [[lyricsCacheEditor.original]] with its pronunciation and translation; type your corrections.",
       "Pronunciation split into sung units can be typed as one line with [[lyricsCacheEditor.editAsLine]].",
+      "Turn on [[lyricsCacheEditor.protectEdits]] to keep edited rows after regeneration or an AI provider change for the same song, lyrics source, and languages.",
       "Click [[lyricsCacheEditor.save]] to keep the changes for this song.",
     ],
     limits: [
       "The row appears only when the song has lyrics, and is disabled while the editor loads or saves.",
-      "Edits are saved on this device only; regenerating the song replaces them.",
+      "Protected rows, including rows you intentionally blanked, are stored on this device. Regeneration can still fill untouched rows.",
+      "Turn protection off and save to let later regeneration replace the edits. Clearing the song's cache or all caches removes the protected edits.",
     ],
     related: ["translation-pronunciation", "regenerate-translation"],
   },
@@ -805,6 +807,7 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
     ],
     limits: [
       "Local AI only translates and downloads a model of about 1–2 GB.",
+      "If Local AI reports a missing GPU shader compiler on Windows, re-run the ivLyrics install command and restart Spotify. Use the desktop Spotify installer from spotify.com if you have the Microsoft Store version.",
       "Each provider supports different tasks.",
     ],
     settings: ["ai-tasks", "ai-connections", "ai-request"],

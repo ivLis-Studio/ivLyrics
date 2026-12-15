@@ -3,6 +3,7 @@ import { readFullscreenOverlayFixture } from "./fixtures/legacy-page-source.mjs"
 import test from "node:test";
 import vm from "node:vm";
 import { artworkUtils } from './artwork_harness.mjs';
+import { createFullscreenPlaybackControls } from "../src/features/fullscreen/fullscreenPlaybackControls.mjs";
 import { createFullscreenPlaybackContext } from "../src/features/fullscreen/fullscreenPlaybackContext.mjs";
 import { createFullscreenQueuePanel } from "../src/features/fullscreen/fullscreenQueuePanel.mjs";
 import { renderLyricsFullscreenOverlay } from "../src/lyrics/lyricsPageFullscreenView.mjs";
@@ -318,6 +319,54 @@ test("replacing a fullscreen queue player detaches listeners and retires an old 
   oldCallback({ data: { nextUp: [{ uri: "spotify:track:old", metadata: { title: "Stale" } }] } });
   h.flush();
   assert.ok(!h.titles().includes("Stale"));
+  h.unmount();
+});
+
+test("vinyl, video, and motion use the Standard presentation's control bar", () => {
+  for (const mode of ["motion", "vinyl", "video"]) {
+    const h = createHarness({ mode, visual: { "fullscreen-show-volume": true } });
+    const stage = () => elements(h.tree).find(node => node.type === h.vinyl);
+    const bar = () => byClass(h.tree, "fullscreen-focus-controls");
+    assert.ok(bar(), `${mode} renders the bottom control bar`);
+    assert.equal(byClass(h.tree, "fullscreen-bottom"), bar());
+    assert.equal(bar().props.role, "group");
+    assert.equal(bar().props.tabIndex, 0, "the hover-hidden bar is still keyboard reachable");
+    assert.equal(bar().props.className.split(" ").includes("hidden"), false,
+      "hover gating replaces the idle hide class");
+    const surface = elements(bar()).find(node => node.type?.name === "PlayerControls");
+    assert.equal(surface.props.showProgress, true, "the timeline comes from the standard surface");
+    assert.equal(surface.props.showVolume, true, "the standard volume row is present");
+    assert.equal("showStageControls" in stage().props, false, `${mode} no longer receives stage dock props`);
+    assert.equal("showStageProgress" in stage().props, false);
+    h.config.visual["fullscreen-show-controls"] = false;
+    h.update();
+    const timelineOnly = elements(bar()).find(node => node.type?.name === "PlayerControls");
+    assert.equal(timelineOnly.props.progressOnly, true, "a timeline-only bar reuses the same surface");
+    assert.equal(timelineOnly.props.showVolume, false);
+    h.unmount();
+  }
+});
+
+test("the focused control effects reattach when progressOnly changes", () => {
+  const attached = [];
+  const h = createHarness({
+    createComponent: ({ react, spotify }) => createFullscreenPlaybackControls({
+      react, spotify, translate: key => key,
+      getPlaybackPosition: () => ({ clearSafePlayerProgressCorrection() {} }),
+      getPlaylistPicker: () => ({ PlaylistPickerButton: () => null }),
+      getDocument: () => ({ defaultView: null }),
+      timers: { setInterval: () => 0, clearInterval() {} },
+    }).PlayerControls,
+    initialProps: { show: true, showProgress: false, progressOnly: true },
+    configureSpotify(runtime) {
+      runtime.Player.addEventListener = name => attached.push(name);
+      runtime.SVGIcons = new Proxy({}, { get: () => "" });
+    },
+  });
+  assert.deepEqual(attached, [], "a timeline-only surface has no transport listeners");
+  h.update({ progressOnly: false });
+  assert.ok(attached.includes("onplaypause"), "expanding the bar attaches the play-state listener");
+  assert.ok(attached.includes("songchange"), "expanding the bar attaches the track listener");
   h.unmount();
 });
 

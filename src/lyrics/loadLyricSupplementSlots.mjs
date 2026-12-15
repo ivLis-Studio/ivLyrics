@@ -1,5 +1,6 @@
 import { isLyricsSectionHeader } from "./translationTextComparison.mjs";
 import { hasValidTranslationLines, isUserEditedTranslation, readTranslationOutput } from "./translationCache.mjs";
+import { getTranslationEditContext } from "./translationEditProtection.mjs";
 
 const normalizeResultLines = (result) => {
     if (Array.isArray(result)) {
@@ -29,6 +30,7 @@ export async function loadLyricSupplementSlots({
     const { getTargetField, isAiMode, needsTraditionalConverter, convertTraditional } = translationModes;
     const texts = translationRequests.map((request) => request.text || "");
     const lyricsText = texts.join("\n");
+    const editContext = getTranslationEditContext(lyrics, provider, detectedLanguage, translationRequests);
     let traditionalTranslatorPromise = null;
     const getTraditionalTranslator = () => {
         if (!traditionalTranslatorPromise) {
@@ -59,6 +61,7 @@ export async function loadLyricSupplementSlots({
                 pronunciationNotation: targetField === 'phonetic' ? pronunciationNotation : null,
                 sourceLang: detectedLanguage || 'auto',
                 provider,
+                editContext,
                 pronunciationSlots: targetField === 'phonetic'
                     && isPronunciationSyncRequested(lyrics, karaokeSource)
             });

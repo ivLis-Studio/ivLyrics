@@ -551,6 +551,8 @@ function Resolve-SpicetifyInstallerConfigPath {
 }
 
 function Get-SpicetifyInstallerCustomAppsDir {
+    param([ref]$ActiveConfigPath)
+
     $result = Invoke-IvLyricsSpicetifyCommand -Arguments @("-c")
     $configOutput = @($result.Output)
     $exitCode = $result.ExitCode
@@ -563,11 +565,133 @@ function Get-SpicetifyInstallerCustomAppsDir {
     if ([string]::IsNullOrWhiteSpace($configDir)) {
         throw "Could not determine the active Spicetify config directory from: $configPath"
     }
+    if ($ActiveConfigPath) { $ActiveConfigPath.Value = $configPath }
     return Join-Path $configDir "CustomApps"
 }
 
 function Get-SpicetifyInstallerAppDir {
     return Join-Path (Get-SpicetifyInstallerCustomAppsDir) $FINAL_APP_NAME
+}
+
+function Get-IvLyricsSpotifyDirectory {
+    param([string]$ConfigPath)
+
+    $spotifyDir = $null
+    if (Test-Path -LiteralPath $ConfigPath -PathType Leaf) {
+        $setting = Select-String -LiteralPath $ConfigPath -Pattern '^\s*spotify_path\s*=\s*(.*?)\s*$' | Select-Object -First 1
+        if ($setting) {
+            $spotifyDir = [Environment]::ExpandEnvironmentVariables($setting.Matches[0].Groups[1].Value.Trim('"', "'"))
+        }
+    }
+    if ($spotifyDir -match '(?:^|[\\/])(?:WindowsApps|SpotifyAB\.SpotifyMusic[^\\/]*)(?:[\\/]|$)') {
+        throw "Microsoft Store Spotify is protected. Install desktop Spotify from spotify.com, then re-run the ivLyrics install command."
+    }
+    if (-not $spotifyDir -or -not [IO.Directory]::Exists((Join-Path $spotifyDir "Apps"))) {
+        $spotifyDir = Join-Path $env:APPDATA "Spotify"
+    }
+    if ([IO.File]::Exists((Join-Path $spotifyDir "Spotify.exe"))) {
+        return [IO.Path]::GetFullPath($spotifyDir)
+    }
+    if ((Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) -and
+        (Get-AppxPackage -Name "SpotifyAB.SpotifyMusic" -ErrorAction SilentlyContinue)) {
+        throw "Microsoft Store Spotify is protected. Install desktop Spotify from spotify.com, then re-run the ivLyrics install command."
+    }
+    throw "Could not find Spotify.exe in the Spotify directory used by Spicetify."
+}
+
+function Get-IvLyricsSpotifyArchitecture {
+    param([string]$Executable)
+
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($Executable))
+    try {
+        if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Spotify.exe has an invalid PE header." }
+        $reader.BaseStream.Position = 0x3C
+        $reader.BaseStream.Position = $reader.ReadUInt32()
+        if ($reader.ReadUInt32() -ne 0x4550) { throw "Spotify.exe has an invalid PE header." }
+        switch ($reader.ReadUInt16()) {
+            0x8664 { return "x64" }
+            0xAA64 { return "arm64" }
+            default { throw "Spotify.exe is not x64 or ARM64." }
+        }
+    }
+    finally { $reader.Dispose() }
+}
+
+function Install-IvLyricsDxcRuntime {
+    param([string]$ConfigPath)
+
+    $lock = $null
+    $downloadDir = $null
+    try {
+        $spotifyDir = Get-IvLyricsSpotifyDirectory -ConfigPath $ConfigPath
+        $dlls = @("dxil.dll", "dxcompiler.dll")
+        $missing = @($dlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $spotifyDir $_) -ErrorAction Stop) })
+        if (-not $missing.Count) { return }
+
+        $architecture = Get-IvLyricsSpotifyArchitecture -Executable (Join-Path $spotifyDir "Spotify.exe")
+        $stateDir = Join-Path $env:LOCALAPPDATA "ivLyrics/Dxc"
+        New-Item -ItemType Directory -Path $stateDir -Force -ErrorAction Stop | Out-Null
+        $lock = [IO.FileStream]::new((Join-Path $stateDir "install.lock"), [IO.FileMode]::OpenOrCreate,
+            [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
+        $manifest = Join-Path $stateDir "installed.json"
+        $owned = @()
+        if ([IO.File]::Exists($manifest)) {
+            $owned = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($manifest)) -ErrorAction Stop
+        }
+
+        # Microsoft ships both DLLs under LICENSE-LLVM.txt (UIUC/NCSA), per the
+        # archive's ReleaseNotes.md. The archive also includes LICENSE-MS.txt.
+        # Download directly from Microsoft and retain the original license notices.
+        $version = "v1.9.2602.24"
+        $url = "https://github.com/microsoft/DirectXShaderCompiler/releases/download/$version/dxc_2026_05_27.zip"
+        $expectedHash = "cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4"
+        $downloadDir = Join-Path $stateDir ([Guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $downloadDir -ErrorAction Stop | Out-Null
+        $archive = Join-Path $downloadDir "dxc.zip"
+        $ProgressPreference = "SilentlyContinue"
+        Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing -TimeoutSec 45 -ErrorAction Stop
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256 -ErrorAction Stop).Hash -ine $expectedHash) {
+            throw "The Microsoft DirectX Shader Compiler archive failed SHA-256 verification."
+        }
+        $extracted = Join-Path $downloadDir "extracted"
+        Expand-Archive -LiteralPath $archive -DestinationPath $extracted -ErrorAction Stop
+        $licenses = Join-Path $stateDir $version
+        New-Item -ItemType Directory -Path $licenses -Force -ErrorAction Stop | Out-Null
+        foreach ($license in @("LICENSE-LLVM.txt", "LICENSE-MS.txt")) {
+            Copy-Item -LiteralPath (Join-Path $extracted $license) -Destination $licenses -Force -ErrorAction Stop
+        }
+        $bin = Join-Path $extracted "bin/$architecture"
+        foreach ($dll in $missing) {
+            $destination = Join-Path $spotifyDir $dll
+            if (Test-Path -LiteralPath $destination -ErrorAction Stop) { continue }
+            $pending = Join-Path $spotifyDir (".ivLyrics-dxc-" + [Guid]::NewGuid().ToString("N") + ".tmp")
+            try {
+                [IO.File]::Copy((Join-Path $bin $dll), $pending)
+                $hash = (Get-FileHash -LiteralPath $pending -Algorithm SHA256 -ErrorAction Stop).Hash
+                # Distinguish our copy from another installation of the same Microsoft binary.
+                [IO.File]::SetLastWriteTimeUtc($pending, [DateTime]::UtcNow)
+                $lastWrite = [IO.File]::GetLastWriteTimeUtc($pending).Ticks.ToString()
+                $owned = @($owned | Where-Object { $_.Path -ine $destination })
+                $owned += @{ Path = $destination; SHA256 = $hash; LastWrite = $lastWrite }
+                # Record the staged file before publishing it by a no-overwrite rename.
+                $manifestTemp = Join-Path $downloadDir "installed.json"
+                [IO.File]::WriteAllText($manifestTemp, (ConvertTo-Json -InputObject $owned -Compress))
+                if ([IO.File]::Exists($manifest)) { [IO.File]::Replace($manifestTemp, $manifest, [NullString]::Value) }
+                else { [IO.File]::Move($manifestTemp, $manifest) }
+                [IO.File]::Move($pending, $destination)
+            }
+            finally { Remove-Item -LiteralPath $pending -Force -ErrorAction SilentlyContinue }
+        }
+        Write-SubStep "Windows GPU shader compiler installed. Restart Spotify to use it." "success"
+    }
+    catch {
+        $message = $_.Exception.Message -replace '\s*\r?\n\s*', ' '
+        Write-SubStep "Windows GPU shader compiler setup skipped. $message" "warning"
+    }
+    finally {
+        if ($downloadDir) { Remove-Item -LiteralPath $downloadDir -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($lock) { $lock.Dispose() }
+    }
 }
 
 function Get-IvLyricsInstallerPathEntry {
@@ -1057,7 +1181,8 @@ Write-IvLyricsSpicetifyAdminNotice
 # Step 3: Resolve the active Spicetify profile
 Write-Step 3 7 "Finding the active Spicetify app directory..." "running"
 try {
-    $targetDir = Get-SpicetifyInstallerCustomAppsDir
+    $activeConfigPath = $null
+    $targetDir = Get-SpicetifyInstallerCustomAppsDir -ActiveConfigPath ([ref]$activeConfigPath)
     Write-SubStep "Using Spicetify app directory: $targetDir" "success"
 }
 catch {
@@ -1090,6 +1215,7 @@ try {
         Write-SubStep "Recovered interrupted ivLyrics installation" "success"
     }
     if (-not $networkAvailable) { exit 1 }
+    Install-IvLyricsDxcRuntime -ConfigPath $activeConfigPath
     $currentVersion = Get-CurrentVersion $appDir
     $isUpdate = -not [string]::IsNullOrWhiteSpace($currentVersion)
     $mode = if ($isUpdate) { "UPDATING" } else { "INSTALLING" }

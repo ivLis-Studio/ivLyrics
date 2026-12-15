@@ -3,7 +3,7 @@
 async page => {
   const origin = new URL(page.url()).origin;
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error('Open the loopback karaoke fixture');
-  const guard = /if \(expressive && Number\.isFinite\(frameTime\) && Number\.isFinite\(entry\.lastMotionFrameTime\)\s*&& frameTime < entry\.lastMotionFrameTime\) return false;/;
+  const guard = /if \(Number\.isFinite\(frameTime\) && Number\.isFinite\(entry\.lastPaintFrameTime\)\s*&& frameTime < entry\.lastPaintFrameTime\) return false;/;
   let canary = false;
   await page.route(origin + '/renderer.js', async route => {
     const response = await route.fetch();
@@ -23,7 +23,7 @@ async page => {
         if (!entry) throw new Error('Production Japanese glyph entry is missing');
         entry.clock = {getPosition: timestamp => 1000 + timestamp};
         entry.lastPosition = NaN;
-        entry.lastMotionFrameTime = NaN;
+        entry.lastPaintFrameTime = NaN;
         const unit = entry.units.get('g:0'), element = unit.elements[0];
         const pose = () => ['--karaoke-bounce-scale', '--karaoke-bounce-y', '--karaoke-motion-glow', '--karaoke-char-fill']
           .map(name => element.style.getPropertyValue(name));

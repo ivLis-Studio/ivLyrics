@@ -2,6 +2,11 @@ const SYNC_DATA_URL = 'https://lyrics.api.ivl.is/lyrics/sync-data';
 const SYNC_DATA_REQUEST_VERSION = '20260701';
 const SYNC_CREATOR_WORK_TIMEOUT_MS = 30_000;
 
+function isSyncCreatorLrclibSourceRejection(error) {
+    return error?.status === 400 && (error.code === 'LRCLIB_SOURCE_MISMATCH'
+        || /^(?:The lyric source has changed or its line boundaries do not match LRCLIB|The LRCLIB source does not contain supported lyrics)/.test(error.message || ''));
+}
+
 function getSyncCreatorSubmitErrorMessage(error, translate) {
     // HTTP failures can themselves mention a network timeout upstream.
     if (Number.isInteger(error?.status)) return error.message || translate('syncCreator.submitError');
@@ -41,6 +46,7 @@ async function requestSyncCreatorWork(payload, {
         if (!response.ok) {
             const failure = new Error(readHttpError(response, result, translate));
             failure.status = response.status;
+            failure.code = result?.code;
             throw failure;
         }
         return result;
@@ -104,7 +110,7 @@ async function sendSyncCreatorSubmission({
     });
     if (response.ok) return { submitted: true };
     const result = await response.json().catch(() => null);
-    return { submitted: false, message: readHttpError(response, result, translate) };
+    return { submitted: false, message: readHttpError(response, result, translate), status: response.status, code: result?.code };
 }
 
-export { getSyncCreatorSubmitErrorMessage, requestSyncCreatorWork, sendSyncCreatorSubmission };
+export { getSyncCreatorSubmitErrorMessage, isSyncCreatorLrclibSourceRejection, requestSyncCreatorWork, sendSyncCreatorSubmission };

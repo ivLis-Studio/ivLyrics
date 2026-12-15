@@ -14,10 +14,11 @@ export function useSyncCreatorScoreState({
 	const scoreInputContextRef = useRef(null);
 	const scoreInputRef = useRef(null);
 	const [scoreResolvedIsrc, setScoreResolvedIsrc] = useState('');
-	const ensureScoreTracker = useCallback(() => {
+	const ensureScoreTracker = useCallback((verifiedSubmission) => {
 		const context = scoreContextRef.current;
-		if (!context?.ready || !context.accountId || !context.isrc || !context.initialSyncData?.source) return null;
-		if (!isCompleteSyncCreatorLrclibSource(context.initialSyncData.source)) return null;
+		if (!context?.ready || !context.accountId || !context.isrc) return null;
+		const initial = verifiedSubmission || context.initialSyncData;
+		if (!isCompleteSyncCreatorLrclibSource(initial?.source)) return null;
 		const ownsEvent = event => event.trackUri === context.trackUri
 			&& (event.accountId === context.accountId || (!event.accountId && event.action === 'import'));
 		const scope = `${context.accountId}:${context.isrc}:lrclib`;
@@ -28,7 +29,7 @@ export function useSyncCreatorScoreState({
 				codec: readSyncCreatorCodec(),
 				accountId: context.accountId,
 				isrc: context.isrc,
-				initialSyncData: pendingBaseline ? { ...pendingBaseline, source: pendingBaseline.source || context.initialSyncData.source } : context.initialSyncData,
+				initialSyncData: pendingBaseline?.source ? pendingBaseline : initial,
 				storage: syncCreatorDraftStore,
 				repairSnapshot: data => scoreContextRef.current?.repairSnapshot?.(data),
 				isAuthorized: () => Boolean(Utils.getAuthToken?.()) && Utils.getUserHash?.() === context.accountId,
@@ -48,8 +49,8 @@ export function useSyncCreatorScoreState({
 		}
 		const tracker = scoreTrackerRef.current;
 		for (const event of scorePendingEventsRef.current.filter(ownsEvent)) {
-			if (ownsEvent(event)) {
-				tracker.enqueue(event.action, { ...event.syncData, source: event.syncData.source || context.initialSyncData.source }, event.target);
+			if (isCompleteSyncCreatorLrclibSource(event.syncData?.source)) {
+				tracker.enqueue(event.action, event.syncData, event.target);
 			}
 		}
 		scorePendingEventsRef.current = scorePendingEventsRef.current.filter(event => !ownsEvent(event));

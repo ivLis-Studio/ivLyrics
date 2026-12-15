@@ -39,7 +39,7 @@ export function getLyricsFullscreenClasses({
 export function renderLyricsFullscreenOverlay({
   react, FullscreenOverlay, state, isSyncCreatorActive, shouldHideFullscreenLyrics, suppressStaleLyricsPage,
   renderedCurrentLyrics, karaokeRenderGranularity, getPlainLyricsLineText, lyricsSettingsRevision, vinylTrackAccent,
-  fullscreenPresentation, handleFocusedLyricsChange, setFullscreenPresentation, toggleFullscreen,
+  fullscreenPresentation, handleFocusedLyricsChange, setFullscreenPresentation, toggleFullscreen, changeVisualSetting = null,
 }) {
   return state.isFullscreen && !state.showMarketplace && !isSyncCreatorActive && FullscreenOverlay && react.createElement(FullscreenOverlay, {
     coverUrl: state.coverUrl,
@@ -73,6 +73,8 @@ export function renderLyricsFullscreenOverlay({
     presentationMode: fullscreenPresentation,
     onFocusedLyricsChange: handleFocusedLyricsChange,
     onPresentationModeChange: setFullscreenPresentation,
+    // Settings the fullscreen view changes itself (the motion intensity in its dock), saved like the toolbar's.
+    onVisualSettingChange: changeVisualSetting,
     onExitFullscreen: toggleFullscreen
   });
 }

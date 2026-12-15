@@ -69,7 +69,7 @@ async page => {
         const old = Element.prototype.getBoundingClientRect;
         let reads = 0;
         Element.prototype.getBoundingClientRect = function(...args) { reads++; return old.apply(this, args); };
-        const start = Math.max(performance.now(), ...entries.map(entry => entry.lastMotionFrameTime || 0)) + 1;
+        const start = Math.max(performance.now(), ...entries.map(entry => entry.lastPaintFrameTime || 0)) + 1;
         for (const entry of entries) entry.clock = { getPosition: timestamp => 1000 + timestamp - start };
         const t = performance.now();
         try {

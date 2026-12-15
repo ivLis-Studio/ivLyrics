@@ -10,6 +10,7 @@ import { readTranslationRuntimeFixture } from "./fixtures/legacy-page-source.mjs
 import { regeneratePageTranslation } from "../src/lyrics/pageTranslationRegeneration.mjs";
 import { createPageTranslation } from "../src/spicetify/composePageTranslation.mjs";
 import { createTranslator } from "../src/lyrics/createTranslator.mjs";
+import { getTranslationEditContext } from "../src/lyrics/translationEditProtection.mjs";
 
 const source = readFileSync(new URL("../src/spicetify/index.js", import.meta.url), "utf8");
 const section = (from, to) => {
@@ -481,9 +482,12 @@ test("a new source language supersedes the old shared request before it can writ
   const h = harness();
   h.usePersistentTranslator();
   const params = { trackId: "race", text: "自由", wantSmartPhonetic: true };
-  const previous = h.window.Translator.callGemini({ ...params, sourceLang: "ja" });
+  const request = sourceLang => h.window.Translator.callGemini({
+    ...params, sourceLang, editContext: getTranslationEditContext([{ text: params.text }], null, sourceLang),
+  });
+  const previous = request("ja");
   await flush();
-  const current = h.window.Translator.callGemini({ ...params, sourceLang: "zh" });
+  const current = request("zh");
   await flush();
   assert.equal(h.calls.length, 2);
   assert.equal(h.calls[0].params.signal.aborted, true);
@@ -583,7 +587,9 @@ test("departure stops page writes while an already dispatched request finishes f
   assert.equal(h.calls.length, 1);
   const otherProgress = [];
   const otherDisplay = h.window.Translator.callGemini({
-    ...h.calls[0].params, onLine: (...args) => otherProgress.push(args),
+    ...h.calls[0].params,
+    editContext: getTranslationEditContext(h.lines, h.app.state.provider, h.app.getSourceLanguagePreference()),
+    onLine: (...args) => otherProgress.push(args),
   });
   h.app.beginLyricsLoadRequest(true);
   h.app.currentTrackUri = "spotify:track:next";
@@ -597,6 +603,27 @@ test("departure stops page writes while an already dispatched request finishes f
   assert.equal(h.cache._cache.size, 0);
   assert.equal(h.writes.length, 1);
   assert.equal(h.writes[0][0], "race");
+});
+
+test("regeneration and a fresh page lookup both respect an intentionally blank protected row", async () => {
+  const h = harness();
+  h.usePersistentTranslator();
+  const context = getTranslationEditContext(h.lines, h.app.state.provider, "ja");
+  h.window.LyricsCache.getProtectedTranslationEdits = async (id, lang, key) =>
+    id === "race" && lang === "en" && key === context ? { translation: [{ text: "" }] } : null;
+
+  const regeneration = h.app.regenerateTranslation("translation");
+  await flush();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].params.onLine, null);
+  h.resolve(h.calls[0], "Regenerated");
+  await regeneration;
+  assert.equal(h.cache.get(h.key())[0].text, "");
+  h.cache.clear();
+
+  const restored = await h.request();
+  assert.equal(restored[0].text, "");
+  assert.equal(h.calls.length, 1, "fully protected cached rows do not need a provider");
 });
 
 test("obsolete requests cannot recreate in-flight state after teardown", async () => {

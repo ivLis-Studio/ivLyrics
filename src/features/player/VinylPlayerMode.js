@@ -45,7 +45,7 @@ export function createVinylPlayerMode({
     const { useState, useCallback, useRef } = react;
     const { useReducedMotion, useRotationSpeed } = createVinylMotionHooks({ react, host: window });
     const VinylPlayer = createVinylRecordPlayer({ react, host: window, document, i18n: I18n, useRotationSpeed });
-    const { PresentationSwitcher, StagePlaybackControls } = createVinylStageControls({
+    const { PresentationSwitcher } = createVinylStageControls({
         react, spicetify: Spicetify, i18n: I18n,
     });
     const CompactDisc = createVinylCompactDisc({
@@ -95,14 +95,12 @@ export function createVinylPlayerMode({
         karaokeRenderGranularity = null,
         lyricsSettingsRevision = 0,
         vinylSettings = {},
-        showStageControls = true,
-        showStageProgress = true,
         onPresentationModeChange,
-        onPrevious,
+        onVisualSettingChange = null,
         onSeek,
         onStopPlayback,
         onTogglePlayback,
-        onNext
+        forceControlsVisible = false
     }) => {
         const normalizedPresentationMode = normalizeFullscreenPresentation(presentationMode, "vinyl");
         const isFullVinylPresentation =
@@ -155,6 +153,10 @@ export function createVinylPlayerMode({
             () => ({ intensity: motionIntensity, rotation: motionRotation, safe: motionSafe }),
             [motionIntensity, motionRotation, motionSafe]
         );
+        // The dock changes the same setting as Settings › Fullscreen › LP mode (fullscreen-motion-intensity).
+        const changeMotionIntensity = useCallback((value) => {
+            onVisualSettingChange?.("fullscreen-motion-intensity", value);
+        }, [onVisualSettingChange]);
         const [useAiDirection, setUseAiDirection] = useState(() => {
             try { return window.localStorage.getItem(MOTION_DIRECTION_STORAGE_KEY) !== "local"; }
             catch { return true; }
@@ -358,18 +360,10 @@ export function createVinylPlayerMode({
                 onChange: onPresentationModeChange,
                 useAiDirection,
                 onToggleMotionDirection: motionPlayable ? toggleMotionDirection : null,
-                onRedirect: motionPlayable ? redirectMotion : null
-            }),
-            (isFullVinylPresentation || isVideoPresentation || isMotionPresentation) && react.createElement(StagePlaybackControls, {
-                isPlaying,
-                position,
-                duration,
-                showControls: showStageControls,
-                showProgress: showStageProgress,
-                onPrevious,
-                onTogglePlayback,
-                onNext,
-                onSeek
+                onRedirect: motionPlayable ? redirectMotion : null,
+                motionIntensity,
+                onMotionIntensityChange: motionPlayable && onVisualSettingChange ? changeMotionIntensity : null,
+                forceVisible: forceControlsVisible
             }),
             lyricsEnabled && !motionPlayable ? react.createElement("div", {
                 className: `fullscreen-vinyl-lyric-stage${hasVisibleLyric ? "" : " is-empty"}`,

@@ -208,6 +208,63 @@ test('the submitted provider is the same provider used to validate the snapshot'
 	assert.deepEqual(errors, ['syncCreator.lrclibIdInvalid']);
 });
 
+for (const phase of ['cancelled', 'no match', 'work rejection', 'publication rejection', 'upstream outage']) {
+	test(`LRCLIB submission preserves editor data after ${phase}`, async () => {
+		const editorData = { ...structuredClone(syncData), source: { lrclibId: '7092751' } };
+		const before = structuredClone(editorData);
+		const calls = [];
+		const reject = Object.assign(new Error('Fixture source rejection'), { status: 400, code: 'LRCLIB_SOURCE_MISMATCH' });
+		const alternative = { lrclibId: '37711740', trackName: track.title, artistName: track.artist, duration: 10 };
+		const startsWithOriginal = phase.endsWith('rejection') || phase === 'upstream outage';
+		const options = submitOptions({
+			setBusy() {}, translate: (key, params) => params?.id ? `${key} ${params.id}` : key,
+			confirm(message) { calls.push(['confirm', message]); return phase !== 'cancelled'; },
+			toast: { success: () => {}, error: message => calls.push(['error', message]) },
+		}, {
+			async resolveLrclibSource({ rejectedSource }) {
+				calls.push(['verify', rejectedSource?.lrclibId]);
+				if (phase === 'no match') return null;
+				return !startsWithOriginal || rejectedSource ? alternative : editorData.source;
+			},
+			requireAuth: async () => {},
+			async saveWork(data) {
+				calls.push(['work', data.source.lrclibId, data.lines]);
+				if (phase === 'work rejection' && data.source === editorData.source) throw reject;
+				if (phase === 'upstream outage') throw Object.assign(new Error('LRCLIB timeout'), { status: 503 });
+				return {};
+			},
+			getSyncService: () => ({
+				async submitSyncData(id, provider, data) {
+					calls.push(['post', data.source.lrclibId, data.lines]);
+					if (phase === 'publication rejection' && data.source === editorData.source) throw reject;
+					return { success: true };
+				},
+			}),
+		}, () => true);
+		options.track = { ...track, provider: 'lrclib' };
+		options.syncData = editorData;
+		options.onPublished = (isrc, data) => calls.push(['published', data.source.lrclibId, data.lines]);
+		await submitSyncCreatorEdits(options);
+		assert.deepEqual(editorData, before);
+		const confirm = ['confirm', 'syncCreator.lrclibSubmitUseMatch 37711740'];
+		const next = calls.map(([kind, detail]) => [kind, detail]);
+		if (phase === 'cancelled') assert.deepEqual(next, [['verify', undefined], confirm]);
+		if (phase === 'no match') assert.deepEqual(next, [['verify', undefined], ['error', 'syncCreator.lrclibSubmitMismatch']]);
+		if (phase === 'upstream outage') assert.deepEqual(next, [['verify', undefined], ['work', '7092751'], ['error', 'LRCLIB timeout']]);
+		if (phase.endsWith('rejection')) {
+			assert.deepEqual(next, [
+				['verify', undefined], ['work', '7092751'],
+				...(phase === 'publication rejection' ? [['post', '7092751']] : []),
+				['verify', '7092751'], confirm,
+				['work', '37711740'], ['post', '37711740'], ['published', '37711740'],
+			]);
+			for (const [, , lines] of calls.filter(([, , lines]) => lines)) {
+				assert.deepEqual(JSON.parse(JSON.stringify(lines)), before.lines);
+			}
+		}
+	});
+}
+
 for (const changesDuringPost of [false, true]) {
 	test(`a successful POST refreshes the published song ${changesDuringPost ? 'after the editor moves on' : 'even if local cleanup fails'}`, async t => {
 		t.mock.method(console, 'warn', () => {});

@@ -1,4 +1,4 @@
-import { normalizeSyncCreatorStandaloneParentheticalLines } from "./syncCreatorLyricText.mjs";
+import { getSyncCreatorRowSourceText, normalizeSyncCreatorStandaloneParentheticalLines } from "./syncCreatorLyricText.mjs";
 import { collectSyncCreatorLineTimes } from "./syncCreatorOffsetTiming.mjs";
 
 function buildLineIndex(lyricsLines) {
@@ -12,10 +12,11 @@ function buildLineIndex(lyricsLines) {
 }
 
 export function getSyncCreatorSourceLineStarts(lyricsLines, sourceLines) {
+	const readText = line => getSyncCreatorRowSourceText(line) ?? line?.text;
 	const source = (Array.isArray(sourceLines) ? sourceLines : []).filter(line => (
-		typeof line?.text === 'string' && line.text.trim()
+		typeof readText(line) === 'string' && readText(line).trim()
 	));
-	const normalizedSource = normalizeSyncCreatorStandaloneParentheticalLines(source.map(line => line.text).join('\n'))
+	const normalizedSource = normalizeSyncCreatorStandaloneParentheticalLines(source.map(readText).join('\n'))
 		.split('\n').map((text, index) => ({ text: text.trim(), startTime: source[index]?.startTime })).filter(line => line.text);
 	// LRCLIB marks apply only to an exact lyric text and order match.
 	if (normalizedSource.length !== lyricsLines.length

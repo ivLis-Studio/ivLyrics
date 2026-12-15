@@ -200,7 +200,7 @@ test('exports and submissions attach the source of the lyrics the timings are on
         h.context.selectedLrclibSourceRef.current = selected;
         h.context.lyrics = loaded ? { lrclibSource: loaded } : null;
         const data = { version: 5, lines: [], ...(persisted ? { source: persisted } : {}) };
-        return plain(h.api.attachSelectedLrclibSource(data).source);
+        return plain(h.api.attachSelectedLrclibSource(data)).source;
     };
 
     const withRow = harness({ lyricsText: PLAIN_TEXT, lrclibCandidates: [plain(reference.api.buildLrclibIdCandidate(RECORD, '424242'))] });
@@ -215,7 +215,7 @@ test('exports and submissions attach the source of the lyrics the timings are on
     const withoutRow = harness({ lyricsText: PLAIN_TEXT });
     assert.deepEqual(attach(withoutRow, { selected: syncedSource, loaded: plainSource }), plainSource,
         'without the LRCLIB row, a known source that describes the text still wins');
-    assert.deepEqual(attach(withoutRow, { selected: syncedSource }), syncedSource,
-        'lyrics that no known source describes keep the earlier fallback');
+    assert.equal(attach(withoutRow, { selected: syncedSource }), undefined,
+        'lyrics that no known source describes must not inherit unrelated metadata');
 });
 

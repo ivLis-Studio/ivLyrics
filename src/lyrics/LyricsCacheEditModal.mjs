@@ -20,6 +20,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
     isOpen,
     isLoading,
     isSaving,
+    loadFailed = false,
     originalLines,
     pronunciationText,
     pronunciationSlots,
@@ -27,6 +28,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
     expectedLineCount,
     hasPronunciationCache,
     hasTranslationCache,
+    protectManualEdits = false,
     trackTitle,
     trackArtist,
     provider,
@@ -35,10 +37,12 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
     onSave,
     onPronunciationChange,
     onTranslationChange,
+    onProtectionChange,
   }) {
     if (!isOpen) {
       return null;
     }
+    const editingDisabled = isSaving || loadFailed;
 
     const sanitizedOriginalLines = Array.isArray(originalLines)
       ? Array.from({ length: expectedLineCount }, (_, index) =>
@@ -117,7 +121,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
               type: "button",
               className: "ivlyrics-cache-edit-shift-button",
               onClick: () => shiftLinesDownFrom(lines, index, onChange, slotsAfterShift),
-              disabled: isSaving || index >= expectedLineCount - 1,
+              disabled: editingDisabled || index >= expectedLineCount - 1,
               title: translate("lyricsCacheEditor.shiftDown"),
               "aria-label": translate("lyricsCacheEditor.shiftDown"),
             },
@@ -128,7 +132,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
           className: "ivlyrics-cache-edit-line-input",
           rows: 2,
           value: lines[index] ?? "",
-          disabled: isSaving,
+          disabled: editingDisabled,
           onChange: (event) =>
             updateLine(lines, index, event.target.value, onChange),
           onKeyDown: (event) => {
@@ -167,7 +171,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
                 type: "button",
                 className: "ivlyrics-cache-edit-text-button",
                 onClick: () => releaseUnits(index),
-                disabled: isSaving,
+                disabled: editingDisabled,
                 title: translate("lyricsCacheEditor.editAsLineHint"),
               },
               translate("lyricsCacheEditor.editAsLine")
@@ -178,7 +182,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
                 type: "button",
                 className: "ivlyrics-cache-edit-shift-button",
                 onClick: () => shiftLinesDownFrom(pronunciationLines, index, onPronunciationChange, slotsWithoutLinesFrom(index)),
-                disabled: isSaving || index >= expectedLineCount - 1,
+                disabled: editingDisabled || index >= expectedLineCount - 1,
                 title: translate("lyricsCacheEditor.shiftDown"),
                 "aria-label": translate("lyricsCacheEditor.shiftDown"),
               },
@@ -207,7 +211,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
                 value: entry.parts[unitIndex] ?? "",
                 style: { width: unitInputWidth(entry.parts[unitIndex] || unit.text) },
                 onChange: (event) => updateUnit(index, unitIndex, event.target.value),
-                disabled: isSaving,
+                disabled: editingDisabled,
                 spellCheck: false,
                 "aria-label": `${translate("menu.pronunciation")} ${unit.text}`,
               })
@@ -285,6 +289,25 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
           : react.createElement(
             "div",
             { className: "ivlyrics-cache-edit-content" },
+            react.createElement(
+              "label",
+              { className: "ivlyrics-cache-edit-protection" },
+              react.createElement(
+                "span",
+                { className: "ivlyrics-cache-edit-protection-copy" },
+                react.createElement("strong", null, translate("lyricsCacheEditor.protectEdits")),
+                react.createElement("span", { id: "ivlyrics-cache-edit-protection-hint" }, translate("lyricsCacheEditor.protectEditsHint"))
+              ),
+              react.createElement("input", {
+                type: "checkbox",
+                role: "switch",
+                checked: protectManualEdits,
+                disabled: editingDisabled,
+                "aria-label": translate("lyricsCacheEditor.protectEdits"),
+                "aria-describedby": "ivlyrics-cache-edit-protection-hint",
+                onChange: (event) => onProtectionChange(event.target.checked),
+              })
+            ),
             react.createElement(
               "div",
               { className: "ivlyrics-cache-edit-status" },
@@ -422,7 +445,7 @@ export function createLyricsCacheEditModal({ react, translate, readPronunciation
             type: "button",
             className: "ivlyrics-cache-edit-button primary",
             onClick: onSave,
-            disabled: isLoading || isSaving,
+            disabled: isLoading || editingDisabled,
           },
           isSaving
             ? translate("lyricsCacheEditor.saving")

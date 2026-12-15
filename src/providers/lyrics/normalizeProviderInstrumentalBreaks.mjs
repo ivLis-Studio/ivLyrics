@@ -199,6 +199,10 @@ export function createProviderInstrumentalBreakNormalizer(readMarkers) {
         if (line.originalText !== undefined) {
             normalizedLine.originalText = marker;
         }
+        // Sync offsets index the marker, as they do for an unrepaired row.
+        if (line.sourceText !== undefined) {
+            normalizedLine.sourceText = marker;
+        }
         if (resolvedEndTime !== null) {
             normalizedLine.endTime = resolvedEndTime;
         }

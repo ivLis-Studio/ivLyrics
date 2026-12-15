@@ -3,6 +3,7 @@ import { bundleInitializer } from "./fixtures/initializer-bundle.mjs";
 import { createLyricsProviderCandidateLoader } from "#ivlyrics/providers/lyrics/loadLyricsProviderCandidate.mjs";
 import { LYRICS_TYPES, SYNC_DATA_RENDERER_VERSION } from "#ivlyrics/providers/lyrics/lyricsProviderTypes.mjs";
 import { readPageLyricsSource, writePageLyricsSource } from "#ivlyrics/lyrics/pageLyricsSourceCache.mjs";
+import { foldLyricsResultRadicals } from "#ivlyrics/lyrics/lyricRadicals.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -700,6 +701,24 @@ test('unspaced Japanese words retain the original text', async () => {
     }] } } });
     await h.lookup(info); await flush();
     assert.equal(h.writes[0].value.karaoke[0].syllables.map(word => word.text).join(''), 'テスト歌詞');
+});
+
+test('word timing for lyrics with a radical reaches the folded rows every surface shows', async () => {
+    const h = createProvider({ hold: true, text: '還る切符が\u2F9Cりない' });
+    const result = await h.lookup(info); await flush();
+    // The lyrics lookup publishes these rows with the radical folded.
+    const shown = foldLyricsResultRadicals(result);
+    let snapshot = { trackUri: info.uri, provider: 'lrcred', rawResult: shown, displayLyrics: shown.synced,
+        lyricsType: 'synced', revision: 1 };
+    h.window.LyricsService.getLyricsSnapshot = () => snapshot;
+    h.window.LyricsService.publishLyricsSnapshot = value => { snapshot = value; };
+    delete h.window.lyricContainer;
+    h.gates[0].resolve(); await flush();
+    assert.equal(snapshot.timingUpgradeApplied, true);
+    assert.equal(snapshot.displayLyrics[0].syllables.map(word => word.text).join('|'), '還る切符が足りない');
+    assert.equal(snapshot.rawResult.karaoke[0].text, '還る切符が足りない');
+    assert.equal(h.writes[0].value.karaokeSource, 'lrcred', 'the provider cache keeps the timing');
+    assert.deepEqual(h.statuses.map(status => status.phase), ['generating', 'complete']);
 });
 
 for (const [name, response] of [

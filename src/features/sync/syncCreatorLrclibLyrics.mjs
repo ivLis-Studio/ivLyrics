@@ -1,9 +1,9 @@
 import {
-	doesSyncCreatorLrclibSourceMatchShape, getSyncCreatorLrclibTextShape, getSyncCreatorLyricsFingerprintFromText,
+	doesSyncCreatorLrclibSourceMatchShape, getSyncCreatorLrclibTextShape, normalizeSyncCreatorLrclibText,
 	isCompleteSyncCreatorLrclibSource,
 	normalizeSyncCreatorLrclibId,
 } from './lrclibSyncSource.mjs';
-import { normalizeSyncCreatorStandaloneParentheticalLines } from './syncCreatorLyricText.mjs';
+import { getSyncCreatorRowSourceText, normalizeSyncCreatorStandaloneParentheticalLines } from './syncCreatorLyricText.mjs';
 import { fingerprintSyncDataLyricsText } from './syncLyricSourceShape.mjs';
 
 const SYNC_CREATOR_LRC_METADATA_LINE_REGEX = /^\s*\[(?:ar|al|ti|au|length|by|offset|re|ve):[^\]]*\]\s*$/i;
@@ -21,6 +21,8 @@ export const extractLyricsText = (lyricsSource) => {
 	if (Array.isArray(lyricsSource)) {
 		text = lyricsSource.map(line => {
 			if (typeof line === 'string') return line;
+			const sourceText = getSyncCreatorRowSourceText(line);
+			if (sourceText) return sourceText;
 			if (line.originalText && typeof line.originalText === 'string' && line.originalText.trim().length > 0) return line.originalText;
 			if (line.text) return typeof line.text === 'string' ? line.text : '';
 			return '';
@@ -73,8 +75,8 @@ export const buildLrclibSyncSource = (candidate) => {
 	const comparableText = comparableLines.join('\n');
 	const lineCharCounts = comparableLines
 		.map(line => Array.from(line).length);
-	const preferredLyricsSource = candidate.preferredLyricsSource
-		|| (candidate.syncedLyrics ? 'synced' : (candidate.plainLyrics ? 'plain' : 'unknown'));
+	const preferredLyricsSource = candidate.preferredLyricsSource === 'plain' && candidate.plainLyrics
+		? 'plain' : (candidate.syncedLyrics ? 'synced' : 'plain');
 
 	return {
 		provider: 'lrclib',
@@ -94,6 +96,7 @@ export const buildLrclibSyncSource = (candidate) => {
 
 export const buildSyntheticLrclibResult = (candidate) => {
 	const text = getLrclibCandidateText(candidate);
+	const source = buildLrclibSyncSource(candidate);
 	const lines = buildLineObjectsFromText(text);
 	const timedSource = String(candidate?.syncedLyrics || '').split('\n')
 		.filter(line => stripLrclibTimestamp(line));
@@ -107,15 +110,15 @@ export const buildSyntheticLrclibResult = (candidate) => {
 		? timedLines : lines;
 	return {
 		provider: 'lrclib',
-		lrclibSource: buildLrclibSyncSource(candidate),
-		synced: candidate?.preferredLyricsSource === 'synced' ? syncedLines : null,
+		lrclibSource: source,
+		synced: source?.preferredLyricsSource === 'synced' ? syncedLines : null,
 		unsynced: lines
 	};
 };
 
 // One LRCLIB entry can carry different timed and plain texts. These find
 // the version a saved sync source was made from.
-const getLrclibRecordVariantText = (record, variant) => {
+export const getLrclibRecordVariantText = (record, variant) => {
 	const hasVariant = variant === 'synced' ? !!record?.syncedLyrics : (variant === 'plain' && !!record?.plainLyrics);
 	return hasVariant ? getLrclibCandidateText({ ...record, preferredLyricsSource: variant }) : '';
 };
@@ -178,13 +181,11 @@ export const buildLrclibSearchCandidate = (candidate, index, sourceLabel, track)
 	};
 };
 
-export function getSyncCreatorLrclibCandidateVariants(candidates, shape) {
+export function getSyncCreatorLrclibCandidateVariants(candidates, lyricsText) {
+	const text = normalizeSyncCreatorLrclibText(lyricsText);
 	return new Map(candidates.map(candidate => [
 		candidate,
-		['synced', 'plain'].filter(variant => {
-			const text = getLrclibRecordVariantText(candidate, variant);
-			return !!text && getSyncCreatorLyricsFingerprintFromText(text) === shape.lyricsFingerprint;
-		}),
+		['synced', 'plain'].filter(variant => text && normalizeSyncCreatorLrclibText(getLrclibRecordVariantText(candidate, variant)) === text),
 	]));
 }
 
@@ -199,33 +200,21 @@ function resolveSyncCreatorLrclibSource({
 		persistedLrclibSource?.lrclibId,
 		loadedId
 	].map(normalizeSyncCreatorLrclibId).find(Boolean) || '';
-	const selectedCandidate = lrclibCandidates.find(candidate => (
-		desiredLrclibId
-			? normalizeSyncCreatorLrclibId(candidate?.id ?? candidate?.lrclibId) === desiredLrclibId
-			: candidate?.candidateKey === selectedLrclibCandidateKey
-	)) || null;
-	// The source has to describe the text these timings are on. One LRCLIB
-	// entry can carry different timed and plain texts, and a source taken
-	// from an imported file or an older submission may name the other one.
-	let resolvedSource = knownLrclibSources
-		.find(source => doesSyncCreatorLrclibSourceMatchShape(source, lyricsTextLrclibShape)) || null;
-	const selectedCandidateId = normalizeSyncCreatorLrclibId(selectedCandidate?.id ?? selectedCandidate?.lrclibId);
-	if (selectedCandidate && (!resolvedSource || normalizeSyncCreatorLrclibId(resolvedSource.lrclibId) === selectedCandidateId)) {
-		const matchingVariants = lrclibCandidateVariantsForLyrics.get(selectedCandidate) || [];
-		const labeledVariant = resolvedSource?.preferredLyricsSource || selectedCandidate.preferredLyricsSource;
-		const variant = matchingVariants.includes(labeledVariant) ? labeledVariant : (matchingVariants[0] || '');
-		if (variant) {
-			resolvedSource = resolvedSource
-				? { ...resolvedSource, preferredLyricsSource: variant }
-				: buildLrclibSyncSource({ ...selectedCandidate, preferredLyricsSource: variant });
-		}
-	}
-	// Lyrics that no known source describes keep the earlier fallback.
-	if (!resolvedSource) {
-		resolvedSource = knownLrclibSources.find(isCompleteSyncCreatorLrclibSource)
-			|| buildLrclibSyncSource(selectedCandidate);
-	}
-	return resolvedSource;
+	const resolvedSource = knownLrclibSources.find(source => normalizeSyncCreatorLrclibId(source?.lrclibId) === desiredLrclibId
+		&& doesSyncCreatorLrclibSourceMatchShape(source, lyricsTextLrclibShape)) || null;
+	const matchingCandidates = lrclibCandidates.filter(candidate => lrclibCandidateVariantsForLyrics.get(candidate)?.length
+		&& (desiredLrclibId
+			? normalizeSyncCreatorLrclibId(candidate.id ?? candidate.lrclibId) === desiredLrclibId
+			: candidate.candidateKey === selectedLrclibCandidateKey));
+	const selectedCandidate = matchingCandidates.find(candidate => candidate.candidateKey === selectedLrclibCandidateKey)
+		|| matchingCandidates[0];
+	if (!selectedCandidate) return resolvedSource;
+	const matchingVariants = lrclibCandidateVariantsForLyrics.get(selectedCandidate);
+	const labeledVariant = resolvedSource?.preferredLyricsSource || selectedCandidate.preferredLyricsSource;
+	const variant = matchingVariants.includes(labeledVariant) ? labeledVariant : matchingVariants[0];
+	return resolvedSource
+		? { ...resolvedSource, preferredLyricsSource: variant }
+		: buildLrclibSyncSource({ ...selectedCandidate, preferredLyricsSource: variant });
 }
 
 export function attachSyncCreatorLrclibSource(data, { provider, ...selection }) {

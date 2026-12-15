@@ -133,13 +133,14 @@ test('the painter writes an unrounded fill on every display frame', () => {
 test('bounce values follow the frame and are removed after release or detach', () => {
   const harness = createHarness();
   const { paintKaraokeLiveEntry, KaraokeLivePainter } = harness.context.api;
-  const { entry, elements } = createLiveFixture(harness, { bounce: true });
+  const { entry, elements, pause } = createLiveFixture(harness, { bounce: true });
   paintKaraokeLiveEntry(entry, 120);
   assert.ok(Number.parseFloat(elements[0].values.get('--karaoke-bounce-y')) < 0);
   assert.ok(Number.parseFloat(elements[0].values.get('--karaoke-bounce-scale')) > 1);
   paintKaraokeLiveEntry(entry, 3000);
   assert.equal(elements[0].values.has('--karaoke-bounce-y'), false, 'a settled glyph has no transform values');
-  paintKaraokeLiveEntry(entry, 450);
+  pause(1450);
+  paintKaraokeLiveEntry(entry, 3016);
   assert.ok(elements[1].values.has('--karaoke-bounce-y'));
   KaraokeLivePainter.entries.add(entry);
   KaraokeLivePainter.release(entry);
@@ -199,6 +200,35 @@ test('the live clock samples playback at the display frame timestamp', () => {
   assert.equal(clock.getDiscretePosition(), 4190, 'React state rounds the initial position with the stored global offset');
 });
 
+test('frame alignment follows the clock rate and stays on the new side of a seek', () => {
+  let snapshot = { position: 5010, isPlaying: true, sampledAt: 1012, positionRate: 1.25, playbackRate: 1.2 };
+  const clock = createLyricsViewClock({
+    getSnapshot: () => snapshot,
+    getDelay: () => 0,
+    getPronunciationLead: () => 0,
+    readGlobalOffset: () => 0,
+  });
+  assert.equal(clock.getFrameAlignedLyricsPlaybackPosition(1000), 4995);
+  snapshot = { ...snapshot, position: 3005, positionEpochAt: 1008 };
+  assert.equal(clock.getFrameAlignedLyricsPlaybackPosition(1000), 3000);
+  snapshot = { ...snapshot, position: 3000, positionRate: 0 };
+  assert.equal(clock.getFrameAlignedLyricsPlaybackPosition(1000), 3000);
+});
+
+test('classic fill ignores a RAF older than the last commit and still paints a later backward seek', () => {
+  const harness = createHarness();
+  const { paintKaraokeLiveEntry } = harness.context.api;
+  const { entry, elements, pause } = createLiveFixture(harness);
+  const fill = () => Number.parseFloat(elements[0].values.get('--karaoke-char-fill'));
+  assert.equal(paintKaraokeLiveEntry(entry, 120), true);
+  const committedFill = fill();
+  assert.equal(paintKaraokeLiveEntry(entry, 112), false);
+  assert.equal(fill(), committedFill);
+  pause(1050);
+  assert.equal(paintKaraokeLiveEntry(entry, 128), true);
+  assert.ok(fill() < committedFill);
+});
+
 test('rows outside the visible window stop painting after their fade-out', () => {
   const rule = selector => {
     const match = styles.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*')}\\s*\\{([^}]*)\\}`));
@@ -217,7 +247,7 @@ test('rows outside the visible window stop painting after their fade-out', () =>
 test('off-window glyphs skip fill work while motion clears across a forward or backward seek', () => {
   const harness = createHarness();
   const { paintKaraokeLiveEntry } = harness.context.api;
-  const { entry, elements } = createLiveFixture(harness, { bounce: true });
+  const { entry, elements, pause } = createLiveFixture(harness, { bounce: true });
   let fillReads = 0;
   // Count the same reads as the live painter without changing its fill curve.
   for (const unit of entry.units.values()) {
@@ -236,9 +266,11 @@ test('off-window glyphs skip fill work while motion clears across a forward or b
   paintKaraokeLiveEntry(entry, 3008);
   assert.equal(fillReads, 0);
 
-  paintKaraokeLiveEntry(entry, 420);
+  pause(1420);
+  paintKaraokeLiveEntry(entry, 3016);
   assert.ok(elements[1].values.has('--karaoke-bounce-y'));
-  paintKaraokeLiveEntry(entry, -20);
+  pause(980);
+  paintKaraokeLiveEntry(entry, 3032);
   assert.equal(elements[1].values.has('--karaoke-bounce-y'), false);
 });
 

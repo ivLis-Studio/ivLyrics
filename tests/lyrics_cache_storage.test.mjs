@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createLyricsCache } from "#ivlyrics/lyrics/createLyricsCache.mjs";
 import { DATABASE_BACKUP_RECEIPT_KEY } from "#ivlyrics/core/indexedDbBackupReceipt.mjs";
+import { createTranslator } from "#ivlyrics/lyrics/createTranslator.mjs";
+import { getTranslationEditContext } from "#ivlyrics/lyrics/translationEditProtection.mjs";
+import { buildRecordSlots } from "#ivlyrics/lyrics/pronunciationSlotFormat.mjs";
 
 function createCacheFixture({ clearGate, onInvalidating, onInvalidated } = {}) {
     const stores = new Map(["lyrics", "translations", "metadata", "youtube", "sync", "tmi"]
@@ -59,9 +62,11 @@ function createCacheFixture({ clearGate, onInvalidating, onInvalidated } = {}) {
             let read = false;
             let settled = false;
             const pending = new Map();
+            const deleted = new Set();
             const complete = () => {
                 if (settled) return;
                 settled = true;
+                for (const key of deleted) records.delete(key);
                 for (const [key, record] of pending) records.set(key, record);
                 tx.oncomplete?.();
             };
@@ -87,6 +92,26 @@ function createCacheFixture({ clearGate, onInvalidating, onInvalidated } = {}) {
                             pending.set(record.cacheKey ?? record.trackId, structuredClone(record));
                             if (!read) queueMicrotask(complete);
                         },
+                        delete(key) {
+                            deleted.add(key);
+                            if (!read) queueMicrotask(complete);
+                        },
+                        openCursor(range) {
+                            read = true;
+                            const request = {};
+                            const keys = [...records.keys()].filter(key => !range || (key >= range.lower && key < range.upper));
+                            const next = () => queueMicrotask(() => {
+                                const key = keys.shift();
+                                request.result = key === undefined ? null : {
+                                    primaryKey: key, value: records.get(key),
+                                    delete: () => deleted.add(key), continue: next,
+                                };
+                                request.onsuccess({ target: request });
+                                if (key === undefined) complete();
+                            });
+                            next();
+                            return request;
+                        },
                     };
                 },
             };
@@ -104,6 +129,7 @@ function createCacheFixture({ clearGate, onInvalidating, onInvalidated } = {}) {
             },
         }),
         getPersistentStorage: () => undefined,
+        getKeyRange: () => ({ bound: (lower, upper) => ({ lower, upper }) }),
         onInvalidating, onInvalidated,
         debug: () => {},
     });
@@ -326,6 +352,107 @@ test("cache edits commit together and newer automatic results cannot replace the
     assert.deepEqual(await cache.getTranslation("track", "ko", false, "provider", "meaning"), entries[1].data);
     assert.equal(await cache.setTranslation("track", "ko", true, automated, "provider", "reading"), true);
     assert.deepEqual(await cache.getTranslation("track", "ko", true, "provider", "reading"), automated);
+});
+
+test("protected manual records survive expiry and eviction and participate in intentional cache clears", async () => {
+    const { cache } = createCacheFixture();
+    const editContext = getTranslationEditContext([{ text: "One" }], "lrclib", "en");
+    const before = null;
+    const after = { phonetic: [null], translation: [{ text: "수정" }] };
+    const save = (trackId, change, entries = []) =>
+        cache.setTranslations(trackId, "ko", "lrclib", entries, undefined, { editContext, protection: change });
+    assert.equal(await save("track", { before, after }), true);
+    assert.equal(await save("other", { before, after }), true);
+    const ordinaryEdit = { isPhonetic: false, sourceHash: "hash", data: { translation: ["older edit"] } };
+    assert.equal(await save("track", { before, after: null }, [ordinaryEdit]), false, "an obsolete editor cannot disable protection or write its old rows");
+    assert.equal(await cache.getTranslation("track", "ko", false, "lrclib", "hash"), null);
+    cache.EXPIRY.translation = -1;
+    await cache.cleanup();
+    cache.MAX_TOTAL_BYTES = 0;
+    await cache._enforceSizeLimit();
+    assert.deepEqual(await cache.getProtectedTranslationEdits("track", "ko", editContext), after);
+    assert.equal(await cache.clearTranslationForTrack("track"), true);
+    assert.equal(await cache.getProtectedTranslationEdits("track", "ko", editContext), null);
+    assert.deepEqual(await cache.getProtectedTranslationEdits("other", "ko", editContext), after);
+    assert.equal(await cache.clearAll(), true);
+    assert.equal(await cache.getProtectedTranslationEdits("other", "ko", editContext), null);
+});
+
+test("regeneration with another AI provider merges only protected rows, including empty rows and unit pronunciation", async () => {
+    const { cache } = createCacheFixture();
+    const lyrics = [{ text: "日" }, { text: "本" }, { text: "語" }];
+    const request = { trackId: "track", provider: "lrclib", sourceLang: "ja", text: "日\n本\n語" };
+    const editContext = getTranslationEditContext(lyrics, request.provider, request.sourceLang);
+    const after = {
+        phonetic: [{ text: "니", parts: ["니"] }, { text: "혼" }, null],
+        translation: [{ text: "" }, null, { text: "내 번역" }],
+    };
+    assert.equal(await cache.setTranslations("track", "ko", "lrclib", [], undefined, {
+        editContext, protection: { before: null, after },
+    }), true);
+
+    let target = "ko";
+    const supplies = count => ({
+        getTranslationStyle: () => count === 1 ? "natural" : "literal",
+        async translateLyrics({ wantSmartPhonetic, onLine }) {
+            onLine?.(0, "unprotected preview");
+            return wantSmartPhonetic
+                ? { phonetic: ["a", "b", `c${count}`], slots: buildRecordSlots(3, [["a"], ["b"], [`c${count}`]]) }
+                : { translation: [count === 2 ? "" : "one", `two${count}`, "three"] };
+        },
+    });
+    let manager = supplies(1);
+    const translator = createTranslator({
+        LocalLanguageConverter: class {},
+        cache,
+        getAIManager: () => manager,
+        getTargetLanguage: () => target,
+        getPronunciationNotation: () => "translation",
+        getPronunciationSlots: () => null,
+        getApiTracker: () => null,
+        debug() {},
+    });
+    const regenerate = (options = {}) => translator.callGemini({
+        ...request, editContext, ignoreCache: true, onLine: () => assert.fail("unmerged preview"), ...options,
+    });
+    assert.deepEqual((await regenerate()).translation, ["", "two1", "내 번역"]);
+    manager = supplies(2);
+    assert.deepEqual((await regenerate()).translation, ["", "two2", "내 번역"]);
+    const phonetic = await regenerate({ wantSmartPhonetic: true });
+    assert.deepEqual(phonetic.phonetic, ["니", "혼", "c2"]);
+    assert.deepEqual(phonetic.slots.lines, [["니"], null, ["c2"]]);
+    const reloaded = await regenerate({ ignoreCache: false });
+    assert.deepEqual(reloaded.translation, ["", "two2", "내 번역"]);
+    const providerTwo = manager;
+    manager = { ...manager, translateLyrics: async () => ({ translation: ["wrong row count"] }) };
+    const savedWarn = console.warn;
+    try {
+        console.warn = () => {};
+        await assert.rejects(regenerate(), /Incomplete lyric regeneration/);
+    } finally {
+        console.warn = savedWarn;
+    }
+    assert.deepEqual((await regenerate({ ignoreCache: false })).translation, ["", "two2", "내 번역"]);
+    manager = providerTwo;
+
+    const otherLyrics = [{ text: "別" }, ...lyrics.slice(1)];
+    const otherText = "別\n本\n語";
+    for (const mismatch of [
+        { trackId: "other" },
+        { provider: "spotify", editContext: getTranslationEditContext(lyrics, "spotify", "ja") },
+        { sourceLang: "zh", editContext: getTranslationEditContext(lyrics, "lrclib", "zh") },
+        { text: otherText, editContext: getTranslationEditContext(otherLyrics, "lrclib", "ja") },
+    ]) {
+        assert.deepEqual((await regenerate({ ...mismatch, onLine: null })).translation, ["", "two2", "three"]);
+    }
+    target = "en";
+    assert.deepEqual((await regenerate({ onLine: null })).translation, ["", "two2", "three"]);
+    target = "ko";
+    assert.equal(await cache.setTranslations("track", "ko", "lrclib", [], undefined, {
+        editContext, protection: { before: after, after: null },
+    }), true);
+    manager = supplies(3);
+    assert.deepEqual((await regenerate({ onLine: null })).translation, ["one", "two3", "three"]);
 });
 
 test("retains the existing cache keys and values for all persisted supplement types", async () => {

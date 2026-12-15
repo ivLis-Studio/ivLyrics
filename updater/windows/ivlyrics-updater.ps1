@@ -142,7 +142,8 @@ function Start-IvLyricsUpdate {
         Write-UpdaterLog "Downloading official installer."
         Save-IvLyricsInstaller -DestinationPath $installerPath
 
-        Write-UpdaterLog "Running installer."
+        # Use the same installer for app updates and compiler repair, including same-version runs.
+        Write-UpdaterLog "Running installer and checking the Windows GPU shader compiler."
         if ($profileConfig) {
             $env:SPICETIFY_CONFIG = $ProfileDirectory
         }

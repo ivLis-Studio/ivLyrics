@@ -626,9 +626,46 @@ function Unregister-IvLyricsUpdaterProtocol {
     return -not $cleanupFailed
 }
 
+function Remove-IvLyricsDxcRuntime {
+    $stateDir = Join-Path $env:LOCALAPPDATA "ivLyrics/Dxc"
+    $manifest = Join-Path $stateDir "installed.json"
+    if (-not [IO.File]::Exists($manifest)) { return }
+
+    $lock = $null
+    try {
+        $lock = [IO.FileStream]::new((Join-Path $stateDir "install.lock"), [IO.FileMode]::OpenOrCreate,
+            [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
+        if (-not [IO.File]::Exists($manifest)) { return }
+        $owned = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($manifest)) -ErrorAction Stop
+        foreach ($entry in $owned) {
+            $dll = [string]$entry.Path
+            if (-not [IO.Path]::IsPathRooted($dll) -or
+                [IO.Path]::GetFileName($dll) -notin @("dxcompiler.dll", "dxil.dll") -or
+                $dll -match '(?:^|[\\/])(?:WindowsApps|SpotifyAB\.SpotifyMusic[^\\/]*)(?:[\\/]|$)' -or
+                $entry.SHA256 -notmatch '\A[0-9a-f]{64}\z') { continue }
+            if (-not [IO.File]::Exists($dll)) { continue }
+            $file = Get-Item -LiteralPath $dll -Force -ErrorAction Stop
+            # A Spotify update or another installer can replace our copy.
+            if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $file.LastWriteTimeUtc.Ticks.ToString() -ne $entry.LastWrite -or
+                (Get-FileHash -LiteralPath $dll -Algorithm SHA256 -ErrorAction Stop).Hash -ine $entry.SHA256) { continue }
+            Remove-Item -LiteralPath $dll -ErrorAction Stop
+        }
+        Remove-Item -LiteralPath $manifest -ErrorAction Stop
+    }
+    catch {
+        $message = $_.Exception.Message -replace '\s*\r?\n\s*', ' '
+        Write-SubStep "Could not remove the Windows GPU shader compiler. Close Spotify and retry. $message" "warning"
+    }
+    finally {
+        if ($lock) { $lock.Dispose() }
+    }
+}
+
 function Remove-IvLyricsInstallation {
     # Check if ivLyrics is installed
     if (-not (Test-IvLyricsInstalled)) {
+        Remove-IvLyricsDxcRuntime
         Write-Section "REMOVING UPDATER"
         Write-Step 1 1 "Removing updater protocol..." "running"
         if (-not (Unregister-IvLyricsUpdaterProtocol)) {
@@ -678,6 +715,7 @@ function Remove-IvLyricsInstallation {
     Write-Section "REMOVING CONFIGURATION"
     Write-Step 2 4 "Updating Spicetify configuration..." "running"
     Remove-IvLyricsSpicetifyConfiguration
+    Remove-IvLyricsDxcRuntime
 
     # Step 3: Remove updater protocol
     Write-Section "REMOVING UPDATER"

@@ -1,5 +1,6 @@
 import { segmentGraphemes, segmentRanges } from "#ivlyrics/lyrics/LyricsWordSegmenter.js";
 import { createMotionLyricColors } from "./motionLyricColors.mjs";
+import { analysisPunches } from "./motionPulses.mjs";
 
 const PSEUDO_KARAOKE_SOURCES = new Set(["audio-analysis-pseudo", "spotify-audio-analysis", "line-timing-pseudo"]);
 
@@ -412,5 +413,8 @@ export const pulsesInMs = (analysis) => {
 	const times = analysis?.pulses?.times;
 	const strengths = analysis?.pulses?.strengths;
 	if (!times?.length || !strengths?.length) return null;
-	return { times: Float64Array.from(times, (seconds) => seconds * 1000), strengths: Float32Array.from(strengths) };
+	const ms = Float64Array.from(times, (seconds) => seconds * 1000);
+	const levels = Float32Array.from(strengths);
+	// What moves on screen follows the energy around each beat (motionPulses.mjs).
+	return { times: ms, strengths: levels, punches: analysisPunches(ms, levels), source: "analysis" };
 };
