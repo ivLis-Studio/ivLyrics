@@ -1,28 +1,10 @@
 import { createTrackRevisions } from "../core/trackRevisions.mjs";
 import { waitForMarketplaceLyricsProviderChanges } from "../features/marketplace/marketplaceRuntime.mjs";
+import { foldLyricsResultRadicals } from "./lyricRadicals.mjs";
 
 export const LYRICS_PROVIDER_SELECTION_CHANGED = "ivLyrics:lyrics-provider-selection-changed";
 
 export const supersededLyricsRequest = uri => ({ uri, error: 'Lyrics request superseded', stale: true });
-
-// Kangxi and CJK radicals look like ordinary kanji but are different code points
-// (e.g. U+2F9C vs U+8DB3), so tokenizers, furigana and translation skip them.
-// NFKC maps each one to the unified ideograph, so lengths and offsets are unchanged.
-const RADICAL_CHARS = /[⺀-⻿⼀-⿟]/g;
-const TEXT_KEYS = new Set(["text", "originalText"]);
-
-export function foldRadicalsInLyrics(node, depth = 0) {
-    if (!node || typeof node !== "object" || depth > 6) return node;
-    for (const key of Array.isArray(node) ? node.keys() : Object.keys(node)) {
-        const value = node[key];
-        if (typeof value === "string") {
-            if (TEXT_KEYS.has(key)) node[key] = value.replace(RADICAL_CHARS, ch => ch.normalize("NFKC"));
-        } else {
-            foldRadicalsInLyrics(value, depth + 1);
-        }
-    }
-    return node;
-}
 
 export function createLyricsProviderLookup(host, requests) {
     // Older consumers still pass the provider and mode positions.
@@ -33,13 +15,13 @@ export function createLyricsProviderLookup(host, requests) {
             const revision = requests.getRevision(uri);
             if (!await pendingChange || revision !== requests.getRevision(uri)) return supersededLyricsRequest(uri);
         }
-        return foldRadicalsInLyrics(await requests.request({
+        return requests.request({
             info,
             forcedProviderId,
             signal,
             getSnapshot: uri => this.getLyricsSnapshot(uri),
             publishSnapshot: update => this.publishLyricsSnapshot(update),
-        }));
+        });
     };
 }
 
@@ -145,8 +127,11 @@ export function createLyricsProviderRequests(getManager, onManagerChange = () =>
                 ? manager.getLyrics(info, forcedProviderId, { isCurrent, signal: controller?.signal })
                 : stale());
             const promise = Promise.race([lookup, retired])
-                .then(result => {
+                .then(providerResult => {
                     if (!isCurrent()) return stale();
+                    // Fold before publishing, so every surface reads the same rows.
+                    // The provider and its cache keep the provider's text.
+                    const result = foldLyricsResultRadicals(providerResult);
                     if (trackUri && result && !result.error
                         && (!result.uri || result.uri === trackUri) && getSnapshot(trackUri) === initialSnapshot) {
                         const published = publishSnapshot({

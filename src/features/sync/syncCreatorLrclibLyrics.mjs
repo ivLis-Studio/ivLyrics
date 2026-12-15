@@ -3,7 +3,7 @@ import {
 	isCompleteSyncCreatorLrclibSource,
 	normalizeSyncCreatorLrclibId,
 } from './lrclibSyncSource.mjs';
-import { normalizeSyncCreatorStandaloneParentheticalLines } from './syncCreatorLyricText.mjs';
+import { getSyncCreatorRowSourceText, normalizeSyncCreatorStandaloneParentheticalLines } from './syncCreatorLyricText.mjs';
 import { fingerprintSyncDataLyricsText } from './syncLyricSourceShape.mjs';
 
 const SYNC_CREATOR_LRC_METADATA_LINE_REGEX = /^\s*\[(?:ar|al|ti|au|length|by|offset|re|ve):[^\]]*\]\s*$/i;
@@ -21,6 +21,8 @@ export const extractLyricsText = (lyricsSource) => {
 	if (Array.isArray(lyricsSource)) {
 		text = lyricsSource.map(line => {
 			if (typeof line === 'string') return line;
+			const sourceText = getSyncCreatorRowSourceText(line);
+			if (sourceText) return sourceText;
 			if (line.originalText && typeof line.originalText === 'string' && line.originalText.trim().length > 0) return line.originalText;
 			if (line.text) return typeof line.text === 'string' ? line.text : '';
 			return '';
