@@ -18,6 +18,7 @@ export function createLyricMainContentRenderer({ react, getKaraokeLine, hasKarao
 		culturalAnnotations = [],
 		furiganaMapOverride = null,
 		charReadings = null,
+		renderLine = null,
 	}) {
 		if (isKara) {
 			return react.createElement(getKaraokeLine(), {
@@ -41,6 +42,7 @@ export function createLyricMainContentRenderer({ react, getKaraokeLine, hasKarao
 				translation: subText2,
 				culturalAnnotations,
 				renderGranularity: karaokeRenderGranularity,
+				...(renderLine ? { renderLine } : {}),
 			});
 		}
 
@@ -109,9 +111,9 @@ export function createLyricsLineBlock({
 		const hasParallelKaraokeRows = useMemo(() => isKara && hasKaraokeVocalRows(mainLine), [isKara, mainLine, settingsRevision]);
 		// Pronunciation fill: timed units for this row's pronunciation, only when
 		// they spell exactly the pronunciation shown.
-		const phoneticFillUnits = useMemo(() => isKara && karaokeRenderGranularity !== "word" && !hasParallelKaraokeRows && mainLine?.phoneticUnits
+		const phoneticFillUnits = useMemo(() => isKara && !hasParallelKaraokeRows && mainLine?.phoneticUnits
 			? getPhoneticFillUnits(mainLine?.phoneticUnits, mainLine?.phoneticText || mainLine?.phonetic)
-			: null, [isKara, karaokeRenderGranularity, hasParallelKaraokeRows, mainLine]);
+			: null, [isKara, hasParallelKaraokeRows, mainLine]);
 		const phoneticFillPosition = phoneticFillUnits ? position : 0;
 		const phoneticFillClock = phoneticFillUnits ? liveClock : null;
 		const phoneticFillActive = phoneticFillUnits ? isActive : false;
@@ -160,6 +162,36 @@ export function createLyricsLineBlock({
 			handleClick(event);
 		}, [handleClick, seekTime]);
 
+		const renderMainParagraph = useCallback((mainContent) => react.createElement(
+			"p", paragraphProps,
+			singleLineScroll && !shouldRenderInterlude
+				? react.createElement("span", {
+					className: "ivlyrics-vinyl-lyric-scroll-content",
+					...(mainHtml ? { dangerouslySetInnerHTML: { __html: mainHtml } } : {}),
+				}, mainHtml ? null : mainContent)
+				: mainContent
+		), [paragraphProps, singleLineScroll, shouldRenderInterlude, mainHtml]);
+		const pronunciation = useMemo(() =>
+			!shouldRenderInterlude && !hasParallelKaraokeRows && (phoneticFillUnits ? renderPhoneticFillSubLine(
+				phoneticFillUnits, phoneticFillPosition, phoneticFillActive, phoneticFillClock,
+				subCopyText ? createCopyHandler(subCopyText, subCopySuccessKey, subCopyFailureKey) : null,
+				singleLineScroll
+			) : renderLyricSubLine(
+				"lyrics-lyricsContainer-LyricsLine-phonetic", subText,
+				subCopyText ? createCopyHandler(subCopyText, subCopySuccessKey, subCopyFailureKey) : null,
+				singleLineScroll, culturalAnnotationsByTarget.sub
+			)),
+			[shouldRenderInterlude, hasParallelKaraokeRows, subText,
+				phoneticFillUnits, phoneticFillPosition, phoneticFillActive, phoneticFillClock,
+				subCopyText, subCopySuccessKey, subCopyFailureKey, singleLineScroll,
+				culturalAnnotationsByTarget.sub, settingsRevision]);
+		const karaokeOwnsPronunciation = isKara && !shouldRenderInterlude && !hasParallelKaraokeRows;
+		// Keep the paragraph and its optional sibling in the same render as
+		// the asynchronously loaded word readings.
+		const renderKaraokeLine = useCallback((content, hasWordReadings) => react.createElement(
+			react.Fragment, null, renderMainParagraph(content), hasWordReadings ? null : pronunciation
+		), [renderMainParagraph, pronunciation]);
+
 		// Moving the row changes its outer style, not its text tree. Keep the
 		// paragraph and supplements mounted with the same element identities.
 		const mainContent = useMemo(() => shouldRenderInterlude
@@ -182,35 +214,17 @@ export function createLyricsLineBlock({
 				subText,
 				subText2,
 				culturalAnnotations: displayedCulturalAnnotations,
+				...(karaokeOwnsPronunciation ? { renderLine: renderKaraokeLine } : {}),
 				...(furiganaMapOverride instanceof Map ? { furiganaMapOverride } : null),
 				...(charReadings instanceof Map ? { charReadings } : null),
 			}), [shouldRenderInterlude, shouldShowInterlude, interludeInfo, settingsRevision,
 			furiganaMapOverride, charReadings,
 			isKara, karaokeRenderGranularity, mainText, mainLine, position, liveClock, isActive,
 			isEffectFocused, isEffectLive,
-			subText, subText2, displayedCulturalAnnotations]);
-		const renderedMainContent = useMemo(() => singleLineScroll && !shouldRenderInterlude
-			? react.createElement(
-				"span",
-				{
-					className: "ivlyrics-vinyl-lyric-scroll-content",
-					...(mainHtml ? { dangerouslySetInnerHTML: { __html: mainHtml } } : {}),
-				},
-				mainHtml ? null : mainContent
-			)
-			: mainContent, [singleLineScroll, shouldRenderInterlude, mainHtml, mainContent]);
-		const paragraph = useMemo(() => react.createElement("p", paragraphProps, renderedMainContent),
-			[paragraphProps, renderedMainContent]);
+			subText, subText2, displayedCulturalAnnotations, karaokeOwnsPronunciation, renderKaraokeLine]);
+		const paragraph = useMemo(() => karaokeOwnsPronunciation ? mainContent : renderMainParagraph(mainContent),
+			[karaokeOwnsPronunciation, mainContent, renderMainParagraph]);
 		const supplements = useMemo(() => [
-			!shouldRenderInterlude && !hasParallelKaraokeRows && (phoneticFillUnits ? renderPhoneticFillSubLine(
-				phoneticFillUnits, phoneticFillPosition, phoneticFillActive, phoneticFillClock,
-				subCopyText ? createCopyHandler(subCopyText, subCopySuccessKey, subCopyFailureKey) : null,
-				singleLineScroll
-			) : renderLyricSubLine(
-				"lyrics-lyricsContainer-LyricsLine-phonetic", subText,
-				subCopyText ? createCopyHandler(subCopyText, subCopySuccessKey, subCopyFailureKey) : null,
-				singleLineScroll, culturalAnnotationsByTarget.sub
-			)),
 			!shouldRenderInterlude && !hasParallelKaraokeRows && renderLyricSubLine(
 				"lyrics-lyricsContainer-LyricsLine-translation", subText2,
 				subText2CopyText ? createCopyHandler(subText2CopyText, subText2CopySuccessKey, subText2CopyFailureKey) : null,
@@ -224,9 +238,7 @@ export function createLyricsLineBlock({
 					false, [], `cultural-note-${annotation.marker}`
 				);
 			}),
-		], [shouldRenderInterlude, hasParallelKaraokeRows, subText, subText2,
-			phoneticFillUnits, phoneticFillPosition, phoneticFillActive, phoneticFillClock,
-			subCopyText, subCopySuccessKey, subCopyFailureKey, subText2CopyText,
+		], [shouldRenderInterlude, hasParallelKaraokeRows, subText2, subText2CopyText,
 			subText2CopySuccessKey, subText2CopyFailureKey, singleLineScroll,
 			culturalAnnotationsByTarget, displayedCulturalAnnotations, settingsRevision]);
 
@@ -248,6 +260,7 @@ export function createLyricsLineBlock({
 				} : {}),
 			},
 			paragraph,
+			!karaokeOwnsPronunciation && pronunciation,
 			...supplements
 		);
 	});

@@ -203,7 +203,7 @@ export function createKaraokeTextRenderer({
 	const buildKaraokeWordElements = (
 		timedChars,
 		charElements,
-		{ position = 0, isActive = false, isComplete = false, wordTimed = false, wordRenderCache = null, presentationCache = null, elementCache = null, wordSupplementByKey = null, livePaint = false, motionStyle = null, expressiveWordStarts = null, preferWhitespaceWrap = false, charMarkers = null } = {}
+		{ position = 0, isActive = false, isComplete = false, wordTimed = false, wordRenderCache = null, presentationCache = null, elementCache = null, wordSupplementByKey = null, onWordReading = null, livePaint = false, motionStyle = null, expressiveWordStarts = null, preferWhitespaceWrap = false, charMarkers = null } = {}
 	) => {
 		if (!Array.isArray(timedChars) || !Array.isArray(charElements) || timedChars.length !== charElements.length) {
 			return charElements;
@@ -233,6 +233,7 @@ export function createKaraokeTextRenderer({
 		const timedCharCount = timedChars.length;
 		const buildWord = (wordStart, wordChildren, wordUnit, { nestedWords = null, withSupplement = true } = {}) => {
 			const supplement = withSupplement ? getWordSupplement(wordUnit) : null;
+			if (supplement?.reading) onWordReading?.();
 			// Stack mode covers the whole line: words without annotations still
 			// get the stack wrapper so their geometry matches stacked siblings.
 			// (A bare word would align by baseline while stacks align by top.)
