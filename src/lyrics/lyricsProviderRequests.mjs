@@ -1,5 +1,6 @@
 import { createTrackRevisions } from "../core/trackRevisions.mjs";
 import { waitForMarketplaceLyricsProviderChanges } from "../features/marketplace/marketplaceRuntime.mjs";
+import { foldLyricsResultRadicals } from "./lyricRadicals.mjs";
 
 export const LYRICS_PROVIDER_SELECTION_CHANGED = "ivLyrics:lyrics-provider-selection-changed";
 
@@ -126,8 +127,11 @@ export function createLyricsProviderRequests(getManager, onManagerChange = () =>
                 ? manager.getLyrics(info, forcedProviderId, { isCurrent, signal: controller?.signal })
                 : stale());
             const promise = Promise.race([lookup, retired])
-                .then(result => {
+                .then(providerResult => {
                     if (!isCurrent()) return stale();
+                    // Fold before publishing, so every surface reads the same rows.
+                    // The provider and its cache keep the provider's text.
+                    const result = foldLyricsResultRadicals(providerResult);
                     if (trackUri && result && !result.error
                         && (!result.uri || result.uri === trackUri) && getSnapshot(trackUri) === initialSnapshot) {
                         const published = publishSnapshot({

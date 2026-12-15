@@ -11,6 +11,7 @@ import { buildLrclibSyncDataParallelParts } from "./syncLrclibVocalGroups.mjs";
 import { normalizeSyncDataParallelParentheticalRanges } from "./syncRenderVocalRanges.mjs";
 import { normalizeSyncDataInlineStyleRanges, findSyncDataInlineStyleRange } from "./syncRenderInlineStyle.mjs";
 import { getSyncDataDisplayChars, getSyncDataSourceGaps } from "./lyricsWhitespace.mjs";
+import { foldLyricRadicals } from "./lyricRadicals.mjs";
 import {
     getSyncDataMilliseconds,
     normalizeSyncDataGranularity,
@@ -201,8 +202,10 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
             .map(line => Array.from(line))
             .flat();
         normalizedSyncLines = normalizeSyncDataParallelParentheticalRanges(normalizedSyncLines, fullTextChars);
-        // Rendered text shows these gaps, while every index still refers to fullTextChars.
+        // Rendered text shows these gaps and folded radicals, one character for
+        // one, while every index still refers to fullTextChars.
         const sourceGaps = getSyncDataSourceGaps(baseLyricsLines, displayLyricsLines);
+        const displayTextChars = fullTextChars.map(foldLyricRadicals);
 
         const result = [];
         const timingRepairStats = {
@@ -418,7 +421,7 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
             };
 
             // 해당 범위의 텍스트 추출 (유니코드 문자 배열에서 slice 사용)
-            const lineText = getSyncDataDisplayChars(fullTextChars, sourceGaps, lineData.start, lineData.end)
+            const lineText = getSyncDataDisplayChars(displayTextChars, sourceGaps, lineData.start, lineData.end)
                 .map(char => char.text).join('');
 
             const lineTimingRepair = lineTimingRepairs[i];
@@ -453,7 +456,7 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
 
             // 각 글자별 syllable 생성
             let syllables = [];
-            const chars = fullTextChars.slice(lineData.start, lineData.end + 1); // 유니코드 문자 지원
+            const chars = displayTextChars.slice(lineData.start, lineData.end + 1); // 유니코드 문자 지원
             const timedCharCount = Math.min(lineData.chars.length, chars.length);
             const lineGranularity = normalizeSyncDataGranularity(lineData.granularity);
             // An explicit end for the last character (a held final note). Without
@@ -554,7 +557,7 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
 
                     for (let sourceIndex = range.start; sourceIndex <= range.end; sourceIndex++) {
                         // Range joins add their own space, so no gap follows a range's last character.
-                        const char = (fullTextChars[sourceIndex] || '')
+                        const char = (displayTextChars[sourceIndex] || '')
                             + (sourceIndex < range.end ? sourceGaps[sourceIndex] || '' : '');
                         const rangeCharIndex = sourceIndex - range.start;
                         const fallbackCharStart = getSyncDataMilliseconds(part.chars[partCharIndex])
@@ -619,7 +622,7 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
             };
 
             const groupedParallelParts = buildLrclibSyncDataParallelParts(
-                lineData, fullTextChars, buildParallelPart, sourceGaps
+                lineData, displayTextChars, buildParallelPart, sourceGaps
             );
             const parallelParts = groupedParallelParts ?? (Array.isArray(lineData.parallel?.parts)
                 ? lineData.parallel.parts.map(buildParallelPart).filter(Boolean)

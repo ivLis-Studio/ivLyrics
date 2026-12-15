@@ -1,3 +1,5 @@
+import { foldLyricRadicals } from "./lyricRadicals.mjs";
+
 const LYRIC_WHITESPACE = /[\p{White_Space}\uFEFF]/gu;
 const LYRIC_NON_WHITESPACE = /[^\p{White_Space}\uFEFF]/gu;
 
@@ -48,14 +50,15 @@ export function restoreTokenWhitespace(tokens, reference) {
 
 // A lyric row can show more whitespace than its sourceText, the text that
 // sync offsets index. For each source character, this keeps the whitespace
-// shown after it. Both line lists are normalized the same way.
+// shown after it. Both line lists are normalized the same way. Radicals
+// compare folded, since a shown row folds them and its source keeps them.
 export function getSyncDataSourceGaps(sourceLines, displayLines) {
     const gaps = [];
     if (sourceLines === displayLines || sourceLines.length !== displayLines.length) return gaps;
     let offset = 0;
     sourceLines.forEach((line, lineIndex) => {
-        const chars = Array.from(line);
-        restoreTokenWhitespace(chars, displayLines[lineIndex]).forEach((token, index) => {
+        const chars = Array.from(line, foldLyricRadicals);
+        restoreTokenWhitespace(chars, foldLyricRadicals(displayLines[lineIndex])).forEach((token, index) => {
             if (token.length > chars[index].length) gaps[offset + index] = token.slice(chars[index].length);
         });
         offset += chars.length;
