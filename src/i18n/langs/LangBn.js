@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "সব বন্ধ করুন"
   },
   "syncCreator": {
+    "health": {
+      "title": "সিঙ্ক পরীক্ষা",
+      "clean": "কোনো সমস্যা পাওয়া যায়নি।",
+      "jump": "লাইন {line}-এ যান",
+      "more": "আরও {count}টি",
+      "notSynced": "সিঙ্ক হয়নি",
+      "notSyncedRange": "লাইন {from}–{to} সিঙ্ক হয়নি",
+      "outOfOrder": "লাইন {line} শুরুর {ms} আগে শুরু হয়",
+      "overlap": "লাইন {line}-এর সাথে {ms} ওভারল্যাপ করে",
+      "partNotSynced": "ভোকাল অংশ সিঙ্ক হয়নি",
+      "short": "40ms-এর কম {count}টি সিলেবল (“{text}” {ms})",
+      "long": "“{text}”-এর পরে {sec} ফাঁক",
+      "openEnd": "শেষ সিলেবল পরের লাইন পর্যন্ত {sec} থাকে — একটি শেষ নির্ধারণ করুন"
+    },
+    "timing": {
+      "title": "লাইনের টাইমিং",
+      "gapBefore": "← ফাঁক",
+      "duration": "লাইন",
+      "durationOpen": "লাইন ≥",
+      "gapAfter": "ফাঁক →",
+      "noTiming": "এখনও সিঙ্ক হয়নি।",
+      "noTimingYet": "এখনও সিঙ্ক হয়নি — যেখানে শুরু হওয়ার কথা তার আশেপাশের অডিও:",
+      "partNotSynced": "এই ভোকাল অংশের এখনও কোনো টাইমিং নেই।",
+      "partActive": "ভোকাল অংশ {part} (সম্পাদনা চলছে)",
+      "partSelect": "ভোকাল অংশ {part} সম্পাদনা করুন",
+      "prevEnd": "লাইন {line} শেষ",
+      "nextStart": "লাইন {line} শুরু",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "শেষ নির্ধারিত নয়",
+      "legendNeighbours": "পাশের লাইন",
+      "openEndShort": "শেষ নির্ধারিত নয়",
+      "dragStart": "এই সিলেবলের শুরু সরাতে টেনে আনুন (Shift = সূক্ষ্ম)",
+      "dragEnd": "শেষ সিলেবল কোথায় শেষ হবে তা ঠিক করতে টেনে আনুন",
+      "audioLoading": "অডিও বিশ্লেষণ লোড হচ্ছে…",
+      "audioUnavailable": "এই ট্র্যাকের কোনো অডিও বিশ্লেষণ নেই",
+      "audioLaneHint": "Spotify অডিও বিশ্লেষণ থেকে পুরো মিক্সের জোর। দাগ = সুরের শুরু, বিন্দু = বিট।"
+    },
+    "loop": {
+      "hint": "বর্তমান লাইন লুপ করুন (১ সেকেন্ডের প্রস্তুতিসহ)। সামঞ্জস্য করতে বারের হ্যান্ডেল টেনে আনুন। রেকর্ডিংয়ের সময় বিরতি থাকে।",
+      "toggle": "লাইন লুপ",
+      "pausedRecording": "রেকর্ডিংয়ের সময় বিরতি",
+      "reset": "লাইনে রিসেট করুন",
+      "startHandle": "লুপ শুরু",
+      "endHandle": "লুপ শেষ"
+    },
     "exportForLocalTrack": "স্থানীয় ট্র্যাকের জন্য রপ্তানি করুন",
     "localTrackExportErrors": {
       "invalidFile": "একটি বৈধ ivLyrics কারাওকে সিঙ্ক JSON ফাইল বেছে নিন।",

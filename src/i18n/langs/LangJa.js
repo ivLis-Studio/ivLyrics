@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "すべて閉じる"
   },
   "syncCreator": {
+    "health": {
+      "title": "同期チェック",
+      "clean": "問題は見つかりませんでした。",
+      "jump": "{line}行目へ移動",
+      "more": "ほか{count}件",
+      "notSynced": "未同期",
+      "notSyncedRange": "{from}–{to}行目が未同期",
+      "outOfOrder": "{line}行目より{ms}早く始まっています",
+      "overlap": "{line}行目と{ms}重なっています",
+      "partNotSynced": "ボーカルパートが未同期",
+      "short": "40ms未満の音節が{count}個(“{text}” {ms})",
+      "long": "“{text}”の後に{sec}の空白",
+      "openEnd": "最後の音節が次の行まで{sec}続きます — 終了位置を設定してください"
+    },
+    "timing": {
+      "title": "行のタイミング",
+      "gapBefore": "← 間隔",
+      "duration": "行",
+      "durationOpen": "行 ≥",
+      "gapAfter": "間隔 →",
+      "noTiming": "まだ同期されていません。",
+      "noTimingYet": "まだ同期されていません — 開始予定位置付近の音声:",
+      "partNotSynced": "このボーカルパートにはまだタイミングがありません。",
+      "partActive": "ボーカルパート{part}(編集中)",
+      "partSelect": "ボーカルパート{part}を編集",
+      "prevEnd": "{line}行目の終わり",
+      "nextStart": "{line}行目の始まり",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "終了位置なし",
+      "legendNeighbours": "前後の行",
+      "openEndShort": "終了位置なし",
+      "dragStart": "ドラッグしてこの音節の開始を移動 (Shift = 微調整)",
+      "dragEnd": "ドラッグして最後の音節の終了位置を設定",
+      "audioLoading": "音声解析を読み込み中…",
+      "audioUnavailable": "この曲の音声解析はありません",
+      "audioLaneHint": "Spotify音声解析によるミックス全体の音量です。目盛り = 音の立ち上がり、点 = ビート。"
+    },
+    "loop": {
+      "hint": "現在の行をループします(1秒の助走付き)。バーのハンドルをドラッグして調整できます。録音中は一時停止します。",
+      "toggle": "行をループ",
+      "pausedRecording": "録音中は一時停止",
+      "reset": "行に合わせて戻す",
+      "startHandle": "ループ開始",
+      "endHandle": "ループ終了"
+    },
     "exportForLocalTrack": "ローカル曲用に書き出す",
     "localTrackExportErrors": {
       "invalidFile": "有効なivLyricsカラオケ同期JSONファイルを選択してください。",

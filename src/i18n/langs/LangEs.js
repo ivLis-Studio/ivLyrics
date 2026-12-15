@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Cerrar todo"
   },
   "syncCreator": {
+    "health": {
+      "title": "Estado de la sincronización",
+      "clean": "No se encontraron problemas.",
+      "jump": "Ir a la línea {line}",
+      "more": "+{count} más",
+      "notSynced": "Sin sincronizar",
+      "notSyncedRange": "Líneas {from}–{to} sin sincronizar",
+      "outOfOrder": "Empieza {ms} antes de que empiece la línea {line}",
+      "overlap": "Se solapa con la línea {line} por {ms}",
+      "partNotSynced": "Parte vocal sin sincronizar",
+      "short": "{count} sílaba(s) de menos de 40ms («{text}» {ms})",
+      "long": "Hueco de {sec} después de «{text}»",
+      "openEnd": "La última sílaba se mantiene {sec} hasta la siguiente línea — fija un final"
+    },
+    "timing": {
+      "title": "Tiempos de la línea",
+      "gapBefore": "← hueco",
+      "duration": "línea",
+      "durationOpen": "línea ≥",
+      "gapAfter": "hueco →",
+      "noTiming": "Aún sin sincronizar.",
+      "noTimingYet": "Aún sin sincronizar — audio alrededor de donde debería empezar:",
+      "partNotSynced": "Esta parte vocal aún no tiene tiempos.",
+      "partActive": "Parte vocal {part} (editando)",
+      "partSelect": "Editar la parte vocal {part}",
+      "prevEnd": "Fin de la línea {line}",
+      "nextStart": "Inicio de la línea {line}",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "sin final fijado",
+      "legendNeighbours": "líneas vecinas",
+      "openEndShort": "sin final fijado",
+      "dragStart": "Arrastra para mover el inicio de esta sílaba (Mayús = ajuste fino)",
+      "dragEnd": "Arrastra para fijar dónde termina la última sílaba",
+      "audioLoading": "Cargando el análisis de audio…",
+      "audioUnavailable": "No hay análisis de audio para esta pista",
+      "audioLaneHint": "Volumen de la mezcla completa según el análisis de audio de Spotify. Marcas = ataques de notas, puntos = pulsos."
+    },
+    "loop": {
+      "hint": "Repite la línea actual (con 1 s de entrada). Arrastra los controles de la barra para ajustar. En pausa mientras se graba.",
+      "toggle": "Repetir línea",
+      "pausedRecording": "en pausa mientras se graba",
+      "reset": "Restablecer a la línea",
+      "startHandle": "Inicio del bucle",
+      "endHandle": "Fin del bucle"
+    },
     "exportForLocalTrack": "Exportar para una pista local",
     "localTrackExportErrors": {
       "invalidFile": "Elige un archivo JSON válido de sincronización de karaoke de ivLyrics.",

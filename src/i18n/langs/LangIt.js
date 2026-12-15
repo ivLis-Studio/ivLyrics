@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Chiudi tutto"
   },
   "syncCreator": {
+    "health": {
+      "title": "Stato della sincronizzazione",
+      "clean": "Nessun problema trovato.",
+      "jump": "Vai alla riga {line}",
+      "more": "+{count} altri",
+      "notSynced": "Non sincronizzata",
+      "notSyncedRange": "Righe {from}–{to} non sincronizzate",
+      "outOfOrder": "Inizia {ms} prima dell'inizio della riga {line}",
+      "overlap": "Si sovrappone alla riga {line} di {ms}",
+      "partNotSynced": "Parte vocale non sincronizzata",
+      "short": "{count} sillaba/e sotto i 40ms («{text}» {ms})",
+      "long": "Pausa di {sec} dopo «{text}»",
+      "openEnd": "L'ultima sillaba dura {sec} fino alla riga successiva — imposta una fine"
+    },
+    "timing": {
+      "title": "Tempi della riga",
+      "gapBefore": "← pausa",
+      "duration": "riga",
+      "durationOpen": "riga ≥",
+      "gapAfter": "pausa →",
+      "noTiming": "Non ancora sincronizzata.",
+      "noTimingYet": "Non ancora sincronizzata — audio intorno al punto di inizio previsto:",
+      "partNotSynced": "Questa parte vocale non ha ancora tempi.",
+      "partActive": "Parte vocale {part} (in modifica)",
+      "partSelect": "Modifica la parte vocale {part}",
+      "prevEnd": "Fine della riga {line}",
+      "nextStart": "Inizio della riga {line}",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "nessuna fine impostata",
+      "legendNeighbours": "righe vicine",
+      "openEndShort": "nessuna fine impostata",
+      "dragStart": "Trascina per spostare l'inizio di questa sillaba (Maiusc = fine)",
+      "dragEnd": "Trascina per impostare dove finisce l'ultima sillaba",
+      "audioLoading": "Caricamento dell'analisi audio…",
+      "audioUnavailable": "Nessuna analisi audio per questo brano",
+      "audioLaneHint": "Volume del mix completo dall'analisi audio di Spotify. Tacche = attacchi delle note, punti = battiti."
+    },
+    "loop": {
+      "hint": "Ripete la riga corrente (con 1 s di attacco). Trascina le maniglie sulla barra per regolare. In pausa durante la registrazione.",
+      "toggle": "Ripeti riga",
+      "pausedRecording": "in pausa durante la registrazione",
+      "reset": "Ripristina sulla riga",
+      "startHandle": "Inizio ripetizione",
+      "endHandle": "Fine ripetizione"
+    },
     "exportForLocalTrack": "Esporta per brano locale",
     "localTrackExportErrors": {
       "invalidFile": "Scegli un file JSON di sincronizzazione karaoke ivLyrics valido.",

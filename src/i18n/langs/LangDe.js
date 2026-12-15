@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Alle schließen"
   },
   "syncCreator": {
+    "health": {
+      "title": "Sync-Prüfung",
+      "clean": "Keine Probleme gefunden.",
+      "jump": "Zu Zeile {line} springen",
+      "more": "+{count} weitere",
+      "notSynced": "Nicht synchronisiert",
+      "notSyncedRange": "Zeilen {from}–{to} nicht synchronisiert",
+      "outOfOrder": "Beginnt {ms} vor dem Start von Zeile {line}",
+      "overlap": "Überlappt Zeile {line} um {ms}",
+      "partNotSynced": "Gesangsstimme nicht synchronisiert",
+      "short": "{count} Silbe(n) unter 40ms („{text}“ {ms})",
+      "long": "{sec} Lücke nach „{text}“",
+      "openEnd": "Letzte Silbe hält {sec} bis zur nächsten Zeile — Ende festlegen"
+    },
+    "timing": {
+      "title": "Zeilen-Timing",
+      "gapBefore": "← Lücke",
+      "duration": "Zeile",
+      "durationOpen": "Zeile ≥",
+      "gapAfter": "Lücke →",
+      "noTiming": "Noch nicht synchronisiert.",
+      "noTimingYet": "Noch nicht synchronisiert — Audio rund um den erwarteten Start:",
+      "partNotSynced": "Diese Gesangsstimme hat noch kein Timing.",
+      "partActive": "Gesangsstimme {part} (wird bearbeitet)",
+      "partSelect": "Gesangsstimme {part} bearbeiten",
+      "prevEnd": "Zeile {line} endet",
+      "nextStart": "Zeile {line} beginnt",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "kein Ende gesetzt",
+      "legendNeighbours": "Nachbarzeilen",
+      "openEndShort": "kein Ende gesetzt",
+      "dragStart": "Ziehen, um den Start dieser Silbe zu verschieben (Shift = fein)",
+      "dragEnd": "Ziehen, um das Ende der letzten Silbe festzulegen",
+      "audioLoading": "Audioanalyse wird geladen…",
+      "audioUnavailable": "Keine Audioanalyse für diesen Titel",
+      "audioLaneHint": "Lautstärke des Gesamtmixes aus der Spotify-Audioanalyse. Striche = Toneinsätze, Punkte = Beats."
+    },
+    "loop": {
+      "hint": "Aktuelle Zeile wiederholen (mit 1 s Vorlauf). Griffe auf der Leiste ziehen zum Anpassen. Pausiert während der Aufnahme.",
+      "toggle": "Zeile wiederholen",
+      "pausedRecording": "pausiert während der Aufnahme",
+      "reset": "Auf Zeile zurücksetzen",
+      "startHandle": "Schleifenanfang",
+      "endHandle": "Schleifenende"
+    },
     "exportForLocalTrack": "Für lokalen Track exportieren",
     "localTrackExportErrors": {
       "invalidFile": "Wähle eine gültige ivLyrics-Karaoke-Sync-Datei im JSON-Format.",

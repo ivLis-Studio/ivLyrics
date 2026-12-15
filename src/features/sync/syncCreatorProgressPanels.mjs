@@ -23,7 +23,7 @@ export const renderSyncCreatorProgressPanel = ({
 		)
 	),
 	react.createElement('div', { style: s.actionGrid },
-		react.createElement('button', { style: s.ctrlBtn, onClick: goToFirstLine, disabled: currentLineIndex <= 0 }, i18n.t('syncCreator.firstLine')),
+		react.createElement('button', { style: s.ctrlBtn, onClick: goToFirstLine, disabled: currentLineIndex <= 0 && mode !== 'preview' }, i18n.t('syncCreator.firstLine')),
 		react.createElement('button', {
 			style: {
 				...s.modeBtn,

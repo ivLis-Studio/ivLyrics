@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Tutup Semua"
   },
   "syncCreator": {
+    "health": {
+      "title": "Semakan segerak",
+      "clean": "Tiada masalah ditemui.",
+      "jump": "Pergi ke baris {line}",
+      "more": "+{count} lagi",
+      "notSynced": "Belum disegerakkan",
+      "notSyncedRange": "Baris {from}–{to} belum disegerakkan",
+      "outOfOrder": "Bermula {ms} sebelum baris {line} bermula",
+      "overlap": "Bertindih dengan baris {line} sebanyak {ms}",
+      "partNotSynced": "Bahagian vokal belum disegerakkan",
+      "short": "{count} suku kata bawah 40ms (“{text}” {ms})",
+      "long": "Jarak {sec} selepas “{text}”",
+      "openEnd": "Suku kata terakhir kekal {sec} hingga baris seterusnya — tetapkan penghujung"
+    },
+    "timing": {
+      "title": "Masa baris",
+      "gapBefore": "← jarak",
+      "duration": "baris",
+      "durationOpen": "baris ≥",
+      "gapAfter": "jarak →",
+      "noTiming": "Belum disegerakkan.",
+      "noTimingYet": "Belum disegerakkan — audio di sekitar tempat ia patut bermula:",
+      "partNotSynced": "Bahagian vokal ini belum ada masa.",
+      "partActive": "Bahagian vokal {part} (sedang disunting)",
+      "partSelect": "Sunting bahagian vokal {part}",
+      "prevEnd": "Baris {line} tamat",
+      "nextStart": "Baris {line} bermula",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "penghujung belum ditetapkan",
+      "legendNeighbours": "baris berjiran",
+      "openEndShort": "penghujung belum ditetapkan",
+      "dragStart": "Seret untuk mengalihkan permulaan suku kata ini (Shift = halus)",
+      "dragEnd": "Seret untuk menetapkan penghujung suku kata terakhir",
+      "audioLoading": "Memuatkan analisis audio…",
+      "audioUnavailable": "Tiada analisis audio untuk lagu ini",
+      "audioLaneHint": "Kekuatan bunyi keseluruhan campuran daripada analisis audio Spotify. Garisan = permulaan not, titik = rentak."
+    },
+    "loop": {
+      "hint": "Ulang baris semasa (dengan pendahuluan 1 saat). Seret pemegang pada bar untuk melaraskan. Dijeda semasa merakam.",
+      "toggle": "Ulang baris",
+      "pausedRecording": "dijeda semasa merakam",
+      "reset": "Tetap semula ke baris",
+      "startHandle": "Mula ulangan",
+      "endHandle": "Tamat ulangan"
+    },
     "exportForLocalTrack": "Eksport untuk trek setempat",
     "localTrackExportErrors": {
       "invalidFile": "Pilih fail JSON penyegerakan karaoke ivLyrics yang sah.",

@@ -37,6 +37,7 @@ export function getSyncCreatorPreviewVocalRowLine(sourceLine, part) {
 		text: part.text,
 		originalText: part.text,
 		syllables: part.syllables,
+		...(part.phoneticUnits ? { phonetic: part.phonetic, phoneticUnits: part.phoneticUnits } : null),
 		vocals: undefined,
 		speaker: part.speaker,
 		'speaker-color': part['speaker-color'] || '',
@@ -100,6 +101,7 @@ export function useSyncCreatorLivePreview({
 	currentLineCharacterPronunciationMap,
 	currentLineRenderedPronunciationUnits,
 	showCharacterPronunciations,
+	characterPronunciations,
 	getSyncCreatorFuriganaMap,
 	furiganaRevision,
 	getRenderer,
@@ -133,7 +135,8 @@ export function useSyncCreatorLivePreview({
 		syncBody: livePreviewSyncBody,
 		getMergedLineIndexesForStart,
 		...lineMetadata,
-	}) : [], [showLivePreview, lyricsLines, lineCharOffsets, livePreviewSyncBody, getMergedLineIndexesForStart]);
+		characterPronunciations: showCharacterPronunciations ? characterPronunciations : null,
+	}) : [], [showLivePreview, lyricsLines, lineCharOffsets, livePreviewSyncBody, getMergedLineIndexesForStart, showCharacterPronunciations, characterPronunciations]);
 	const firstPreviewLineStart = useMemo(() => {
 		for (const line of livePreviewKaraokeLines) {
 			const start = Number(line?.startTime);
@@ -287,7 +290,7 @@ export function useSyncCreatorLivePreview({
 					isEffectFocused: isRowActive,
 					isEffectLive: isRowActive,
 					furiganaMapOverride,
-					charReadings: charReadingsOverride,
+					charReadings: rowLine?.phoneticUnits ? null : charReadingsOverride,
 					settingsRevision: previewSettingsRevision,
 					globalCharOffset: 0,
 					activeGlobalCharIndex: -1,

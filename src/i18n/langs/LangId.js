@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Tutup Semua"
   },
   "syncCreator": {
+    "health": {
+      "title": "Pemeriksaan sinkron",
+      "clean": "Tidak ada masalah ditemukan.",
+      "jump": "Buka baris {line}",
+      "more": "+{count} lainnya",
+      "notSynced": "Belum disinkronkan",
+      "notSyncedRange": "Baris {from}–{to} belum disinkronkan",
+      "outOfOrder": "Mulai {ms} sebelum baris {line} dimulai",
+      "overlap": "Tumpang tindih dengan baris {line} selama {ms}",
+      "partNotSynced": "Bagian vokal belum disinkronkan",
+      "short": "{count} suku kata di bawah 40ms (“{text}” {ms})",
+      "long": "Jeda {sec} setelah “{text}”",
+      "openEnd": "Suku kata terakhir bertahan {sec} sampai baris berikutnya — tetapkan akhir"
+    },
+    "timing": {
+      "title": "Waktu baris",
+      "gapBefore": "← jeda",
+      "duration": "baris",
+      "durationOpen": "baris ≥",
+      "gapAfter": "jeda →",
+      "noTiming": "Belum disinkronkan.",
+      "noTimingYet": "Belum disinkronkan — audio di sekitar titik mulainya:",
+      "partNotSynced": "Bagian vokal ini belum punya waktu.",
+      "partActive": "Bagian vokal {part} (sedang diedit)",
+      "partSelect": "Edit bagian vokal {part}",
+      "prevEnd": "Baris {line} berakhir",
+      "nextStart": "Baris {line} dimulai",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "akhir belum ditetapkan",
+      "legendNeighbours": "baris di sekitarnya",
+      "openEndShort": "akhir belum ditetapkan",
+      "dragStart": "Seret untuk menggeser awal suku kata ini (Shift = halus)",
+      "dragEnd": "Seret untuk menetapkan akhir suku kata terakhir",
+      "audioLoading": "Memuat analisis audio…",
+      "audioUnavailable": "Tidak ada analisis audio untuk lagu ini",
+      "audioLaneHint": "Kenyaringan seluruh mix dari analisis audio Spotify. Garis = awal nada, titik = ketukan."
+    },
+    "loop": {
+      "hint": "Ulangi baris saat ini (dengan awalan 1 detik). Seret pegangan pada bilah untuk menyesuaikan. Dijeda saat merekam.",
+      "toggle": "Ulangi baris",
+      "pausedRecording": "dijeda saat merekam",
+      "reset": "Atur ulang ke baris",
+      "startHandle": "Awal pengulangan",
+      "endHandle": "Akhir pengulangan"
+    },
     "exportForLocalTrack": "Ekspor untuk lagu lokal",
     "localTrackExportErrors": {
       "invalidFile": "Pilih berkas JSON sinkronisasi karaoke ivLyrics yang valid.",

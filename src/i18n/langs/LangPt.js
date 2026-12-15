@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Fechar Tudo"
   },
   "syncCreator": {
+    "health": {
+      "title": "Saúde da sincronização",
+      "clean": "Nenhum problema encontrado.",
+      "jump": "Ir para a linha {line}",
+      "more": "+{count} mais",
+      "notSynced": "Não sincronizada",
+      "notSyncedRange": "Linhas {from}–{to} não sincronizadas",
+      "outOfOrder": "Começa {ms} antes do início da linha {line}",
+      "overlap": "Sobrepõe a linha {line} em {ms}",
+      "partNotSynced": "Parte vocal não sincronizada",
+      "short": "{count} sílaba(s) abaixo de 40ms (“{text}” {ms})",
+      "long": "Intervalo de {sec} depois de “{text}”",
+      "openEnd": "A última sílaba se mantém {sec} até a próxima linha — defina um fim"
+    },
+    "timing": {
+      "title": "Tempo da linha",
+      "gapBefore": "← intervalo",
+      "duration": "linha",
+      "durationOpen": "linha ≥",
+      "gapAfter": "intervalo →",
+      "noTiming": "Ainda não sincronizada.",
+      "noTimingYet": "Ainda não sincronizada — áudio perto de onde deveria começar:",
+      "partNotSynced": "Esta parte vocal ainda não tem tempos.",
+      "partActive": "Parte vocal {part} (editando)",
+      "partSelect": "Editar a parte vocal {part}",
+      "prevEnd": "Fim da linha {line}",
+      "nextStart": "Início da linha {line}",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "sem fim definido",
+      "legendNeighbours": "linhas vizinhas",
+      "openEndShort": "sem fim definido",
+      "dragStart": "Arraste para mover o início desta sílaba (Shift = ajuste fino)",
+      "dragEnd": "Arraste para definir onde a última sílaba termina",
+      "audioLoading": "Carregando a análise de áudio…",
+      "audioUnavailable": "Sem análise de áudio para esta faixa",
+      "audioLaneHint": "Volume da mixagem completa pela análise de áudio do Spotify. Marcas = ataques de notas, pontos = batidas."
+    },
+    "loop": {
+      "hint": "Repete a linha atual (com 1 s de entrada). Arraste as alças da barra para ajustar. Pausado durante a gravação.",
+      "toggle": "Repetir linha",
+      "pausedRecording": "pausado durante a gravação",
+      "reset": "Redefinir para a linha",
+      "startHandle": "Início da repetição",
+      "endHandle": "Fim da repetição"
+    },
     "exportForLocalTrack": "Exportar para faixa local",
     "localTrackExportErrors": {
       "invalidFile": "Escolha um arquivo JSON de sincronização de karaokê válido do ivLyrics.",

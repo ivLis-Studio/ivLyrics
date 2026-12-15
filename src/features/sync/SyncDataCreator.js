@@ -24,6 +24,10 @@ import { renderSyncCreatorCurrentLineTools } from '#ivlyrics/features/sync/syncC
 import { renderSyncCreatorPlaybackPanel, renderSyncCreatorManualSplitEditor } from '#ivlyrics/features/sync/syncCreatorRecordingPanels.mjs';
 import { renderSyncCreatorHeader } from '#ivlyrics/features/sync/syncCreatorHeader.mjs';
 import {
+    SyncCreatorLoopBar, formatSyncLoopTime, renderSyncCreatorHealthPanel, renderSyncCreatorTimingPanel,
+    syncInsightText, useSyncCreatorTimingInsights,
+} from '#ivlyrics/features/sync/syncCreatorTimingInsights.mjs';
+import {
     getSyncCreatorRecordingHint, renderSyncCreatorProgressPanel, renderSyncCreatorShortcutGuide,
 } from '#ivlyrics/features/sync/syncCreatorProgressPanels.mjs';
 import { renderSyncCreatorSourcePanel, renderSyncCreatorLrclibCandidates } from '#ivlyrics/features/sync/syncCreatorSourcePanels.mjs';
@@ -55,7 +59,7 @@ import {
 } from '#ivlyrics/features/sync/syncCreatorVocalStyles.mjs';
 import {
     SYNC_CREATOR_PROGRESS_COLOR, SYNC_CREATOR_PROGRESS_BACKGROUND, SYNC_CREATOR_SYNCED_BACKGROUND,
-    TOSS_BORDER, getSyncCreatorStyles,
+    TOSS_BLUE_BORDER, TOSS_BLUE_SOFT, TOSS_BORDER, getSyncCreatorStyles,
 } from '#ivlyrics/features/sync/syncCreatorStyles.mjs';
 import {
     getSyncCreatorLockedPlaybackProgressIndex,
@@ -939,7 +943,7 @@ export function createSyncDataCreator({
 			editor: { claimSessionForLocalEditing, resetCurrentSyncInput, setSyncData, setGlobalOffset },
 		});
 
-		const { goToPrevLine, goToNextLine, goToFirstLine, selectParallelPart, handleSeek, handleSeekOffset } = useSyncCreatorNavigation({
+		const { goToPrevLine, goToNextLine, goToFirstLine, goToLine, selectParallelPart, handleSeek, handleSeekOffset } = useSyncCreatorNavigation({
 			react, host: window, getPlayer: getEditorPlayer, canStartOperation: lifetime.canStartOperation,
 			editor: {
 				mode, lyricsText, lyricsLines, previousNavigableLineIndex, nextNavigableLineIndex, activeParallelTargetId, currentParallelParts,
@@ -949,6 +953,20 @@ export function createSyncDataCreator({
 				setMode, setCurrentLineIndex, claimSessionForLocalEditing, resetCurrentSyncInput, setActiveParallelPartId,
 			},
 		});
+
+		const timingInsights = useSyncCreatorTimingInsights({
+			react, i18n: I18n, syncData, lyricDocument, findMergedOwnerLineIndex, currentLineIndex,
+			activeParallelPartId: activeParallelPart?.id || '',
+			playbackTimeline, mode, getPlayer: getEditorPlayer, trackUri, durationMs: trackDurationMs, goToLine,
+			canStartOperation: lifetime.canStartOperation,
+			editing: {
+				setSyncData, claimSessionForLocalEditing, resetCurrentSyncInput, currentLineStart, currentParallelTemplate, activeParallelPart,
+				timingHelpers: { mergeSyncCreatorParallelTemplate, refreshSyncCreatorLineCharsFromParallel, clipSyncCreatorLineToBounds },
+			},
+			pronunciation: { show: showCharacterPronunciations, characterPronunciations },
+			parallelParts: hasCurrentParallelParts ? currentParallelParts : null,
+		});
+		const [isHealthPanelCollapsed, setIsHealthPanelCollapsed] = useState(false);
 
 		const { lyricsTextLrclibShape, attachSelectedLrclibSource } = useSyncCreatorLrclibSnapshotSource({
 			react, lyricsText, lyrics, lyricsFullTextChars, lrclibCandidates, selectedLrclibCandidateKey,
@@ -1483,6 +1501,7 @@ export function createSyncDataCreator({
 			currentLineCharacterPronunciationMap,
 			currentLineRenderedPronunciationUnits,
 			showCharacterPronunciations,
+			characterPronunciations,
 			getSyncCreatorFuriganaMap,
 			furiganaRevision,
 			getRenderer: readLyricRenderer,
@@ -1543,7 +1562,17 @@ export function createSyncDataCreator({
 					renderSyncCreatorProgressPanel({
 						react, i18n: I18n, styles: s, lyricsText, lineCount: lyricsLines.length, completedLines, syncedChars, totalChars,
 						mode, currentLineIndex, syncData, isCurrentLineSynced,
-						actions: { goToFirstLine, toggleMode, copyAllLyrics, exportSyncData, exportLocalTrackSyncData, importSyncData, deleteCurrentLineSync, resetFromStart },
+						actions: {
+							goToFirstLine: () => {
+								if (mode === 'preview' && timingInsights.rewindToFirstWord()) return;
+								goToFirstLine();
+							},
+							toggleMode, copyAllLyrics, exportSyncData, exportLocalTrackSyncData, importSyncData, deleteCurrentLineSync, resetFromStart,
+						},
+					}),
+					renderSyncCreatorHealthPanel({
+						react, i18n: I18n, styles: s, lyricsText, issues: timingInsights.issues, currentLineIndex,
+						collapsed: isHealthPanelCollapsed, setCollapsed: setIsHealthPanelCollapsed, onSelect: timingInsights.jumpToIssue,
 					}),
 					renderSyncCreatorShortcutGuide({
 						react, i18n: I18n, styles: s, lyricsText, syncGranularityRecordingHint, syncCreatorShortcutSettings,
@@ -1555,6 +1584,36 @@ export function createSyncDataCreator({
 						durationMs: lyricsText ? trackDurationMs : 0,
 						SyncCreatorPlaybackTime, SyncCreatorPlaybackBar, positionStore, formatTime,
 						handleSeek, handleSeekOffset, adjustGlobalOffset,
+						renderProgressBar: () => react.createElement(SyncCreatorLoopBar, {
+							react, i18n: I18n, Bar: SyncCreatorPlaybackBar, positionStore,
+							durationMs: lyricsText ? trackDurationMs : 0,
+							barStyle: s.playbackBar, fillStyle: s.playbackFill, onSeek: handleSeek,
+							range: timingInsights.loop.range, active: timingInsights.loop.active,
+							onRangeChange: timingInsights.loop.changeLoopEdge,
+						}),
+						loopControls: react.createElement('div', { style: { ...s.offsetCompactRow, marginTop: '4px' } },
+							react.createElement('button', {
+								type: 'button',
+								style: {
+									...s.offsetBtn,
+									border: `1px solid ${timingInsights.loop.enabled ? TOSS_BLUE_BORDER : TOSS_BORDER}`,
+									background: timingInsights.loop.enabled ? TOSS_BLUE_SOFT : 'transparent',
+									color: timingInsights.loop.enabled ? 'var(--spice-text)' : 'var(--spice-subtext)',
+									opacity: timingInsights.loop.range ? 1 : 0.45,
+									cursor: timingInsights.loop.range ? 'pointer' : 'not-allowed',
+								},
+								disabled: !timingInsights.loop.range,
+								'aria-pressed': timingInsights.loop.enabled,
+								title: syncInsightText(I18n, 'syncCreator.loop.hint', 'Loop the current line (with 1s lead-in). Drag the handles on the bar to adjust. Paused while recording.'),
+								onClick: timingInsights.loop.toggleLoop,
+							}, `↻ ${syncInsightText(I18n, 'syncCreator.loop.toggle', 'Loop line')}`),
+							timingInsights.loop.range && react.createElement('span', {
+								style: { ...s.offsetValue, minWidth: 0, fontWeight: '600', color: 'var(--spice-subtext)' },
+							}, `${formatSyncLoopTime(timingInsights.loop.range.start)} – ${formatSyncLoopTime(timingInsights.loop.range.end)}${timingInsights.loop.enabled && !timingInsights.loop.active ? ` (${syncInsightText(I18n, 'syncCreator.loop.pausedRecording', 'paused while recording')})` : ''}`),
+							timingInsights.loop.isManual && react.createElement('button', {
+								type: 'button', style: s.offsetBtn, onClick: timingInsights.loop.resetLoopRange,
+							}, syncInsightText(I18n, 'syncCreator.loop.reset', 'Reset to line'))
+						),
 					}),
 					renderSyncCreatorLrclibCandidates({
 						react, i18n: I18n, styles: s, formatSeconds, trackName, artistName,
@@ -1565,7 +1624,12 @@ export function createSyncDataCreator({
 							setShowLrclibCandidates, setPreviewLrclibCandidateKey, applySelectedLrclibCandidate, copyLrclibCandidateId,
 						},
 					}),
-					renderStagePanel()
+					renderStagePanel(),
+					lyricsLines.length > 0 && renderSyncCreatorTimingPanel({
+						react, i18n: I18n, styles: s, lyricsText, view: timingInsights.view, trackUri,
+						getPlayer: getEditorPlayer, seekTo: timingInsights.seekTo, edit: timingInsights.edit,
+						onSelectPart: selectParallelPart,
+					})
 				),
 				showRightRail && renderRightRail()
 			),

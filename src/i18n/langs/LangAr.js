@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "إغلاق الكل"
   },
   "syncCreator": {
+    "health": {
+      "title": "فحص المزامنة",
+      "clean": "لم يتم العثور على مشكلات.",
+      "jump": "الانتقال إلى السطر {line}",
+      "more": "+{count} أخرى",
+      "notSynced": "غير متزامن",
+      "notSyncedRange": "الأسطر {from}–{to} غير متزامنة",
+      "outOfOrder": "يبدأ قبل بداية السطر {line} بـ {ms}",
+      "overlap": "يتداخل مع السطر {line} بمقدار {ms}",
+      "partNotSynced": "الجزء الصوتي غير متزامن",
+      "short": "{count} مقطع أقل من 40ms («{text}» {ms})",
+      "long": "فجوة {sec} بعد «{text}»",
+      "openEnd": "يستمر المقطع الأخير {sec} حتى السطر التالي — حدد نهاية"
+    },
+    "timing": {
+      "title": "توقيت السطر",
+      "gapBefore": "← فجوة",
+      "duration": "السطر",
+      "durationOpen": "السطر ≥",
+      "gapAfter": "فجوة →",
+      "noTiming": "لم تتم المزامنة بعد.",
+      "noTimingYet": "لم تتم المزامنة بعد — الصوت حول موضع البداية المتوقع:",
+      "partNotSynced": "لا يوجد توقيت لهذا الجزء الصوتي بعد.",
+      "partActive": "الجزء الصوتي {part} (قيد التحرير)",
+      "partSelect": "تحرير الجزء الصوتي {part}",
+      "prevEnd": "نهاية السطر {line}",
+      "nextStart": "بداية السطر {line}",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "لم تُحدد نهاية",
+      "legendNeighbours": "الأسطر المجاورة",
+      "openEndShort": "لم تُحدد نهاية",
+      "dragStart": "اسحب لتحريك بداية هذا المقطع (Shift = دقيق)",
+      "dragEnd": "اسحب لتحديد نهاية المقطع الأخير",
+      "audioLoading": "جارٍ تحميل تحليل الصوت…",
+      "audioUnavailable": "لا يوجد تحليل صوتي لهذا المقطع",
+      "audioLaneHint": "شدة صوت المزيج الكامل من تحليل Spotify الصوتي. العلامات = بدايات النغمات، النقاط = الإيقاعات."
+    },
+    "loop": {
+      "hint": "تكرار السطر الحالي (مع تمهيد ثانية واحدة). اسحب المقابض على الشريط للضبط. يتوقف مؤقتًا أثناء التسجيل.",
+      "toggle": "تكرار السطر",
+      "pausedRecording": "متوقف أثناء التسجيل",
+      "reset": "إعادة الضبط على السطر",
+      "startHandle": "بداية التكرار",
+      "endHandle": "نهاية التكرار"
+    },
     "exportForLocalTrack": "تصدير للمسار المحلي",
     "localTrackExportErrors": {
       "invalidFile": "اختر ملف JSON صالحًا لمزامنة الكاريوكي في ivLyrics.",

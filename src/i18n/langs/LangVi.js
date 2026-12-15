@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Đóng tất cả"
   },
   "syncCreator": {
+    "health": {
+      "title": "Kiểm tra đồng bộ",
+      "clean": "Không tìm thấy vấn đề.",
+      "jump": "Đến dòng {line}",
+      "more": "+{count} mục nữa",
+      "notSynced": "Chưa đồng bộ",
+      "notSyncedRange": "Dòng {from}–{to} chưa đồng bộ",
+      "outOfOrder": "Bắt đầu sớm hơn dòng {line} {ms}",
+      "overlap": "Chồng lên dòng {line} {ms}",
+      "partNotSynced": "Phần giọng chưa đồng bộ",
+      "short": "{count} âm tiết dưới 40ms (“{text}” {ms})",
+      "long": "Khoảng trống {sec} sau “{text}”",
+      "openEnd": "Âm tiết cuối kéo dài {sec} tới dòng kế tiếp — hãy đặt điểm kết thúc"
+    },
+    "timing": {
+      "title": "Thời gian của dòng",
+      "gapBefore": "← khoảng trống",
+      "duration": "dòng",
+      "durationOpen": "dòng ≥",
+      "gapAfter": "khoảng trống →",
+      "noTiming": "Chưa đồng bộ.",
+      "noTimingYet": "Chưa đồng bộ — âm thanh quanh vị trí lẽ ra bắt đầu:",
+      "partNotSynced": "Phần giọng này chưa có thời gian.",
+      "partActive": "Phần giọng {part} (đang sửa)",
+      "partSelect": "Sửa phần giọng {part}",
+      "prevEnd": "Dòng {line} kết thúc",
+      "nextStart": "Dòng {line} bắt đầu",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "chưa đặt kết thúc",
+      "legendNeighbours": "các dòng lân cận",
+      "openEndShort": "chưa đặt kết thúc",
+      "dragStart": "Kéo để dời điểm bắt đầu của âm tiết này (Shift = tinh chỉnh)",
+      "dragEnd": "Kéo để đặt nơi âm tiết cuối kết thúc",
+      "audioLoading": "Đang tải phân tích âm thanh…",
+      "audioUnavailable": "Không có phân tích âm thanh cho bài này",
+      "audioLaneHint": "Độ lớn của toàn bộ bản phối từ phân tích âm thanh của Spotify. Vạch = điểm bắt đầu nốt, chấm = nhịp."
+    },
+    "loop": {
+      "hint": "Lặp dòng hiện tại (có 1 giây dẫn vào). Kéo các tay nắm trên thanh để điều chỉnh. Tạm dừng khi đang ghi.",
+      "toggle": "Lặp dòng",
+      "pausedRecording": "tạm dừng khi đang ghi",
+      "reset": "Đặt lại theo dòng",
+      "startHandle": "Điểm đầu vòng lặp",
+      "endHandle": "Điểm cuối vòng lặp"
+    },
     "exportForLocalTrack": "Xuất cho bài hát cục bộ",
     "localTrackExportErrors": {
       "invalidFile": "Chọn tệp JSON đồng bộ karaoke ivLyrics hợp lệ.",

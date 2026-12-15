@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Tümünü Kapat"
   },
   "syncCreator": {
+    "health": {
+      "title": "Senkron kontrolü",
+      "clean": "Sorun bulunamadı.",
+      "jump": "{line}. satıra git",
+      "more": "+{count} tane daha",
+      "notSynced": "Senkronlanmadı",
+      "notSyncedRange": "{from}–{to}. satırlar senkronlanmadı",
+      "outOfOrder": "{line}. satırdan {ms} önce başlıyor",
+      "overlap": "{line}. satırla {ms} çakışıyor",
+      "partNotSynced": "Vokal partisi senkronlanmadı",
+      "short": "40ms altında {count} hece (“{text}” {ms})",
+      "long": "“{text}” sonrasında {sec} boşluk",
+      "openEnd": "Son hece sonraki satıra kadar {sec} sürüyor — bir bitiş belirleyin"
+    },
+    "timing": {
+      "title": "Satır zamanlaması",
+      "gapBefore": "← boşluk",
+      "duration": "satır",
+      "durationOpen": "satır ≥",
+      "gapAfter": "boşluk →",
+      "noTiming": "Henüz senkronlanmadı.",
+      "noTimingYet": "Henüz senkronlanmadı — başlaması gereken yerin çevresindeki ses:",
+      "partNotSynced": "Bu vokal partisinin henüz zamanlaması yok.",
+      "partActive": "Vokal partisi {part} (düzenleniyor)",
+      "partSelect": "Vokal partisi {part} düzenle",
+      "prevEnd": "{line}. satır biter",
+      "nextStart": "{line}. satır başlar",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "bitiş yok",
+      "legendNeighbours": "komşu satırlar",
+      "openEndShort": "bitiş yok",
+      "dragStart": "Bu hecenin başlangıcını taşımak için sürükleyin (Shift = ince)",
+      "dragEnd": "Son hecenin bittiği yeri belirlemek için sürükleyin",
+      "audioLoading": "Ses analizi yükleniyor…",
+      "audioUnavailable": "Bu parça için ses analizi yok",
+      "audioLaneHint": "Spotify ses analizinden tüm miksin ses yüksekliği. Çizgiler = nota başlangıçları, noktalar = vuruşlar."
+    },
+    "loop": {
+      "hint": "Geçerli satırı döngüye al (1 sn ön girişle). Ayarlamak için çubuktaki tutamaçları sürükleyin. Kayıt sırasında duraklatılır.",
+      "toggle": "Satırı döngüle",
+      "pausedRecording": "kayıt sırasında duraklatıldı",
+      "reset": "Satıra sıfırla",
+      "startHandle": "Döngü başı",
+      "endHandle": "Döngü sonu"
+    },
     "exportForLocalTrack": "Yerel parça için dışa aktar",
     "localTrackExportErrors": {
       "invalidFile": "Geçerli bir ivLyrics karaoke senkronizasyonu JSON dosyası seçin.",

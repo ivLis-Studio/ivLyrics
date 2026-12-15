@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "सभी बंद करें"
   },
   "syncCreator": {
+    "health": {
+      "title": "सिंक जाँच",
+      "clean": "कोई समस्या नहीं मिली।",
+      "jump": "पंक्ति {line} पर जाएँ",
+      "more": "+{count} और",
+      "notSynced": "सिंक नहीं हुआ",
+      "notSyncedRange": "पंक्तियाँ {from}–{to} सिंक नहीं हुईं",
+      "outOfOrder": "पंक्ति {line} शुरू होने से {ms} पहले शुरू होती है",
+      "overlap": "पंक्ति {line} से {ms} ओवरलैप करती है",
+      "partNotSynced": "वोकल भाग सिंक नहीं हुआ",
+      "short": "40ms से छोटे {count} अक्षर (“{text}” {ms})",
+      "long": "“{text}” के बाद {sec} का अंतर",
+      "openEnd": "अंतिम अक्षर अगली पंक्ति तक {sec} रुकता है — अंत तय करें"
+    },
+    "timing": {
+      "title": "पंक्ति टाइमिंग",
+      "gapBefore": "← अंतर",
+      "duration": "पंक्ति",
+      "durationOpen": "पंक्ति ≥",
+      "gapAfter": "अंतर →",
+      "noTiming": "अभी सिंक नहीं हुआ।",
+      "noTimingYet": "अभी सिंक नहीं हुआ — जहाँ शुरू होना चाहिए उसके आसपास का ऑडियो:",
+      "partNotSynced": "इस वोकल भाग की अभी कोई टाइमिंग नहीं है।",
+      "partActive": "वोकल भाग {part} (संपादन जारी)",
+      "partSelect": "वोकल भाग {part} संपादित करें",
+      "prevEnd": "पंक्ति {line} समाप्त",
+      "nextStart": "पंक्ति {line} शुरू",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "अंत तय नहीं",
+      "legendNeighbours": "पड़ोसी पंक्तियाँ",
+      "openEndShort": "अंत तय नहीं",
+      "dragStart": "इस अक्षर की शुरुआत खिसकाने के लिए खींचें (Shift = बारीक)",
+      "dragEnd": "अंतिम अक्षर का अंत तय करने के लिए खींचें",
+      "audioLoading": "ऑडियो विश्लेषण लोड हो रहा है…",
+      "audioUnavailable": "इस ट्रैक का कोई ऑडियो विश्लेषण नहीं है",
+      "audioLaneHint": "Spotify ऑडियो विश्लेषण से पूरे मिक्स की तीव्रता। निशान = सुरों की शुरुआत, बिंदु = बीट।"
+    },
+    "loop": {
+      "hint": "मौजूदा पंक्ति को दोहराएँ (1 सेकंड की शुरुआत के साथ)। समायोजित करने के लिए बार पर हैंडल खींचें। रिकॉर्डिंग के दौरान रुका रहता है।",
+      "toggle": "पंक्ति दोहराएँ",
+      "pausedRecording": "रिकॉर्डिंग के दौरान रुका",
+      "reset": "पंक्ति पर रीसेट करें",
+      "startHandle": "लूप शुरू",
+      "endHandle": "लूप अंत"
+    },
     "exportForLocalTrack": "स्थानीय ट्रैक के लिए निर्यात करें",
     "localTrackExportErrors": {
       "invalidFile": "सही ivLyrics कराओके सिंक JSON फ़ाइल चुनें।",

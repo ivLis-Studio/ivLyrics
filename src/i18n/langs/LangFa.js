@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "بستن همه"
   },
   "syncCreator": {
+    "health": {
+      "title": "بررسی همگام‌سازی",
+      "clean": "مشکلی پیدا نشد.",
+      "jump": "رفتن به خط {line}",
+      "more": "+{count} مورد دیگر",
+      "notSynced": "همگام نشده",
+      "notSyncedRange": "خطوط {from}–{to} همگام نشده‌اند",
+      "outOfOrder": "{ms} پیش از شروع خط {line} شروع می‌شود",
+      "overlap": "با خط {line} به اندازه {ms} هم‌پوشانی دارد",
+      "partNotSynced": "بخش آوازی همگام نشده",
+      "short": "{count} هجا کمتر از 40ms («{text}» {ms})",
+      "long": "فاصله {sec} پس از «{text}»",
+      "openEnd": "هجای آخر {sec} تا خط بعدی ادامه دارد — پایان را تعیین کنید"
+    },
+    "timing": {
+      "title": "زمان‌بندی خط",
+      "gapBefore": "← فاصله",
+      "duration": "خط",
+      "durationOpen": "خط ≥",
+      "gapAfter": "فاصله →",
+      "noTiming": "هنوز همگام نشده.",
+      "noTimingYet": "هنوز همگام نشده — صدای اطراف جایی که باید شروع شود:",
+      "partNotSynced": "این بخش آوازی هنوز زمان‌بندی ندارد.",
+      "partActive": "بخش آوازی {part} (در حال ویرایش)",
+      "partSelect": "ویرایش بخش آوازی {part}",
+      "prevEnd": "پایان خط {line}",
+      "nextStart": "شروع خط {line}",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "پایانی تعیین نشده",
+      "legendNeighbours": "خطوط همسایه",
+      "openEndShort": "پایانی تعیین نشده",
+      "dragStart": "برای جابه‌جایی شروع این هجا بکشید (Shift = دقیق)",
+      "dragEnd": "برای تعیین پایان هجای آخر بکشید",
+      "audioLoading": "در حال بارگیری تحلیل صدا…",
+      "audioUnavailable": "تحلیل صدایی برای این آهنگ وجود ندارد",
+      "audioLaneHint": "بلندی کل میکس از تحلیل صدای Spotify. خط‌ها = شروع نت‌ها، نقطه‌ها = ضرب‌ها."
+    },
+    "loop": {
+      "hint": "تکرار خط فعلی (با ۱ ثانیه پیش‌درآمد). برای تنظیم، دستگیره‌های نوار را بکشید. هنگام ضبط متوقف می‌شود.",
+      "toggle": "تکرار خط",
+      "pausedRecording": "هنگام ضبط متوقف است",
+      "reset": "بازنشانی به خط",
+      "startHandle": "شروع تکرار",
+      "endHandle": "پایان تکرار"
+    },
     "exportForLocalTrack": "خروجی برای قطعهٔ محلی",
     "localTrackExportErrors": {
       "invalidFile": "یک فایل JSON معتبر برای همگام‌سازی کارائوکهٔ ivLyrics انتخاب کنید.",

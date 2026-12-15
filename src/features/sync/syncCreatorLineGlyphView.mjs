@@ -98,7 +98,12 @@ export function renderSyncCreatorLineGlyphs({
 
 		let style = { ...s.charSpan };
 		if (usePrimaryLayout) style = { ...style, ...s.charSpanPronunciationPrimary };
-		if (useFixedPrimaryLayout) style = { ...style, ...s.charFixedPrimaryCell };
+		if (useFixedPrimaryLayout) {
+			// The 24px reading is absolutely positioned, so the cell must reserve its width (and room for the time label).
+			const readingWidth = characterPronunciation ? Math.ceil(Array.from(String(characterPronunciation)).length * 13.5 + 8) : 0;
+			const cellWidth = `${Math.max(28, readingWidth)}px`;
+			style = { ...style, ...s.charFixedPrimaryCell, width: cellWidth, minWidth: cellWidth, maxWidth: cellWidth };
+		}
 		if (options.wordSpacer) style = { ...style, ...s.charWordSpace };
 		if (options.inWordUnit) style = { ...style, ...s.charSpanInWord };
 		if (options.inWordPrimary) style = { ...style, ...s.charSpanInWordPrimary };
@@ -170,6 +175,8 @@ export function renderSyncCreatorLineGlyphs({
 				suppressPrimaryPronunciation: true,
 				inWordUnit: true,
 				inWordPrimary: usePrimaryCharacterPronunciation,
+				// 15px primary glyphs can't fit a time label each; show the unit's start only.
+				hideTime: usePrimaryCharacterPronunciation && i !== unit.start,
 				// Times hang just below the character bubble: the reading row now
 				// lives inside the cell's extended padding, so the bubble edge
 				// is the span edge and one small offset fits every mode

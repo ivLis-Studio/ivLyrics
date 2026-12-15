@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Stäng alla"
   },
   "syncCreator": {
+    "health": {
+      "title": "Synkkontroll",
+      "clean": "Inga problem hittades.",
+      "jump": "Gå till rad {line}",
+      "more": "+{count} till",
+      "notSynced": "Inte synkad",
+      "notSyncedRange": "Rad {from}–{to} inte synkade",
+      "outOfOrder": "Börjar {ms} innan rad {line} börjar",
+      "overlap": "Överlappar rad {line} med {ms}",
+      "partNotSynced": "Sångstämma inte synkad",
+      "short": "{count} stavelse(r) under 40ms (”{text}” {ms})",
+      "long": "{sec} lucka efter ”{text}”",
+      "openEnd": "Sista stavelsen håller i {sec} till nästa rad — ange ett slut"
+    },
+    "timing": {
+      "title": "Radtiming",
+      "gapBefore": "← lucka",
+      "duration": "rad",
+      "durationOpen": "rad ≥",
+      "gapAfter": "lucka →",
+      "noTiming": "Inte synkad än.",
+      "noTimingYet": "Inte synkad än — ljud runt där den borde börja:",
+      "partNotSynced": "Den här sångstämman har ingen timing än.",
+      "partActive": "Sångstämma {part} (redigeras)",
+      "partSelect": "Redigera sångstämma {part}",
+      "prevEnd": "Rad {line} slutar",
+      "nextStart": "Rad {line} börjar",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "inget slut angivet",
+      "legendNeighbours": "grannrader",
+      "openEndShort": "inget slut angivet",
+      "dragStart": "Dra för att flytta stavelsens början (Shift = fint)",
+      "dragEnd": "Dra för att ange var sista stavelsen slutar",
+      "audioLoading": "Läser in ljudanalys…",
+      "audioUnavailable": "Ingen ljudanalys för det här spåret",
+      "audioLaneHint": "Hela mixens ljudstyrka från Spotifys ljudanalys. Streck = tonansatser, prickar = taktslag."
+    },
+    "loop": {
+      "hint": "Upprepa aktuell rad (med 1 s inledning). Dra i handtagen på fältet för att justera. Pausad under inspelning.",
+      "toggle": "Upprepa rad",
+      "pausedRecording": "pausad under inspelning",
+      "reset": "Återställ till rad",
+      "startHandle": "Slingans början",
+      "endHandle": "Slingans slut"
+    },
     "exportForLocalTrack": "Exportera för lokalt spår",
     "localTrackExportErrors": {
       "invalidFile": "Välj en giltig JSON-fil för ivLyrics karaoke-synk.",

@@ -1,5 +1,6 @@
 import { countSyncCreatorRangeChars, normalizeSyncCreatorGranularity } from "./timingGranularity.mjs";
 import { buildSyncDataVocalLine } from "../../lyrics/syncRenderVocalLine.mjs";
+import { buildSyncCreatorTimedReadingUnits, getSyncCreatorPreviewLinePronunciation } from "./syncCreatorPreviewReadings.mjs";
 
 function toPreviewMs(value) {
 	if (value === null || value === undefined) return null;
@@ -45,6 +46,7 @@ export function buildSyncCreatorPreviewLines({
 	normalizeStyleRanges,
 	defaultSpeaker,
 	defaultKind,
+	characterPronunciations = null,
 }) {
 	if (!Array.isArray(lyricsLines) || lyricsLines.length === 0) return [];
 	const linesByStart = new Map();
@@ -84,6 +86,7 @@ export function buildSyncCreatorPreviewLines({
 	return lyricsLines.map((lineText, index) => {
 		const absoluteStart = lineCharOffsets[index];
 		let text = String(lineText || '');
+		let lineMergedIndexes = [index];
 		// Merged lines ("merge with next") are one sync unit outside too:
 		// preview the full merged text so every vocal row shows.
 		try {
@@ -92,9 +95,18 @@ export function buildSyncCreatorPreviewLines({
 				: [index];
 			if (Array.isArray(mergedIndexes) && mergedIndexes.length > 1) {
 				text = mergedIndexes.map(mergedIndex => String(lyricsLines[mergedIndex] || '')).join('');
+				lineMergedIndexes = mergedIndexes;
 			}
 		} catch (error) {
 			text = String(lineText || '');
+		}
+		let lineReadings = null;
+		try {
+			lineReadings = characterPronunciations
+				? getSyncCreatorPreviewLinePronunciation(characterPronunciations, lyricsLines, lineMergedIndexes)
+				: null;
+		} catch (error) {
+			lineReadings = null;
 		}
 		const { line: syncLine, charTimesMs, firstMs, lastStartMs } = timing[index];
 		const speaker = normalizeSpeaker(syncLine?.speaker) || defaultSpeaker;
@@ -149,6 +161,7 @@ export function buildSyncCreatorPreviewLines({
 				const nextPartTimesMs = getNextFiniteTimes(partTimesMs);
 				const partStretchesFullLine = normalizeSyncCreatorGranularity(part.granularity || syncLine?.granularity) === 'line';
 				const partSyllables = [];
+				const partReading = { chars: [], startsMs: [], endsMs: [], pronMap: new Map() };
 				let partCharPointer = 0;
 				let partText = '';
 				let validPart = true;
@@ -189,6 +202,11 @@ export function buildSyncCreatorPreviewLines({
 							? nextStart
 							: Math.max(charStart, naturalPartEnd);
 						partText += char;
+						const partPron = lineReadings?.pronByLocal.get(localIndex);
+						if (partPron) partReading.pronMap.set(partReading.chars.length, partPron);
+						partReading.chars.push(char);
+						partReading.startsMs.push(charStart);
+						partReading.endsMs.push(charEnd);
 						partSyllables.push(applyInlineStyleToSyllable({
 							text: char,
 							startTime: charStart,
@@ -208,22 +226,38 @@ export function buildSyncCreatorPreviewLines({
 					text: partText,
 					syllables: partSyllables,
 					startTime: Math.min(...partSyllables.map(syllable => syllable.startTime)),
-					endTime: Math.max(...partSyllables.map(syllable => syllable.endTime))
+					endTime: Math.max(...partSyllables.map(syllable => syllable.endTime)),
+					...(lineReadings
+						? buildSyncCreatorTimedReadingUnits(partReading.chars, partReading.startsMs, partReading.endsMs, partReading.pronMap, [])
+						: null),
 				});
 			}
 			if (builtParts.length > 0) {
 				// The preview line is timed by the editor; the vocal fields
 				// follow the renderer's rules.
-				return buildSyncDataVocalLine({
+				const vocalLine = buildSyncDataVocalLine({
 					text, startTime: firstMs, endTime: lineEndMs,
 					speaker: syncLine.speaker, 'speaker-color': syncLine['speaker-color'],
 					'speaker-fallback': syncLine['speaker-fallback'], kind: syncLine.kind,
 				}, builtParts, { speaker, kind });
+				// toVocalEntry drops extra fields; carry each part's timed reading row onto its vocal entry.
+				const withPartReading = (entry) => {
+					const built = builtParts.find(part => part.syllables === entry?.syllables);
+					return built?.phoneticUnits ? { ...entry, phonetic: built.phonetic, phoneticUnits: built.phoneticUnits } : entry;
+				};
+				if (lineReadings && vocalLine.vocals) {
+					vocalLine.vocals = {
+						lead: withPartReading(vocalLine.vocals.lead),
+						background: vocalLine.vocals.background.map(withPartReading),
+					};
+				}
+				return vocalLine;
 			}
 			return untimedLine();
 		}
 		const syllables = buildCharSyllables(chars, charTimesMs, absoluteStart);
 		if (syllables.length === 0) return untimedLine();
+		const nextCharTimesMs = getNextFiniteTimes(charTimesMs);
 		return {
 			text,
 			startTime: firstMs,
@@ -232,7 +266,20 @@ export function buildSyncCreatorPreviewLines({
 			'speaker-color': syncLine['speaker-color'] || '',
 			'speaker-fallback': syncLine['speaker-fallback'] || '',
 			kind,
-			syllables
+			syllables,
+			...(lineReadings
+				? buildSyncCreatorTimedReadingUnits(
+					chars,
+					charTimesMs,
+					charTimesMs.map((start, charIndex) => (!Number.isFinite(start)
+						? null
+						: Number.isFinite(nextCharTimesMs[charIndex]) && nextCharTimesMs[charIndex] >= start
+							? nextCharTimesMs[charIndex]
+							: Math.max(start, lineEndMs))),
+					lineReadings.pronByLocal,
+					lineReadings.units
+				)
+				: null),
 		};
 	});
 }

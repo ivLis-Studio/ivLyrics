@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "ปิดทั้งหมด"
   },
   "syncCreator": {
+    "health": {
+      "title": "ตรวจสอบการซิงก์",
+      "clean": "ไม่พบปัญหา",
+      "jump": "ไปที่บรรทัด {line}",
+      "more": "อีก {count} รายการ",
+      "notSynced": "ยังไม่ซิงก์",
+      "notSyncedRange": "บรรทัด {from}–{to} ยังไม่ซิงก์",
+      "outOfOrder": "เริ่มก่อนบรรทัด {line} เริ่ม {ms}",
+      "overlap": "ซ้อนทับบรรทัด {line} อยู่ {ms}",
+      "partNotSynced": "ส่วนเสียงร้องยังไม่ซิงก์",
+      "short": "พยางค์สั้นกว่า 40ms {count} พยางค์ (“{text}” {ms})",
+      "long": "ช่องว่าง {sec} หลัง “{text}”",
+      "openEnd": "พยางค์สุดท้ายค้างไว้ {sec} จนถึงบรรทัดถัดไป — กำหนดจุดจบ"
+    },
+    "timing": {
+      "title": "จังหวะของบรรทัด",
+      "gapBefore": "← ช่องว่าง",
+      "duration": "บรรทัด",
+      "durationOpen": "บรรทัด ≥",
+      "gapAfter": "ช่องว่าง →",
+      "noTiming": "ยังไม่ได้ซิงก์",
+      "noTimingYet": "ยังไม่ได้ซิงก์ — เสียงรอบตำแหน่งที่ควรเริ่ม:",
+      "partNotSynced": "ส่วนเสียงร้องนี้ยังไม่มีจังหวะ",
+      "partActive": "ส่วนเสียงร้อง {part} (กำลังแก้ไข)",
+      "partSelect": "แก้ไขส่วนเสียงร้อง {part}",
+      "prevEnd": "บรรทัด {line} จบ",
+      "nextStart": "บรรทัด {line} เริ่ม",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "ไม่ได้กำหนดจุดจบ",
+      "legendNeighbours": "บรรทัดข้างเคียง",
+      "openEndShort": "ไม่ได้กำหนดจุดจบ",
+      "dragStart": "ลากเพื่อย้ายจุดเริ่มของพยางค์นี้ (Shift = ละเอียด)",
+      "dragEnd": "ลากเพื่อกำหนดจุดจบของพยางค์สุดท้าย",
+      "audioLoading": "กำลังโหลดการวิเคราะห์เสียง…",
+      "audioUnavailable": "ไม่มีการวิเคราะห์เสียงสำหรับเพลงนี้",
+      "audioLaneHint": "ความดังของทั้งมิกซ์จากการวิเคราะห์เสียงของ Spotify ขีด = จุดเริ่มโน้ต จุด = จังหวะ"
+    },
+    "loop": {
+      "hint": "วนบรรทัดปัจจุบัน (มีช่วงนำ 1 วินาที) ลากที่จับบนแถบเพื่อปรับ หยุดชั่วคราวระหว่างบันทึก",
+      "toggle": "วนบรรทัด",
+      "pausedRecording": "หยุดชั่วคราวระหว่างบันทึก",
+      "reset": "รีเซ็ตตามบรรทัด",
+      "startHandle": "จุดเริ่มวน",
+      "endHandle": "จุดจบวน"
+    },
     "exportForLocalTrack": "ส่งออกสำหรับเพลงในเครื่อง",
     "localTrackExportErrors": {
       "invalidFile": "เลือกไฟล์ JSON ซิงก์คาราโอเกะ ivLyrics ที่ถูกต้อง",

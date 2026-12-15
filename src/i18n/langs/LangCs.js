@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "Zavřít vše"
   },
   "syncCreator": {
+    "health": {
+      "title": "Kontrola synchronizace",
+      "clean": "Nebyly nalezeny žádné problémy.",
+      "jump": "Přejít na řádek {line}",
+      "more": "+{count} dalších",
+      "notSynced": "Nesynchronizováno",
+      "notSyncedRange": "Řádky {from}–{to} nesynchronizovány",
+      "outOfOrder": "Začíná {ms} před začátkem řádku {line}",
+      "overlap": "Překrývá řádek {line} o {ms}",
+      "partNotSynced": "Vokální part nesynchronizován",
+      "short": "Slabik pod 40ms: {count} („{text}“ {ms})",
+      "long": "Mezera {sec} po „{text}“",
+      "openEnd": "Poslední slabika trvá {sec} až do dalšího řádku — nastavte konec"
+    },
+    "timing": {
+      "title": "Časování řádku",
+      "gapBefore": "← mezera",
+      "duration": "řádek",
+      "durationOpen": "řádek ≥",
+      "gapAfter": "mezera →",
+      "noTiming": "Zatím nesynchronizováno.",
+      "noTimingYet": "Zatím nesynchronizováno — zvuk kolem očekávaného začátku:",
+      "partNotSynced": "Tento vokální part zatím nemá časování.",
+      "partActive": "Vokální part {part} (úpravy)",
+      "partSelect": "Upravit vokální part {part}",
+      "prevEnd": "Konec řádku {line}",
+      "nextStart": "Začátek řádku {line}",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "konec nenastaven",
+      "legendNeighbours": "sousední řádky",
+      "openEndShort": "konec nenastaven",
+      "dragStart": "Tažením posunete začátek slabiky (Shift = jemně)",
+      "dragEnd": "Tažením nastavíte konec poslední slabiky",
+      "audioLoading": "Načítání analýzy zvuku…",
+      "audioUnavailable": "Pro tuto skladbu není analýza zvuku",
+      "audioLaneHint": "Hlasitost celého mixu z analýzy zvuku Spotify. Čárky = nástupy tónů, tečky = doby."
+    },
+    "loop": {
+      "hint": "Opakovat aktuální řádek (s 1 s náběhem). Úchyty na liště upravíte tažením. Při nahrávání pozastaveno.",
+      "toggle": "Opakovat řádek",
+      "pausedRecording": "pozastaveno při nahrávání",
+      "reset": "Obnovit podle řádku",
+      "startHandle": "Začátek smyčky",
+      "endHandle": "Konec smyčky"
+    },
     "exportForLocalTrack": "Exportovat pro místní skladbu",
     "localTrackExportErrors": {
       "invalidFile": "Vyberte platný soubor ivLyrics karaoke synchronizace ve formátu JSON.",

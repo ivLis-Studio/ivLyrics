@@ -3085,6 +3085,52 @@ export default {
     "dismissAll": "全部關閉"
   },
   "syncCreator": {
+    "health": {
+      "title": "同步檢查",
+      "clean": "未發現問題。",
+      "jump": "跳到第 {line} 行",
+      "more": "另有 {count} 項",
+      "notSynced": "未同步",
+      "notSyncedRange": "第 {from}–{to} 行未同步",
+      "outOfOrder": "比第 {line} 行早 {ms} 開始",
+      "overlap": "與第 {line} 行重疊 {ms}",
+      "partNotSynced": "人聲分段未同步",
+      "short": "{count} 個音節短於 40ms(「{text}」{ms})",
+      "long": "「{text}」之後有 {sec} 空隙",
+      "openEnd": "最後一個音節持續 {sec} 直到下一行 — 請設定結束點"
+    },
+    "timing": {
+      "title": "行時間軸",
+      "gapBefore": "← 間隔",
+      "duration": "行",
+      "durationOpen": "行 ≥",
+      "gapAfter": "間隔 →",
+      "noTiming": "尚未同步。",
+      "noTimingYet": "尚未同步 — 預計開始位置附近的音訊:",
+      "partNotSynced": "此人聲分段還沒有時間。",
+      "partActive": "人聲分段 {part}(編輯中)",
+      "partSelect": "編輯人聲分段 {part}",
+      "prevEnd": "第 {line} 行結束",
+      "nextStart": "第 {line} 行開始",
+      "legendShort": "< 40ms",
+      "legendLong": "> 2.5s",
+      "legendOpen": "未設定結束點",
+      "legendNeighbours": "相鄰行",
+      "openEndShort": "未設定結束點",
+      "dragStart": "拖曳以移動此音節的開始 (Shift = 微調)",
+      "dragEnd": "拖曳以設定最後一個音節的結束位置",
+      "audioLoading": "正在載入音訊分析…",
+      "audioUnavailable": "此曲目沒有音訊分析",
+      "audioLaneHint": "來自 Spotify 音訊分析的整體混音響度。刻度 = 音符起始,圓點 = 節拍。"
+    },
+    "loop": {
+      "hint": "循環目前這一行(含 1 秒預備)。拖曳進度條上的控點來調整。錄音時暫停。",
+      "toggle": "循環本行",
+      "pausedRecording": "錄音時暫停",
+      "reset": "重設為本行",
+      "startHandle": "循環開始",
+      "endHandle": "循環結束"
+    },
     "exportForLocalTrack": "匯出供本機歌曲使用",
     "localTrackExportErrors": {
       "invalidFile": "請選擇有效的 ivLyrics 卡拉 OK 同步 JSON 檔案。",
