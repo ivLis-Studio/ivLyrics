@@ -8,6 +8,11 @@
   color: #fff;
 }
 
+.has-motion-controls .fullscreen-presentation-switcher {
+  width: max-content;
+  max-width: calc(100vw - 48px);
+}
+
 @media (max-width: 580px) {
   .fullscreen-presentation-dock.has-motion-controls {
     width: min(420px, calc(100vw - 24px));
@@ -305,13 +310,11 @@
   }
 }
 
-@media (hover: none), (pointer: coarse) {
-  .fullscreen-presentation-switcher {
-    visibility: visible;
-    opacity: 1;
-    pointer-events: auto;
-    transform: translate(-50%, 0) scale(1);
-  }
+.fullscreen-presentation-dock.is-touch-pointer .fullscreen-presentation-switcher {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
 }
 
 .fullscreen-vinyl-overlay.is-motion-disabled,

@@ -100,7 +100,8 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         onChange,
         useAiDirection = true,
         onToggleMotionDirection = null,
-        onRedirect = null
+        onRedirect = null,
+        forceVisible = false
     }) => {
         const hasMotionControls = activeMode === "motion" && typeof onRedirect === "function";
         const groupLabel = I18n.t("vinyl.presentation.switcherLabel")
@@ -110,7 +111,7 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         const localLabel = I18n.t("vinyl.presentation.motionDirectionBuiltIn") || "Built-in direction";
 
         return react.createElement("div", {
-            className: `fullscreen-presentation-dock${hasMotionControls ? " has-motion-controls" : ""}${visible ? "" : " is-hidden"}`
+            className: `fullscreen-presentation-dock${hasMotionControls ? " has-motion-controls" : ""}${forceVisible ? " is-touch-pointer" : ""}${visible ? "" : " is-hidden"}`
         },
             react.createElement("div", {
                 className: "fullscreen-presentation-hotspot",

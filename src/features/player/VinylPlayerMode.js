@@ -102,7 +102,8 @@ export function createVinylPlayerMode({
         onSeek,
         onStopPlayback,
         onTogglePlayback,
-        onNext
+        onNext,
+        forceControlsVisible = false
     }) => {
         const normalizedPresentationMode = normalizeFullscreenPresentation(presentationMode, "vinyl");
         const isFullVinylPresentation =
@@ -358,7 +359,8 @@ export function createVinylPlayerMode({
                 onChange: onPresentationModeChange,
                 useAiDirection,
                 onToggleMotionDirection: motionPlayable ? toggleMotionDirection : null,
-                onRedirect: motionPlayable ? redirectMotion : null
+                onRedirect: motionPlayable ? redirectMotion : null,
+                forceVisible: forceControlsVisible
             }),
             (isFullVinylPresentation || isVideoPresentation || isMotionPresentation) && react.createElement(StagePlaybackControls, {
                 isPlaying,
