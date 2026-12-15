@@ -355,10 +355,7 @@ export function createFullscreenOverlay({
                 karaokeRenderGranularity,
                 karaokeSource,
                 lyricsSettingsRevision,
-                showStageControls: showControls,
-                showStageProgress: showProgress,
                 vinylSettings: getFullscreenVinylSettings(CONFIG?.visual),
-                onPrevious: () => Spicetify.Player.back(),
                 onSeek: (nextPosition) => {
                     playbackHost.getPlaybackPosition()?.clearSafePlayerProgressCorrection?.();
                     const liveDuration = Spicetify.Player.getDuration?.() || duration;
@@ -370,9 +367,28 @@ export function createFullscreenOverlay({
                     if (typeof Spicetify.Player?.pause === "function") Spicetify.Player.pause();
                     else Spicetify.Player?.togglePlay?.();
                 },
-                onTogglePlayback: () => Spicetify.Player.togglePlay(),
-                    onNext: () => Spicetify.Player.next()
+                onTogglePlayback: () => Spicetify.Player.togglePlay()
                 }),
+                (showControls || showProgress) && react.createElement("div", {
+                    className: "fullscreen-bottom fullscreen-focus-controls",
+                    role: "group",
+                    tabIndex: 0,
+                    "aria-label": I18n.t("settingsAdvanced.fullscreenUI.showControls.desc") || "Player controls"
+                },
+                    react.createElement(PlayerControls, showControls ? {
+                        show: true,
+                        showVolume,
+                        buttonSize: controlButtonSize,
+                        showBackground: controlsBackground,
+                        showProgress
+                    } : {
+                        show: true,
+                        showVolume: false,
+                        showBackground: controlsBackground,
+                        showProgress: true,
+                        progressOnly: true
+                    })
+                ),
                 renderResearchConsentDialog()
         );
 
