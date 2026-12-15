@@ -96,6 +96,7 @@ export function createVinylPlayerMode({
         lyricsSettingsRevision = 0,
         vinylSettings = {},
         onPresentationModeChange,
+        onVisualSettingChange = null,
         onSeek,
         onStopPlayback,
         onTogglePlayback,
@@ -152,6 +153,10 @@ export function createVinylPlayerMode({
             () => ({ intensity: motionIntensity, rotation: motionRotation, safe: motionSafe }),
             [motionIntensity, motionRotation, motionSafe]
         );
+        // The dock changes the same setting as Settings › Fullscreen › LP mode (fullscreen-motion-intensity).
+        const changeMotionIntensity = useCallback((value) => {
+            onVisualSettingChange?.("fullscreen-motion-intensity", value);
+        }, [onVisualSettingChange]);
         const [useAiDirection, setUseAiDirection] = useState(() => {
             try { return window.localStorage.getItem(MOTION_DIRECTION_STORAGE_KEY) !== "local"; }
             catch { return true; }
@@ -356,6 +361,8 @@ export function createVinylPlayerMode({
                 useAiDirection,
                 onToggleMotionDirection: motionPlayable ? toggleMotionDirection : null,
                 onRedirect: motionPlayable ? redirectMotion : null,
+                motionIntensity,
+                onMotionIntensityChange: motionPlayable && onVisualSettingChange ? changeMotionIntensity : null,
                 forceVisible: forceControlsVisible
             }),
             lyricsEnabled && !motionPlayable ? react.createElement("div", {

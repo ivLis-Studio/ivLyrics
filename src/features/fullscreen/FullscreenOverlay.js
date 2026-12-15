@@ -110,6 +110,7 @@ export function createFullscreenOverlay({
         trackAccentUri = "",
         presentationMode = "standard",
         onPresentationModeChange = null,
+        onVisualSettingChange = null,
         onFocusedLyricsChange = null,
         onExitFullscreen = null
     }) => {
@@ -343,6 +344,7 @@ export function createFullscreenOverlay({
                 isPortraitLayout: isPortraitViewport,
                 presentationMode: normalizedPresentationMode,
                 onPresentationModeChange: handlePresentationModeChange,
+                onVisualSettingChange,
                 isPlaying,
                 position,
                 duration,

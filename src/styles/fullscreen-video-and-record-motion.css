@@ -1,4 +1,5 @@
-.fullscreen-presentation-option.fullscreen-motion-direction > span {
+.fullscreen-presentation-option.fullscreen-motion-direction > span,
+.fullscreen-presentation-option.fullscreen-motion-intensity > span {
   max-width: clamp(52px, 18vw, 150px);
   opacity: 1;
 }
@@ -6,6 +7,11 @@
 .fullscreen-presentation-option.fullscreen-motion-direction[aria-checked="true"] {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
+}
+
+/* The sparkles fill in while the AI directs, which also tells the state where the dock hides labels. */
+.fullscreen-presentation-option.fullscreen-motion-direction[aria-checked="true"] svg path {
+  fill: currentColor;
 }
 
 .has-motion-controls .fullscreen-presentation-switcher {

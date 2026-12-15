@@ -33,6 +33,18 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         }
     ]);
 
+    // The motion's intensity, mildest first (Settings › Fullscreen › LP mode, fullscreen-motion-intensity).
+    const MOTION_INTENSITIES = Object.freeze([
+        { id: "calm", labelKey: "vinyl.settings.motionIntensityCalm", fallback: "Calm" },
+        { id: "normal", labelKey: "vinyl.settings.motionIntensityNormal", fallback: "Normal" },
+        { id: "wild", labelKey: "vinyl.settings.motionIntensityWild", fallback: "Wild" }
+    ]);
+    const MOTION_INTENSITY_BARS = Object.freeze({
+        "intensity-calm": [2, 4, 5, 4, 2],
+        "intensity-normal": [4, 8, 11, 8, 4],
+        "intensity-wild": [7, 13, 16, 13, 7]
+    });
+
     const PresentationIcon = ({ name }) => {
         const renderFramedPresentationIcon = (pathD) => react.createElement("svg", {
             viewBox: "0 0 24 24",
@@ -78,6 +90,28 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         if (name === "motion") {
             return renderFramedPresentationIcon("M7 15.5 10 9l2.5 4.5L17 8.5M14.5 8.5H17v2.5");
         }
+        if (name === "ai") {
+            // Sparkles: who directs the motion (the AI, or the built-in direction).
+            return react.createElement("svg", {
+                viewBox: "0 0 24 24",
+                "aria-hidden": "true"
+            },
+                react.createElement("path", { d: "M11 4.5 12.6 9 17 10.6 12.6 12.2 11 16.7 9.4 12.2 5 10.6 9.4 9z" }),
+                react.createElement("path", { d: "M17.5 14.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" })
+            );
+        }
+        if (MOTION_INTENSITY_BARS[name]) {
+            // Five bars, taller the more the motion moves (calm, normal, wild).
+            return react.createElement("svg", {
+                viewBox: "0 0 24 24",
+                "aria-hidden": "true"
+            },
+                react.createElement("path", {
+                    d: MOTION_INTENSITY_BARS[name].map((height, index) => `M${5 + index * 3.5} ${12 - height / 2}V${12 + height / 2}`).join(""),
+                    strokeLinecap: "round"
+                })
+            );
+        }
         if (name === "redirect") {
             // Arrows going round: shoot the edit again.
             return react.createElement("svg", {
@@ -98,6 +132,8 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         useAiDirection = true,
         onToggleMotionDirection = null,
         onRedirect = null,
+        motionIntensity = "normal",
+        onMotionIntensityChange = null,
         forceVisible = false
     }) => {
         const hasMotionControls = activeMode === "motion" && typeof onRedirect === "function";
@@ -106,6 +142,10 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
         const redirectLabel = I18n.t("vinyl.presentation.motionRedirect") || "Direct again";
         const aiLabel = I18n.t("vinyl.presentation.motionDirectionAi") || "AI direction";
         const localLabel = I18n.t("vinyl.presentation.motionDirectionBuiltIn") || "Built-in direction";
+        const intensityIndex = MOTION_INTENSITIES.findIndex((option) => option.id === motionIntensity);
+        const intensity = MOTION_INTENSITIES[intensityIndex === -1 ? 1 : intensityIndex];
+        const intensityValue = I18n.t(intensity.labelKey) || intensity.fallback;
+        const intensityLabel = `${I18n.t("vinyl.settings.motionIntensityLabel") || "Motion intensity"}: ${intensityValue}`;
 
         return react.createElement("div", {
             className: `fullscreen-presentation-dock${hasMotionControls ? " has-motion-controls" : ""}${forceVisible ? " is-touch-pointer" : ""}${visible ? "" : " is-hidden"}`
@@ -155,7 +195,26 @@ export function createVinylStageControls({ react, i18n: I18n, spicetify: Spiceti
                                 event.stopPropagation();
                                 onToggleMotionDirection();
                             }
-                        }, react.createElement("span", null, useAiDirection ? aiLabel : localLabel)),
+                        },
+                            react.createElement(PresentationIcon, { name: "ai" }),
+                            react.createElement("span", null, useAiDirection ? aiLabel : localLabel)
+                        ),
+                        // Each press steps to the next intensity (calm, normal, wild), as the setting does.
+                        onMotionIntensityChange && react.createElement("button", {
+                            type: "button",
+                            className: "fullscreen-presentation-option fullscreen-motion-intensity",
+                            "data-intensity": intensity.id,
+                            "aria-label": intensityLabel,
+                            title: intensityLabel,
+                            onClick: (event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                onMotionIntensityChange(MOTION_INTENSITIES[(MOTION_INTENSITIES.indexOf(intensity) + 1) % MOTION_INTENSITIES.length].id);
+                            }
+                        },
+                            react.createElement(PresentationIcon, { name: "intensity-" + intensity.id }),
+                            react.createElement("span", null, intensityValue)
+                        ),
                         react.createElement("button", {
                             type: "button",
                             className: "fullscreen-presentation-option fullscreen-presentation-redirect",

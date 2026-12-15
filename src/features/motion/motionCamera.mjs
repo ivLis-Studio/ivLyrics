@@ -5,9 +5,12 @@ import {
 	clamp, clamp01, easeInOutCubic, easeInOutExpo, easeInOutQuart, easeInOutQuint, easeInOutSine,
 	easeOutCubic, lerp, rotate2d,
 } from "./motionMath.mjs";
+import { punchOf } from "./motionPulses.mjs";
 
 // After a voice sung into the next line ends, the camera takes this long to settle on the new line.
 const SHARE_RETURN_MS = 520;
+// The strongest beat punch (an intense song at wild intensity): the throbs it drives stay readable.
+const MAX_PUNCH = 1.6;
 
 const REST_RETURN_MS = 700;
 const OUTRO_DRIFT_MS = 16000;
@@ -119,7 +122,8 @@ const beatAt = (pulses, time) => {
 	}
 	const index = low - 1;
 	if (index < 0 || time - times[index] > 450) return null;
-	return { index, since: time - times[index], strength: pulses.strengths[index] || 0 };
+	// The beat's punch: quiet passages, intros and gaps punch little or not at all (motionPulses.mjs).
+	return { index, since: time - times[index], strength: punchOf(pulses, index) };
 };
 
 /** The camera on its way from one line to the next. */
@@ -228,10 +232,12 @@ export const cameraPose = (plan, time, pulses = plan?.pulses, index = lineIndexA
 	pose.y += offset.y;
 	let beatAmount = 0;
 	const beat = beatAt(pulses, time);
-	if (beat) {
-		beatAmount = beat.strength * mood.punch * Math.exp(-beat.since / 150);
-		pose.z -= 46 * beat.strength * mood.punch * Math.exp(-beat.since / 130);
-		pose.roll += (beat.index % 2 ? 1 : -1) * 0.5 * beat.strength * mood.punch * Math.exp(-beat.since / 160);
+	if (beat && beat.strength > 0) {
+		// The song's mood and the viewer's intensity (calm, normal, wild: feelFor), held to what the throbs can take.
+		const punch = Math.min(MAX_PUNCH, beat.strength * mood.punch * (feel.punch ?? 1));
+		beatAmount = punch * Math.exp(-beat.since / 150);
+		pose.z -= 46 * punch * Math.exp(-beat.since / 130);
+		pose.roll += (beat.index % 2 ? 1 : -1) * 0.5 * punch * Math.exp(-beat.since / 160);
 	}
 	pose.beat = beatAmount;
 	// A viewer who turned rotation off: the camera never rolls (shake, beats, moves and interludes included).

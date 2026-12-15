@@ -9,7 +9,9 @@ import vm from "node:vm";
 import { createDefaultVisualSettings } from "../src/spicetify/createAppConfig.mjs";
 import { normalizeFullscreenPresentation } from "../src/features/fullscreen/fullscreenPresentation.mjs";
 import { collectVisibleBoards, createBoardWindowIndex } from "../src/features/motion/motionBoardWindows.mjs";
+import { cameraPose } from "../src/features/motion/motionCamera.mjs";
 import { createEngine as createMotionEngine } from "../src/features/motion/motionEngine.mjs";
+import { createVinylStageControls } from "../src/features/player/vinylStageControls.mjs";
 import { sameMotionModelTiming } from "../src/features/motion/motionLyricModel.mjs";
 import { getFullscreenVinylSettings } from "../src/features/fullscreen/fullscreenOverlaySettings.mjs";
 import { renderLyricsGenerationStatus } from "../src/lyrics/lyricsPageGenerationStatus.mjs";
@@ -2119,6 +2121,7 @@ const makeEngineNode = () => {
 	};
 };
 
+
 // Mounts one shot of a line with its second word emphasised, and lists every node under the camera.
 const mountOutlines = (accent, shapedOutlines) => {
 	const { motion, director, type } = load();
@@ -2220,6 +2223,41 @@ test("every stroked outline in the stylesheet has a ring-filter form with an opa
 	assert.doesNotMatch(readMotionScript("src/features/motion/mobile/MotionLyricsMobileHost.js"), /shapedOutlines\s*:\s*false/);
 });
 
+
+test("the camera punches on loud beats by the viewer's intensity, not in quiet passages or before the singing", () => {
+	const { motion, director, type } = load();
+	const model = motion.buildModel(song());
+	const direction = director.localDirection(model, { seed: 4 });
+	// A beat every 500 ms: the first 6 s about 12 dB down, then loud beats alternating strong and weak.
+	const times = [];
+	const strengths = [];
+	for (let beat = 0; beat < 120; beat += 1) {
+		times.push(beat / 2);
+		strengths.push(beat < 12 ? 0.2 : beat % 2 ? 0.34 : 0.45);
+	}
+	const options = (intensity, analysis) => ({ width: 1440, height: 900, seed: 4, measure, typography: type.typographyOf(model, ""), motion: { intensity }, analysis });
+	const planFor = (intensity) => motion.compose(model, direction, options(intensity, { pulses: { times, strengths } }));
+	const punchAt = (plan, ms) => cameraPose(plan, ms + 40).beat;
+	const calm = planFor("calm");
+	const normal = planFor("normal");
+	const wild = planFor("wild");
+	assert.equal(normal.pulses.source, "analysis");
+	assert.equal(punchAt(normal, 3000), 0, "a quiet passage does not punch");
+	assert.equal(punchAt(wild, 3000), 0, "not even at wild intensity");
+	const loud = 20000;
+	assert.ok(punchAt(calm, loud) > 0, "calm still feels the beat");
+	assert.ok(punchAt(calm, loud) < punchAt(normal, loud) && punchAt(normal, loud) < punchAt(wild, loud), "intensity scales the punch");
+	assert.ok(punchAt(wild, loud) <= 1.6, "the punch stays within what the throbs can take");
+	assert.ok(punchAt(normal, loud) > punchAt(normal, loud + 500), "a strong beat punches harder than the weak one after it");
+	// Without an analysis (the phones), the beat found in the singing punches while lines are sung.
+	const sung = motion.compose(model, direction, options("wild"));
+	assert.equal(sung.pulses.source, "words");
+	const first = model[0].start;
+	const lead = Array.from(sung.pulses.times).filter((time) => time < first - 300);
+	assert.ok(lead.length > 0 && lead.every((time) => punchAt(sung, time) === 0), "no punches before the first line");
+	const during = Array.from(sung.pulses.times).filter((time) => time >= model[0].start && time <= model[0].end);
+	assert.ok(during.some((time) => punchAt(sung, time) > 0), "the singing punches");
+});
 
 test("the renderer recomputes visible scene windows when a paused direction is replaced", () => {
 	const makeNode = makeEngineNode;
@@ -2795,6 +2833,50 @@ test("a new take keeps its cache slot when an older critique finishes later", as
 	assert.equal(await direction.revised, null);
 	assert.deepEqual(saved, [original, retake]);
 	assert.equal(asked.length, 3);
+});
+
+
+test("the motion dock steps through the intensity and saves it as the LP mode setting", () => {
+	const { PresentationSwitcher } = createVinylStageControls({
+		react: {
+			createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+			memo: (component) => component,
+			Fragment: Symbol("Fragment"),
+		},
+		i18n: { t: (key) => key },
+		spicetify: {},
+	});
+	const find = (node, name) => {
+		if (!node || typeof node !== "object") return undefined;
+		if (String(node.props?.className || "").split(" ").includes(name)) return node;
+		for (const child of [node.props?.children].flat(Infinity)) {
+			const found = find(child, name);
+			if (found) return found;
+		}
+		return undefined;
+	};
+	const changes = [];
+	const dock = (motionIntensity, onMotionIntensityChange = (value) => changes.push(value)) => PresentationSwitcher({
+		activeMode: "motion", onChange() {}, onRedirect() {}, onToggleMotionDirection() {}, useAiDirection: true, motionIntensity, onMotionIntensityChange,
+	});
+	const press = (motionIntensity) => find(dock(motionIntensity), "fullscreen-motion-intensity").props.onClick({ preventDefault() {}, stopPropagation() {} });
+	const button = find(dock("normal"), "fullscreen-motion-intensity");
+	assert.equal(button.props["data-intensity"], "normal");
+	assert.equal(button.props["aria-label"], "vinyl.settings.motionIntensityLabel: vinyl.settings.motionIntensityNormal");
+	assert.ok(button.props.children.some((child) => child?.props?.name === "intensity-normal"), "an icon, so it reads where the dock hides labels");
+	for (const value of ["normal", "wild", "calm", "unknown"]) press(value);
+	assert.deepEqual(changes, ["wild", "calm", "normal", "wild"], "each press steps to the next intensity (an unknown one counts as normal)");
+	assert.equal(find(dock("normal", null), "fullscreen-motion-intensity"), undefined, "no button without a way to save the setting");
+	assert.ok(find(dock("calm"), "fullscreen-motion-direction").props.children.some((child) => child?.props?.name === "ai"), "the AI switch has an icon too");
+	// The dock saves the setting Settings › Fullscreen › LP mode shows, through the page's settings path.
+	const vinyl = read("VinylPlayerMode.js");
+	assert.match(vinyl, /onVisualSettingChange\?\.\("fullscreen-motion-intensity", value\)/);
+	assert.match(vinyl, /onMotionIntensityChange: motionPlayable && onVisualSettingChange \? changeMotionIntensity : null/);
+	assert.match(read("FullscreenOverlay.js"), /onPresentationModeChange: handlePresentationModeChange,\s*onVisualSettingChange,/);
+	assert.match(readFileSync(new URL("../src/lyrics/lyricsPageFullscreenView.mjs", import.meta.url), "utf8"), /onVisualSettingChange: changeVisualSetting/);
+	assert.match(readFileSync(new URL("../src/spicetify/initializeLyricsRoutePage.mjs", import.meta.url), "utf8"),
+		/page\.changeFullscreenVisualSetting = \(name, value\) => page\.handleFloatingToolbarConfigChange\(name, value\)/);
+	assert.match(readFileSync(new URL("../src/lyrics/lyricsPageView.mjs", import.meta.url), "utf8"), /changeVisualSetting: page\.changeFullscreenVisualSetting/);
 });
 
 test("comfort settings, the cover and \"direct again\" reach the motion stage", () => {

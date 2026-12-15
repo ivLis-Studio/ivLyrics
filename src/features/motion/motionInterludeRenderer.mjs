@@ -23,6 +23,9 @@ export function createInterludeRenderer({ document, interlude, readPlan, readPul
 		const source = readPulses() || readPlan()?.pulses;
 		if (source?.times?.length) {
 			const times = source.times;
+			// Analysed beats punch by the music's energy (a quiet interlude stays calm, motionPulses.mjs). Beats
+			// found in the singing know nothing of an interlude's music: its scenes keep the beat's own strength.
+			const levels = source.source === "words" ? source.strengths : (source.punches || source.strengths);
 			let low = 0;
 			let high = times.length;
 			while (low < high) {
@@ -31,7 +34,8 @@ export function createInterludeRenderer({ document, interlude, readPlan, readPul
 				else high = middle;
 			}
 			for (let index = low - 1; index >= 0 && time - times[index] <= span && found.length < 16; index -= 1) {
-				found.push({ time: times[index], strength: source.strengths[index] || 0.5 });
+				const strength = levels[index];
+				found.push({ time: times[index], strength: Number.isFinite(strength) ? strength : 0.5 });
 			}
 			return found;
 		}
