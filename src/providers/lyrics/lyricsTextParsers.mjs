@@ -127,6 +127,13 @@ function appendText(state, rawText, startTime, endTime, isTimed) {
     state.hasTimedText = true;
 }
 
+function getAuthoredEnd(element, start) {
+    const end = parseTimeMs(getAttribute(element, 'end'));
+    if (end !== null) return end;
+    const duration = parseTimeMs(getAttribute(element, 'dur'));
+    return duration === null ? null : start + duration;
+}
+
 function parseTimedNodes(nodesInput, fallbackStart, fallbackEnd, options = {}) {
     const nodes = Array.from(nodesInput || []);
     const state = {
@@ -161,14 +168,9 @@ function parseTimedNodes(nodesInput, fallbackStart, fallbackEnd, options = {}) {
         }
 
         const elementStart = parseTimeMs(getAttribute(element, 'begin'));
-        const explicitEnd = parseTimeMs(getAttribute(element, 'end'));
-        const duration = parseTimeMs(getAttribute(element, 'dur'));
         const start = Number.isFinite(elementStart) ? elementStart : state.fallbackStart;
-        const end = Number.isFinite(explicitEnd)
-            ? explicitEnd
-            : Number.isFinite(duration)
-                ? start + duration
-                : state.fallbackEnd;
+        const authoredEnd = getAuthoredEnd(element, start);
+        const end = authoredEnd ?? state.fallbackEnd;
         const childElements = isNativeDomNode(element) && typeof element.childElementCount === 'number'
             ? element.childElementCount
             : Array.from(element.childNodes || []).filter(child => child.nodeType === 1).length;
@@ -181,9 +183,7 @@ function parseTimedNodes(nodesInput, fallbackStart, fallbackEnd, options = {}) {
             return;
         }
 
-        const hasExplicitTiming = Number.isFinite(elementStart)
-            || Number.isFinite(explicitEnd)
-            || Number.isFinite(duration);
+        const hasExplicitTiming = elementStart !== null || authoredEnd !== null;
         appendText(state, element.textContent || '', start, end, hasExplicitTiming);
     });
 
@@ -284,6 +284,7 @@ export function groupParallelVocalLines(lines) {
 
 export function parseTtmlLyrics(ttml, durationMs = 0) {
     const document = parseXml(ttml);
+    const isPlain = getAttribute(document.documentElement ?? document, 'timing').trim().toLowerCase() === 'none';
     const agentElements = getElementsByLocalName(document, 'agent');
     const agentOrder = new Map();
     agentElements.forEach((agent, index) => {
@@ -293,14 +294,22 @@ export function parseTtmlLyrics(ttml, durationMs = 0) {
 
     const paragraphs = getElementsByLocalName(document, 'p');
     const parseParagraphLine = (paragraph, lineIndex) => {
-        const startTime = parseTimeMs(getAttribute(paragraph, 'begin')) ?? 0;
-        const explicitEnd = parseTimeMs(getAttribute(paragraph, 'end'));
-        const paragraphDuration = parseTimeMs(getAttribute(paragraph, 'dur'));
-        const endTime = Number.isFinite(explicitEnd)
-            ? explicitEnd
-            : Number.isFinite(paragraphDuration)
-                ? startTime + paragraphDuration
-                : startTime + 2500;
+        let startTime = parseTimeMs(getAttribute(paragraph, 'begin'));
+        let spanEnd = null;
+        if (!isPlain && startTime === null) {
+            for (const span of getElementsByLocalName(paragraph, 'span')) {
+                const begin = parseTimeMs(getAttribute(span, 'begin'));
+                if (begin === null) continue;
+                startTime = startTime === null ? begin : Math.min(startTime, begin);
+                const end = getAuthoredEnd(span, begin);
+                if (end !== null) spanEnd = spanEnd === null ? end : Math.max(spanEnd, end);
+            }
+        }
+        if (isPlain || startTime === null) {
+            const text = normalizeDisplayText(paragraph.textContent);
+            return text ? { text } : null;
+        }
+        const endTime = getAuthoredEnd(paragraph, startTime) ?? spanEnd ?? startTime + 2500;
         const lineKey = getAttribute(paragraph, 'key') || getAttribute(paragraph, 'id') || `line-${lineIndex + 1}`;
         const lineAgent = getAttribute(paragraph, 'agent');
         if (lineAgent && !agentOrder.has(lineAgent)) agentOrder.set(lineAgent, agentOrder.size);
@@ -351,7 +360,7 @@ export function parseTtmlLyrics(ttml, durationMs = 0) {
         const allStarts = allTimedParts.map(part => part.startTime).filter(Number.isFinite);
         const allEnds = allTimedParts.map(part => part.endTime).filter(Number.isFinite);
         const resolvedStart = allStarts.length ? Math.min(startTime, ...allStarts) : startTime;
-        const resolvedEnd = allEnds.length ? Math.max(endTime, ...allEnds) : endTime;
+        const resolvedEnd = Math.max(endTime, spanEnd ?? endTime, ...allEnds);
 
         const line = {
             sourceIndex: lineIndex,
@@ -379,7 +388,10 @@ export function parseTtmlLyrics(ttml, durationMs = 0) {
         return line;
     };
 
-    const parsedLines = paragraphs.map(parseParagraphLine).filter(Boolean);
+    const lines = paragraphs.map(parseParagraphLine).filter(Boolean);
+    const unsynced = lines.map(({ text }) => ({ text }));
+    const parsedLines = lines.filter(line => Number.isFinite(line.startTime));
+    if (!parsedLines.length) return { karaoke: null, synced: null, unsynced };
 
     parsedLines.sort((left, right) => left.startTime - right.startTime);
     parsedLines.forEach((line, index) => {
@@ -420,7 +432,6 @@ export function parseTtmlLyrics(ttml, durationMs = 0) {
         kind: line.kind,
         unisonLineKey: line.unisonLineKey
     }));
-    const unsynced = parsedLines.map(line => ({ text: line.text }));
 
     return { karaoke, synced, unsynced };
 }
