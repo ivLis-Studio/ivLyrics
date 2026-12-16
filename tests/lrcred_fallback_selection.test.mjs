@@ -7,11 +7,19 @@ const source = bundleInitializer(new URL('../src/providers/lyrics/LyricsAddonMan
 const info = { uri: 'spotify:track:AAAAAAAAAAAAAAAAAAAAAA', title: 'Fixture', artist: 'Artist' };
 const lines = [{ text: 'Fixture lyric', startTime: 1000, endTime: 3000 }];
 
-function setup({ native = false, found = true, enabled = true, preferTypes = true, wordEnabled = true, plainOnly = false } = {}) {
+const plain = { unsynced: [{ text: 'Fixture lyric' }] };
+const synced = { ...plain, synced: lines };
+
+function setup({
+    native = false, enabled = true, preferTypes = true, wordEnabled = true, syncedEnabled = true,
+    lrcred = synced, others = synced, order,
+} = {}) {
     const calls = [], generations = [], stored = new Map();
     stored.set('ivLyrics:visual:prefer-lyrics-type-over-provider-order', String(preferTypes));
     stored.set('ivLyrics:lyrics:enabled:lrcred', String(enabled));
     stored.set('ivLyrics:lyrics:addon:lrcred:enable_word', JSON.stringify(wordEnabled));
+    stored.set('ivLyrics:lyrics:addon:lrcred:enable_synced', JSON.stringify(syncedEnabled));
+    if (order) stored.set('ivLyrics:lyrics:provider-order', JSON.stringify(order));
     const window = {
         LyricsService: { extractTrackId: () => 'AAAAAAAAAAAAAAAAAAAAAA' },
     };
@@ -27,15 +35,15 @@ function setup({ native = false, found = true, enabled = true, preferTypes = tru
         supports: { karaoke: true, karaokeCharacter: true, karaokeWord: true, synced: true, unsynced: true },
         getLyrics: async () => { calls.push(id); return { uri: info.uri, provider: id, ...result }; },
     });
-    manager.register(provider('open-lyrics', { synced: lines, unsynced: lines }));
+    manager.register(provider('open-lyrics', others));
     manager.register(provider('lyricsplus', native ? {
         karaokeGranularity: native === 'character' ? 'character' : 'word', karaokeSource: 'lyricsplus',
         karaoke: [{ ...lines[0], syllables: [
             { text: 'Fixture ', startTime: 1000, endTime: 2000 }, { text: 'lyric', startTime: 2000, endTime: 3000 },
         ] }], synced: lines, unsynced: lines,
-    } : { synced: lines, unsynced: lines }));
+    } : others));
     manager.register({
-        ...provider('lrcred', found ? { synced: plainOnly ? null : lines, unsynced: lines } : { error: 'No lyrics' }),
+        ...provider('lrcred', lrcred),
         requestWordSync: (track, result) => generations.push({ track, result, calls: [...calls] }),
     });
     return { manager, calls, generations };
@@ -51,7 +59,7 @@ for (const preferTypes of [true, false]) {
     });
 }
 
-test('only after every karaoke provider fails, prefer lrc.red text and start generation', async () => {
+test('after native karaoke fails, prefer synced lrc.red lyrics and start generation', async () => {
     const h = setup();
     const result = await h.manager.getLyrics(info);
     assert.equal(result.provider, 'lrcred');
@@ -63,9 +71,13 @@ test('only after every karaoke provider fails, prefer lrc.red text and start gen
 });
 
 for (const [name, options] of [
-    ['missing lrc.red lyrics', { found: false }],
+    ['missing lrc.red lyrics', { lrcred: { error: 'No lyrics' } }],
     ['disabled lrc.red', { enabled: false }],
     ['disabled word timing', { wordEnabled: false }],
+    ['disabled lrc.red line timing', { syncedEnabled: false }],
+    ['pseudo-only lrc.red timing', { lrcred: {
+        ...plain, karaoke: lines, karaokeGranularity: 'word', karaokeSource: 'line-timing-pseudo',
+    } }],
 ]) {
     test(`${name} retains normal fallback without generating`, async () => {
         const h = setup(options);
@@ -83,14 +95,28 @@ test('an explicit source override does not claim that every other source was sea
     assert.equal(h.generations.length, 0);
 });
 
-test('plain lrc.red lyrics also take precedence while word sync is being generated', async () => {
-    const h = setup({ plainOnly: true });
-    const result = await h.manager.getLyrics(info);
-    assert.equal(result.provider, 'lrcred');
-    assert.equal(result.synced, null);
-    assert.equal(result.unsynced[0].text, 'Fixture lyric');
-    assert.equal(h.generations.length, 1);
-});
+for (const preferTypes of [true, false]) {
+    test(`line timing beats plain lrc.red lyrics (type preference ${preferTypes})`, async () => {
+        const h = setup({ lrcred: plain, preferTypes, order: ['lrcred', 'open-lyrics', 'lyricsplus'] });
+        const result = await h.manager.getLyrics(info);
+        assert.equal(result.provider, 'open-lyrics');
+        assert.equal(result.synced[0].startTime, 1000);
+        assert.equal(h.generations.length, 0);
+    });
+}
+
+for (const first of ['lrcred', 'open-lyrics']) {
+    test(`plain lyrics follow provider order with ${first} first`, async () => {
+        const order = first === 'lrcred' ? ['lrcred', 'open-lyrics', 'lyricsplus'] : ['open-lyrics', 'lrcred', 'lyricsplus'];
+        const h = setup({ lrcred: plain, others: plain, order });
+        const result = await h.manager.getLyrics(info);
+        assert.equal(result.provider, first);
+        assert.equal(result.synced, null);
+        assert.equal(result.unsynced[0].text, 'Fixture lyric');
+        assert.equal(h.generations.length, 0);
+        assert.equal(h.calls.filter(id => id === 'lrcred').length, 1);
+    });
+}
 
 test('existing character timing also wins without requesting AI word timing', async () => {
     const h = setup({ native: 'character' });
