@@ -3,9 +3,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { buildReleaseBatch, selectReleaseRange } from '../.github/scripts/prepare_release_notifications.mjs';
 import {
-  buildReleaseWebhookMessages, normalizeDiscordWebhookUrl,
+  buildReleaseBatch, buildSingleNotification, parseReplaceMessageIds, selectReleaseRange
+} from '../.github/scripts/prepare_release_notifications.mjs';
+import {
+  buildReleaseWebhookMessages, editReleaseWebhookMessage, normalizeDiscordWebhookUrl,
   postReleaseWebhookMessage, sendReleaseWebhook, verifyReleaseWebhookMessage
 } from '../.github/scripts/send_release_webhook.mjs';
 
@@ -158,6 +160,66 @@ test('batch delivery records partial receipts and uses the latest release URL fo
     assert.equal(sent.embeds[0].description, await readFile(notesPath, 'utf8'));
     assert.deepEqual(recorded.map(receipt => receipt.verified), [false, true]);
     assert.deepEqual(result, [{ messageId: '456', channelId: '789' }]);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('a single release notification keeps one platform and only takes valid message IDs to replace', () => {
+  const android = {
+    tag_name: 'v2.0.30', name: 'ivLyrics Android v2.0.30', body: '# notes\n',
+    html_url: 'https://github.com/ivLis-Studio/ivLyrics-Android/releases/tag/v2.0.30', draft: false, prerelease: false
+  };
+  const ids = parseReplaceMessageIds(' 1582516394572906558,1582516395458039959 ');
+  assert.deepEqual(ids, ['1582516394572906558', '1582516395458039959']);
+  const notification = buildSingleNotification('android', android, ids);
+  assert.equal(notification.repository, 'ivLis-Studio/ivLyrics-Android');
+  assert.deepEqual(notification.replaceMessageIds, ids);
+  assert.equal('replaceMessageIds' in buildSingleNotification('android', android), false);
+  assert.deepEqual(parseReplaceMessageIds(''), []);
+  assert.throws(() => parseReplaceMessageIds('1582516394572906558 abc'), /message IDs/);
+  assert.throws(() => parseReplaceMessageIds('1582516394572906558 1582516394572906558'), /twice/);
+  assert.throws(() => buildSingleNotification('web', android), /pc, android, or ios/);
+  assert.throws(() => buildSingleNotification('android', { ...android, prerelease: true }), /stable release/);
+  assert.throws(() => buildSingleNotification('android', { ...android, body: ' ' }), /no published notes/);
+});
+
+test('replacing an announcement edits each earlier message in place and never posts a new one', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'ivlyrics-webhook-replace-'));
+  try {
+    const body = '한국어 English\n'.repeat(400);
+    const notesPath = join(folder, 'notes.md');
+    await writeFile(notesPath, body);
+    const env = {
+      RELEASE_WEBHOOK_URL: webhook, RELEASE_PLATFORM: 'android', RELEASE_TAG: 'v2.0.30',
+      RELEASE_TITLE: 'ivLyrics Android v2.0.30', RELEASE_NOTES_PATH: notesPath, GITHUB_REPOSITORY: 'ivLis-Studio/ivLyrics-Android'
+    };
+    const messages = buildReleaseWebhookMessages({ platform: 'android', tag: 'v2.0.30', title: env.RELEASE_TITLE, body, releaseUrl: 'https://github.com/ivLis-Studio/ivLyrics-Android/releases/tag/v2.0.30', now: 0 });
+    assert.equal(messages.length, 2);
+    const ids = ['1582516394572906558', '1582516395458039959'];
+    const saved = new Map(ids.map(id => [id, { id, channel_id: '789', content: 'old', embeds: [{ description: 'stats' }] }]));
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      const { pathname, searchParams } = new URL(url);
+      calls.push([init?.method || 'GET', pathname.split('/').at(-1), searchParams.has('wait')]);
+      const id = pathname.split('/').at(-1);
+      if (init?.method === 'PATCH') {
+        const edit = JSON.parse(init.body);
+        assert.equal('username' in edit, false);
+        saved.set(id, { ...saved.get(id), ...edit });
+      }
+      return Response.json(saved.get(id));
+    };
+    const result = await sendReleaseWebhook(env, { now: 0, replaceMessageIds: ids, fetchImpl });
+    assert.deepEqual(result.map(receipt => receipt.messageId), ids);
+    assert.deepEqual(calls, [['PATCH', ids[0], false], ['GET', ids[0], false], ['PATCH', ids[1], false], ['GET', ids[1], false]]);
+    assert.equal(saved.get(ids[1]).embeds[0].description, messages[1].embeds[0].description);
+    calls.length = 0;
+    await assert.rejects(sendReleaseWebhook(env, { now: 0, replaceMessageIds: ids.slice(0, 1), fetchImpl }), /needs 2 message ID/);
+    assert.equal(calls.length, 0);
+    await assert.rejects(editReleaseWebhookMessage(normalizeDiscordWebhookUrl(webhook), ids[0], messages[0], {
+      fetchImpl: async () => Response.json({ id: '1', channel_id: '789' })
+    }), /instead of/);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
