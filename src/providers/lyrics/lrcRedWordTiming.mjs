@@ -110,6 +110,10 @@ export const withParsedLrcRedLyrics = (result, parsed) => ({
     unsynced: parsed.unsynced.length ? parsed.unsynced : null,
     karaokeSource: parsed.karaoke.length ? 'lrcred' : null,
     error: parsed.karaoke.length || parsed.synced.length || parsed.unsynced.length ? null : 'No usable lyrics',
-    lrcred: { ...result.lrcred, syncType: parsed.karaoke.length ? 'word' : 'line', lines: parsed.synced.length },
+    lrcred: {
+        ...result.lrcred,
+        syncType: parsed.karaoke.length ? 'word' : parsed.synced.length ? 'line' : 'none',
+        lines: parsed.synced.length || parsed.unsynced.length,
+    },
 });
 

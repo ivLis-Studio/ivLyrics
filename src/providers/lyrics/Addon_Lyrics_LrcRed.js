@@ -51,7 +51,7 @@ import {
 export default function initializeLrcRedLyricsAddon() {
 
     const API_BASE = 'https://lrc.red';
-    const CACHE_VERSION = '2026-11-11-lrcred-auto-sync-2';
+    const CACHE_VERSION = '2026-12-16-lrcred-ttml-3';
     const ATTRIBUTION = 'Lyrics from lrc.red (https://lrc.red).';
     const REQUEST_TIMEOUT_MS = 15000;
     const SYNC_TIMEOUT_MS = 75000;
