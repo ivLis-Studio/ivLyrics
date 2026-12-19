@@ -65,6 +65,35 @@ function setup(t, {
     };
 }
 
+for (const [id, filename, oldVersion] of [
+    ['open-lyrics', 'Addon_Lyrics_OpenLyrics.js', 'open-lyrics-v2'],
+    ['lrcred', 'Addon_Lyrics_LrcRed.js', '2026-11-11-lrcred-auto-sync-2'],
+]) {
+    test(`${id} replaces cached zero-time TTML once and reuses the corrected plain lyrics`, async t => {
+        const plain = [{ text: 'First' }, { text: 'Second' }];
+        const stale = {
+            provider: id, uri: info.uri, cacheVersion: oldVersion, unsynced: plain,
+            synced: plain.map(row => ({ ...row, startTime: 0, endTime: 2500 })),
+        };
+        const h = setup(t, { ids: [], getCachedLyrics: async () => h.cacheWrites.at(-1)?.value ?? stale });
+        const source = bundleInitializer(new URL(`../src/providers/lyrics/${filename}`, import.meta.url));
+        vm.runInNewContext(source, { window: { LyricsAddonManager: h.manager }, atob, URL, setTimeout, clearTimeout });
+        const provider = h.manager.getAddon(id);
+        let requests = 0;
+        provider.getLyrics = async () => {
+            requests++;
+            return { provider: id, uri: info.uri, cacheVersion: provider.cacheVersion, synced: null, unsynced: plain };
+        };
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const lyrics = await h.manager.getLyrics(info, id);
+            assert.equal(lyrics.synced, null);
+            assert.deepEqual(lyrics.unsynced, plain);
+        }
+        assert.equal(requests, 1);
+        assert.equal(h.cacheWrites.length, 1);
+    });
+}
+
 test('a Marketplace replacement with the same provider version can only reuse its own persisted lyrics', async () => {
     let cached = { ...result(), provider: 'marketplace-fixture' };
     let providerCalls = 0;

@@ -52,7 +52,7 @@ export default function initializeOpenLyricsLyricsAddon() {
 
     const lyricsText = createProviderText(() => getRuntimeService("I18n", window), 'settings.lyricsProviders.');
 
-    const CACHE_VERSION = 'open-lyrics-v2';
+    const CACHE_VERSION = 'open-lyrics-v3';
     const REQUEST_TIMEOUT_MS = 25000;
     const PROVIDER_TIMEOUT_MS = 30000;
     const ADDON_INFO = {
