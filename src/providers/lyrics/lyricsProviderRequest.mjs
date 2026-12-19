@@ -153,7 +153,9 @@ export async function requestLyrics(manager, info, forcedProviderId, {
             if (candidate?.hasSynced) {
                 const selected = manager._selectProviderCandidateForType(candidate, lyricsType);
                 stopProviderQueue();
-                if (isCurrent()) provider.requestWordSync(info, { ...selected, karaoke: null, karaokeSource: null }, { isCurrent });
+                if (isCurrent()) provider.requestWordSync(info, { ...selected, karaoke: null, karaokeSource: null }, {
+                    isCurrent, fromCache: candidate.cacheHit,
+                });
                 return finish(selected, provider, lyricsType);
             }
         }
