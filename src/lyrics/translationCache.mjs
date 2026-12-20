@@ -1,4 +1,5 @@
 import { getTranslationSourceCacheHash } from "./translationPresentation.mjs";
+import { matchesSameLanguageCache } from "../providers/ai/sameLanguageLyrics.mjs";
 import { normalizeLyricSourceLanguage } from "./lyricPresentationIdentity.mjs";
 import {
   applyTranslationEdits, coversTranslationRows, getProtectedRows, matchesTranslationEditContext,
@@ -98,6 +99,7 @@ function createTranslationCache({
       const hasEdits = edits.some(Boolean);
       if (!canUse() || (legacy && hasEdits)) return null;
       const base = matchesTranslationSourceLanguage(cached, sourceLanguage)
+        && (isPhonetic || matchesSameLanguageCache(cached, sourceLanguage, lang))
         && matchesTranslationEditContext(cached, legacy ? null : editContext) ? cached : null;
       let result = base;
       if (hasEdits) {

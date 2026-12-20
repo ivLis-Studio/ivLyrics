@@ -1,4 +1,6 @@
+import { readTranslationResultLines } from '../../lyrics/translationCache.mjs';
 import { validateLyricsPhoneticWritingSystem, validateLyricsTranslationResult } from './pronunciationPolicy.mjs';
+import { planSameLanguageTranslation } from './sameLanguageLyrics.mjs';
 import { isSupersededAbort, throwIfAiRequestSuperseded } from './aiRequestCancellation.mjs';
 
 export async function requestMetadataTranslation(manager, params, { getAddonDebug, debug }) {
@@ -69,6 +71,8 @@ function createProvisionalTranslation({ onLine, onStreamReset }, provider, debug
 export async function requestLyricsTranslation(manager, params, { getAddonDebug, debug }) {
     const { signal, wantSmartPhonetic } = params;
     throwIfAiRequestSuperseded(signal);
+    const plan = wantSmartPhonetic ? null : planSameLanguageTranslation(params);
+    if (plan?.isEmpty) return { translation: plan.restore([]) };
     const capability = wantSmartPhonetic ? 'pronunciation' : 'translate';
     const providers = manager.getEnabledProvidersFor(capability);
     if (providers.length === 0) {
@@ -81,7 +85,7 @@ export async function requestLyricsTranslation(manager, params, { getAddonDebug,
     const providerIds = providers.map(provider => provider.id);
     const translationStyle = params.translationStyle ?? manager.getTranslationStyle();
     const translationPrompt = wantSmartPhonetic ? null : manager.buildLyricsTranslationPrompt({
-        text: params.text, lang: params.lang, translationStyle,
+        text: plan ? plan.text : params.text, lang: params.lang, translationStyle, foreignPartsOnly: Boolean(plan),
     });
     const logger = getAddonDebug();
     const timing = logger?.isEnabled();
@@ -99,9 +103,13 @@ export async function requestLyricsTranslation(manager, params, { getAddonDebug,
         return await manager._runProviderFallback(providers, 'translateLyrics', 'translate', async addon => {
             debug('[AIAddonManager] Trying translate provider:', addon.id);
             const stream = createProvisionalTranslation(params, addon.id, debug);
+            const addonPlan = plan && addon.translatesPlainText
+                ? planSameLanguageTranslation(params, { segments: true })
+                : plan;
+            const request = addonPlan ? { ...params, text: addonPlan.text } : params;
             try {
                 const result = await manager._callProvider(addon, 'translateLyrics', {
-                    ...params,
+                    ...request,
                     translationStyle,
                     translationPrompt,
                     phoneticPrompt: wantSmartPhonetic ? manager.buildLyricsPhoneticPrompt({
@@ -111,14 +119,16 @@ export async function requestLyricsTranslation(manager, params, { getAddonDebug,
                         pronunciationNotation: params.pronunciationNotation,
                         sourceLang: params.sourceLang,
                     }) : null,
-                    onLine: stream.onLine,
+                    onLine: addonPlan ? addonPlan.mapStream(stream.onLine) : stream.onLine,
                     onStreamReset: stream.reset,
                 });
                 throwIfAiRequestSuperseded(signal);
-                const shaped = validateLyricsTranslationResult(result, params, addon.id);
+                const shaped = validateLyricsTranslationResult(result, request, addon.id);
                 const validated = validateLyricsPhoneticWritingSystem(shaped, params, addon.id);
                 manager.emit('ai:request:success', { type: 'translate', provider: addon.id });
-                return validated;
+                return addonPlan
+                    ? { ...validated, translation: addonPlan.restore(readTranslationResultLines(validated)) }
+                    : validated;
             } catch (error) {
                 stream.reset({
                     reason: signal?.aborted || isSupersededAbort(error) ? 'cancelled' : 'provider-fallback',

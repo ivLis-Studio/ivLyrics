@@ -476,6 +476,7 @@ export default function initializeLocalModelAddon(services = createBuiltinAiProv
 
     const addon = {
         ...ADDON_INFO,
+        translatesPlainText: true,
 
         async init() {
             debug(`[Local AI] Initialized (v${ADDON_INFO.version})`);

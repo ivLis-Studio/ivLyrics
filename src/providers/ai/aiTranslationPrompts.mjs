@@ -26,12 +26,18 @@ const getTranslationStyleInstruction = (style) => {
     }
 };
 
-export function buildLyricsTranslationPrompt({ text, lang, translationStyle } = {}, readTranslationStyle) {
+export function buildLyricsTranslationPrompt({ text, lang, translationStyle, foreignPartsOnly = false } = {}, readTranslationStyle) {
     const normalizedText = String(text ?? '').replace(/\r\n?/g, '\n');
     const lineCount = normalizedText.split('\n').length;
     const style = normalizeTranslationStyle(translationStyle || readTranslationStyle());
     const langInfo = getTranslationLanguageInfo(lang);
     const styleInstruction = getTranslationStyleInstruction(style);
+
+    const foreignPartsInstruction = foreignPartsOnly ? `
+MIXED-LANGUAGE LYRICS:
+- These lines come from a song that is mostly in ${langInfo.name}. Every line contains words in another language.
+- Translate only the words that are not in ${langInfo.name}, and keep the existing ${langInfo.name} words as written. Change only the particles or endings needed to join them.
+` : '';
 
     const systemPrompt = `You are the lyrics translation system for ivLyrics.
 
@@ -39,7 +45,7 @@ Translate song lyrics into ${langInfo.name} (${langInfo.native}).
 
 TRANSLATION STYLE:
 ${styleInstruction}
-
+${foreignPartsInstruction}
 CRITICAL OUTPUT CONTRACT:
 - This is a translation task. Translate the meaning of every non-empty lyric line.
 - Write the translated lyrics in ${langInfo.name} (${langInfo.native}) only.

@@ -9,6 +9,7 @@ import { normalizeLyricSourceLanguage } from "./lyricPresentationIdentity.mjs";
 import {
     applyTranslationEdits, coversTranslationRows, getProtectedRows, matchesTranslationEditContext,
 } from "./translationEditProtection.mjs";
+import { getSameLanguageCacheFields, matchesSameLanguageCache } from "../providers/ai/sameLanguageLyrics.mjs";
 import { createTranslationRequestRegistry } from "./translationRequestRegistry.mjs";
 import { isSupersededAbort } from "../providers/ai/aiRequestCancellation.mjs";
 
@@ -221,6 +222,7 @@ export function createTranslator({
                     return result;
                 };
                 const compatible = record => matchesTranslationSourceLanguage(record, sourceLanguage)
+                    && (wantSmartPhonetic || matchesSameLanguageCache(record, sourceLanguage, lang))
                     && matchesTranslationEditContext(record, editContext);
                 let fallbackRecord;
                 let fallbackLines;
@@ -245,7 +247,7 @@ export function createTranslator({
                         getApiTracker()?.logCacheHit?.(type, `${id}:${lang}:${sourceHash}`, {
                             lineCount: cached.phonetic?.length || cached.translation?.length || 0,
                         });
-                        const { sourceLanguage: _sourceLanguage, ...result } = cached;
+                        const { sourceLanguage: _sourceLanguage, sameLanguageVersion: _sameLanguageVersion, ...result } = cached;
                         return result;
                     }
                     if (cached) debug('[Translator] Ignoring incompatible translation cache entry');
@@ -276,7 +278,10 @@ export function createTranslator({
                     const aligned = lines?.length === edits.length ? lines : null;
                     if (isCurrent() && (hasValidTranslationLines(result, text, wantSmartPhonetic)
                         || (hasEdits && aligned && coversTranslationRows(aligned, edits)))) {
-                        const cachedResult = { ...result, sourceLanguage };
+                        const cachedResult = {
+                            ...result, sourceLanguage,
+                            ...(!wantSmartPhonetic && getSameLanguageCacheFields(sourceLanguage, lang)),
+                        };
                         const written = await cache.setTranslation(id, lang, wantSmartPhonetic, cachedResult, provider, sourceHash, isCurrent, {
                             preserveUserEdits: !ignoreCache, editContext,
                         })
