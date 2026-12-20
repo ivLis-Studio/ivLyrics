@@ -1,5 +1,6 @@
 import { getSyncCreatorParallelPartDisplayItems } from './syncCreatorVocalLayout.mjs';
 import { isSyncCreatorCharContextMenuEnabled } from './parallelTiming.mjs';
+import { estimateSyncCreatorPrimaryReadingWidth } from './syncCreatorPreviewReadings.mjs';
 import { SYNC_CREATOR_PROGRESS_BACKGROUND, SYNC_CREATOR_SYNCED_BACKGROUND } from './syncCreatorStyles.mjs';
 
 export function useSyncCreatorGlyphLayout({
@@ -100,8 +101,7 @@ export function renderSyncCreatorLineGlyphs({
 		if (usePrimaryLayout) style = { ...style, ...s.charSpanPronunciationPrimary };
 		if (useFixedPrimaryLayout) {
 			// The 24px reading is absolutely positioned, so the cell must reserve its width (and room for the time label).
-			const readingWidth = characterPronunciation ? Math.ceil(Array.from(String(characterPronunciation)).length * 13.5 + 8) : 0;
-			const cellWidth = `${Math.max(28, readingWidth)}px`;
+			const cellWidth = `${Math.max(28, estimateSyncCreatorPrimaryReadingWidth(characterPronunciation))}px`;
 			style = { ...style, ...s.charFixedPrimaryCell, width: cellWidth, minWidth: cellWidth, maxWidth: cellWidth };
 		}
 		if (options.wordSpacer) style = { ...style, ...s.charWordSpace };

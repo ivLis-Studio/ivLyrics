@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSyncCreatorTimedReadingUnits as build } from "#ivlyrics/features/sync/syncCreatorPreviewReadings.mjs";
+import { buildSyncCreatorTimedReadingUnits as build, estimateSyncCreatorPrimaryReadingWidth } from "#ivlyrics/features/sync/syncCreatorPreviewReadings.mjs";
 import { buildSyncCreatorPreviewLines } from "#ivlyrics/features/sync/syncCreatorPreviewLines.mjs";
 
 // The live preview fills a timed reading row (phonetic + phoneticUnits) for
@@ -71,4 +71,11 @@ test("each vocal part gets its own timed reading row", () => {
 	assert.equal(lines[0].vocals.lead.phonetic, "kyo ko");
 	assert.equal(lines[0].vocals.background[0].phonetic, "shin");
 	assert.equal(lines[0].vocals.lead.phoneticUnits[1].startTime, 1500);
+});
+
+test("primary reading cells reserve a full em for Hangul and kana", () => {
+	assert.equal(estimateSyncCreatorPrimaryReadingWidth("코쿠"), 56);
+	assert.equal(estimateSyncCreatorPrimaryReadingWidth("きょう"), 80);
+	assert.equal(estimateSyncCreatorPrimaryReadingWidth("kyo"), 49);
+	assert.equal(estimateSyncCreatorPrimaryReadingWidth(null), 0);
 });

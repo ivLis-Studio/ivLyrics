@@ -313,7 +313,9 @@ const getSyncInsightPartTargets = (entry, parallelParts) => {
 			indexes,
 			times: saved?.times || borrowed,
 			granularity: saved?.granularity || whole?.granularity || 'character',
-			lastCharEnd: saved ? saved.lastCharEnd : null
+			lastCharEnd: saved ? saved.lastCharEnd : null,
+			// A held end is stored on the part itself, so borrowed times have nowhere to keep one.
+			canSetEnd: Boolean(saved) && saved.indexes.every((value, local) => value === indexes[local])
 		};
 	});
 };
@@ -329,12 +331,13 @@ const getSyncInsightCurrentView = ({ model, lineIndex, activePartId, playbackTim
 			label: String(target.order + 1),
 			role: target.role,
 			active: target.id === String(activePartId),
+			canSetEnd: target.canSetEnd,
 			blocks: buildSyncInsightRowBlocks(model, target, next, readings)
 		}));
 	} else {
 		let target = null;
 		if (entry) target = activePartId && entry.targets.length > 1 ? entry.targets.find((item) => item.id === String(activePartId)) || null : entry.targets[0] || null;
-		rows = [{ id: target ? target.id : null, label: '', role: '', active: true, blocks: buildSyncInsightRowBlocks(model, target, next, readings) }];
+		rows = [{ id: target ? target.id : null, label: '', role: '', active: true, canSetEnd: true, blocks: buildSyncInsightRowBlocks(model, target, next, readings) }];
 	}
 	const activeRow = rows.find((row) => row.active) || null;
 	const blocks = activeRow?.blocks || [];
@@ -748,8 +751,13 @@ function useSyncCreatorTimingInsights({
 	}, [goToLine, model, playbackTimeline, seekTo]);
 	const activeEditPart = editing?.activeParallelPart || null;
 	const editable = Boolean(editing) && mode !== 'record' && ownerLineIndex === currentLineIndex && view.blocks.length > 0 && view.targetId === (activeEditPart ? String(activeEditPart.id) : '');
-	const shiftBlockStart = useCallback((block, deltaSec) => {
+	// Playback-follow can change the line during a drag, so every edit names the target it started on.
+	const editTargetKey = editable ? `${editing.currentLineStart}:${view.targetId}` : null;
+	const editTargetKeyRef = useRef(editTargetKey);
+	editTargetKeyRef.current = editTargetKey;
+	const shiftBlockStart = useCallback((block, deltaSec, targetKey) => {
 		const edit = editingRef.current;
+		if (!targetKey || targetKey !== editTargetKeyRef.current) return;
 		if (!edit || !block || !Number.isFinite(deltaSec) || !canStartOperation()) return;
 		const { setSyncData, claimSessionForLocalEditing, resetCurrentSyncInput, currentLineStart, currentParallelTemplate, activeParallelPart, timingHelpers } = edit;
 		claimSessionForLocalEditing();
@@ -767,8 +775,9 @@ function useSyncCreatorTimingInsights({
 			return next === prev || !isFiniteSyncCreatorTime(heldEnd) ? next : updateSyncInsightEditTarget(next, currentLineStart, activeParallelPart, (target, times) => heldEnd > times[times.length - 1] + 0.001 ? { ...target, lastCharEnd: heldEnd } : target);
 		});
 	}, [canStartOperation]);
-	const setLineEnd = useCallback((endSec) => {
+	const setLineEnd = useCallback((endSec, targetKey) => {
 		const edit = editingRef.current;
+		if (!targetKey || targetKey !== editTargetKeyRef.current) return;
 		if (!edit || !Number.isFinite(endSec) || !canStartOperation()) return;
 		const { setSyncData, claimSessionForLocalEditing, currentLineStart, activeParallelPart } = edit;
 		claimSessionForLocalEditing();
@@ -786,7 +795,7 @@ function useSyncCreatorTimingInsights({
 		seekTo,
 		jumpToIssue,
 		rewindToFirstWord,
-		edit: { editable, shiftBlockStart, setLineEnd }
+		edit: { editable, targetKey: editTargetKey, shiftBlockStart, setLineEnd }
 	};
 }
 const renderSyncCreatorHealthPanel = ({ react, i18n, styles: s, lyricsText, issues, currentLineIndex, collapsed, setCollapsed, onSelect }) => {
@@ -877,7 +886,7 @@ const applySyncInsightDragPreview = (blocks, drag) => {
 		return block;
 	});
 };
-const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, windowStart, windowEnd, markers, getPlayer, seekTo, editable, onShiftBlock, onSetEnd }) => {
+const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, windowStart, windowEnd, markers, getPlayer, seekTo, editable, canSetEnd, targetKey, onShiftBlock, onSetEnd }) => {
 	const containerRef = react.useRef(null);
 	const [drag, setDrag] = react.useState(null);
 	const T = (key, fallback, values) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback, values);
@@ -911,8 +920,8 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, windowStart
 			target.removeEventListener('pointercancel', onCancel);
 			setDrag(null);
 			if (!commit || Math.abs(current.delta) < 0.001) return;
-			if (kind === 'end') onSetEnd?.(current.base + current.delta);
-			else onShiftBlock?.(sourceBlocks[index], current.delta);
+			if (kind === 'end') onSetEnd?.(current.base + current.delta, targetKey);
+			else onShiftBlock?.(sourceBlocks[index], current.delta, targetKey);
 		};
 		const onUp = () => finish(true);
 		const onCancel = () => finish(false);
@@ -986,7 +995,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, windowStart
 			] : block.text);
 		}),
 		editable && blocks.map((block, index) => handle(`start-${index}`, 'start', index, block.time)),
-		editable && handle('end', 'end', lastIndex, lastEnd),
+		editable && canSetEnd && handle('end', 'end', lastIndex, lastEnd),
 		drag && react.createElement('div', {
 			style: { position: 'absolute', top: '-17px', left: left(dragTime), transform: 'translateX(-50%)', fontSize: '10.5px', fontWeight: '800', whiteSpace: 'nowrap', color: 'var(--spice-text)', fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }
 		}, `${formatSyncInsightSec(dragTime)} (${drag.delta >= 0 ? '+' : ''}${formatSyncInsightMs(drag.delta)})`),
@@ -1046,13 +1055,15 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 					getPlayer,
 					seekTo,
 					editable: row.active && Boolean(edit?.editable),
+					canSetEnd: row.canSetEnd,
+					targetKey: edit?.targetKey,
 					onShiftBlock: edit?.shiftBlockStart,
 					onSetEnd: edit?.setLineEnd
 				}) : react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)', margin: '4px 0 6px', lineHeight: '30px' } }, multi ? T('partNotSynced', 'This vocal part has no timing yet.') : T('noTimingYet', 'Not synced yet — audio around where it should start:'));
-				if (!multi) return react.createElement(react.Fragment, { key: 'single' }, strip);
+				if (!multi) return react.createElement(react.Fragment, { key: `line-${view.lineIndex}` }, strip);
 				return react.createElement(
 					'div',
-					{ key: `part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5 } },
+					{ key: `line-${view.lineIndex}-part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5 } },
 					react.createElement('button', {
 						type: 'button',
 						title: row.active ? T('partActive', 'Vocal part {part} (editing)', { part: row.label }) : T('partSelect', 'Edit vocal part {part}', { part: row.label }),

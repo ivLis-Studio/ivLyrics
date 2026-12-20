@@ -4,6 +4,13 @@ import {
 
 const SYNC_CREATOR_PREVIEW_FULLWIDTH_CHAR_REGEX = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFF60\uFFDD-\uFFEF]/u;
 
+// Width a 24px bold primary reading needs: Hangul, kana and kanji fill the em, Latin letters about half.
+const estimateSyncCreatorPrimaryReadingWidth = (reading) => {
+	let width = 0;
+	for (const char of String(reading || '')) width += SYNC_CREATOR_PREVIEW_FULLWIDTH_CHAR_REGEX.test(char) ? 24 : 13.5;
+	return width > 0 ? Math.ceil(width + 8) : 0;
+};
+
 const buildSyncCreatorPreviewCharReadings = (chars, pronMap, units, glyphPx = 32) => {
 	// index -> { text, dx }, aligned with chars: a word unit's reading sits
 	// mid-group (covered members stay blank, like the editor's grouped
@@ -133,6 +140,7 @@ const getSyncCreatorPreviewFuriganaMap = (cache, text, buildMap, revision, ready
 export {
 	buildSyncCreatorPreviewCharReadings,
 	buildSyncCreatorTimedReadingUnits,
+	estimateSyncCreatorPrimaryReadingWidth,
 	getCachedPreviewCharReadings,
 	getSyncCreatorPreviewFuriganaMap,
 	getSyncCreatorPreviewLinePronunciation,
