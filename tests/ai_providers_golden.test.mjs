@@ -4,7 +4,8 @@ import test from "node:test";
 import { buildWordGlossPrompt, buildWordPronunciationPrompt } from "../src/providers/ai/wordSupplementRequests.mjs";
 import baseline from "./fixtures/ai-providers-golden.json" with { type: "json" };
 
-// Captured from 3d6c0026, with all HTTP and runtime imports intercepted.
+// Captured from 3d6c0026 with HTTP and runtime imports intercepted. The Bing
+// request snapshots include the ivLyrics client ID and the translator page query.
 const providers = [
     "ChatGPT", "Claude", "Gemini", "Groq", "OpenRouter", "Paxsenix", "Perplexity",
     "Pollinations", "NvidiaNim", "DeepL", "GoogleTranslate", "BingTranslate",
@@ -175,7 +176,7 @@ function digest(data) {
 }
 
 for (const name of providers) {
-    test(`${name} settings and requests match the pre-refactor provider`, async () => {
+    test(`${name} settings and requests match the provider snapshots`, async () => {
         const { default: initialize } = await import(`../src/providers/ai/Addon_AI_${name}.js`);
         const actual = {};
         for (const mode of ["empty", "default", "expanded"]) {

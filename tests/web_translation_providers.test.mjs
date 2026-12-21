@@ -13,12 +13,18 @@ const bingSession = (number, key = Date.now(), expiry = 60000) =>
 const bingOutput = text => Response.json([{ translations: [{ text }] }]);
 const googleOutput = text => Response.json([[[text]]]);
 
-function fixture(id, { getSession = bingSession, output = text => text, onTranslation } = {}) {
+function fixture(id, { getSession = bingSession, output = text => text, onTranslation, getManager } = {}) {
     const calls = [];
     const storage = new Map([["spicetify:corsProxyTemplate", "https://proxy.example.invalid/{url}"]]);
     const host = {
         localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
-        async fetch(_url, options) {
+        async fetch(url, options) {
+            if (id === "bing-translate") {
+                assert.equal(options.headers["X-User-Agent"], "ivLyrics-Spicetify/1");
+                if (options.method === "POST") {
+                    assert.match(new URL(url).search, /^\?isVertical=1&IG=fixture&IID=fixture&SFX=\d+$/);
+                }
+            }
             if (options.method === "GET") {
                 calls.push({ method: "GET" });
                 return getSession(calls.filter(call => call.method === "GET").length);
@@ -33,7 +39,7 @@ function fixture(id, { getSession = bingSession, output = text => text, onTransl
         },
     };
     let addon;
-    providers[id].initialize({ host, debug() {}, registerAiAddon: value => { addon = value; } });
+    providers[id].initialize({ host, getManager, debug() {}, registerAiAddon: value => { addon = value; } });
     return { addon, calls, posts: () => calls.filter(call => call.method === "POST") };
 }
 
@@ -48,11 +54,69 @@ for (const [id, { limit, target }] of Object.entries(providers)) {
             lang: "zh_TW",
             onLine: (...args) => streamed.push(args),
         });
-        const expected = ["[Verse]", "T(Hello)", "", "T(Lead) / T(Echo)", "♪", "(Backing)", "T(Last)"];
+        const expected = ["[Verse]", "T(Hello)", "", "T(Lead) / T(Echo)", "♪", "(T(Backing))", "T(Last)"];
         assert.deepEqual(translation, { translation: expected });
         assert.deepEqual(streamed, expected.map((line, index) => [index, line, { provider: id, final: true }]));
         assert.ok(posts().every(call => call.target === target));
-        assert.ok(posts().every(call => !/\[Verse\]|♪|\(Backing\)|\n\n/.test(call.text)));
+        assert.ok(posts().every(call => !/\[Verse\]|♪|\(Backing\)|\n\n| \/ /.test(call.text)));
+    });
+
+    test(id + ": translates wrapped vocals while keeping punctuation and the streamed line order", async () => {
+        const { addon, posts } = fixture(id, { output: text => text.toUpperCase() });
+        const lines = [...Array(39).fill("line"), "lead / (echo)", " （ soft ） ", "(a / b)", "(♪)", "[Verse / Chorus]"];
+        const streamed = [];
+        const result = await addon.translateLyrics({ text: lines.join("\n"), onLine: (index, line) => streamed.push([index, line]) });
+        const expected = [...Array(39).fill("LINE"), "LEAD / (ECHO)", " （ SOFT ） ", "(A / B)", "(♪)", "[Verse / Chorus]"];
+        assert.deepEqual(result.translation, expected);
+        assert.deepEqual(streamed, expected.map((line, index) => [index, line]));
+        assert.deepEqual(posts().map(({ text }) => text.split("\n")), [[...Array(39).fill("line"), "lead"], ["echo", "soft", "a", "b"]]);
+    });
+
+    test(id + ": reads the retry setting for each request and stops after the configured attempts", async t => {
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        let retries = 0;
+        const { addon, posts } = fixture(id, {
+            getManager: () => ({ getProviderRequestAttempts: () => retries + 1 }),
+            onTranslation: () => new Response("", { status: 503 }),
+        });
+        await assert.rejects(addon.testConnection(), /503/);
+        assert.equal(posts().length, 1);
+        retries = 5;
+        const failed = assert.rejects(addon.testConnection(), /503/);
+        for (let attempt = 1; attempt <= retries; attempt++) {
+            await new Promise(resolve => setImmediate(resolve));
+            assert.equal(posts().length, attempt + 1);
+            t.mock.timers.tick(400 * attempt);
+        }
+        await failed;
+        assert.equal(posts().length, 7);
+    });
+
+    test(id + ": does not retry rate limits or HTML challenges", async () => {
+        for (const status of [429, 200]) {
+            const { addon, posts } = fixture(id, {
+                onTranslation: () => new Response("<html>captcha</html>", { status }),
+            });
+            await assert.rejects(addon.testConnection());
+            assert.equal(posts().length, 1);
+        }
+    });
+
+    test(id + ": rejects empty translation responses before splitting the batch", async () => {
+        const { addon, posts } = fixture(id, {
+            onTranslation: () => id === "bing-translate" ? bingOutput(" \n ") : Response.json([[]]),
+        });
+        await assert.rejects(addon.translateLyrics({ text: Array(40).fill("hello").join("\n") }), /translation response/i);
+        assert.equal(posts().length, 1);
+        await assert.rejects(addon.translateMetadata({ title: "Title", artist: "Artist" }), /translation response/i);
+        assert.equal(posts().length, 2);
+    });
+
+    test(id + ": repairs a missing final translation in lyrics and metadata", async () => {
+        const { addon } = fixture(id, { output: text => text.includes("\n") ? "First\n" : text.toUpperCase() });
+        assert.deepEqual((await addon.translateLyrics({ text: "one\ntwo" })).translation, ["ONE", "TWO"]);
+        assert.deepEqual((await addon.translateMetadata({ title: "Title", artist: "Artist" })).translated,
+            { title: "TITLE", artist: "ARTIST" });
     });
 
     test(`${id}: bounds requests for long lyrics without splitting a Unicode pair or output line`, async () => {
@@ -83,6 +147,20 @@ for (const [id, { limit, target }] of Object.entries(providers)) {
         assert.equal(await addon.testConnection(), true);
     });
 }
+
+test("Google rejects malformed segments instead of dropping text or coercing non-string values", async () => {
+    for (const malformed of [null, "word", {}, [], [123], [false], [null], [{}], [["word"]], [""]]) {
+        const { addon, posts } = fixture("google-translate", {
+            onTranslation: () => Response.json([[["first"], malformed, ["last"]]]),
+        });
+        await assert.rejects(addon.translateLyrics({ text: "one line" }), /Invalid translation segment/);
+        assert.equal(posts().length, 1);
+    }
+    const { addon } = fixture("google-translate", {
+        onTranslation: () => Response.json([[["one"], [" "], ["line\n"], ["two"]]]),
+    });
+    assert.deepEqual((await addon.translateLyrics({ text: "one line\ntwo" })).translation, ["one line", "two"]);
+});
 
 test("Bing coalesces session fetches and ignores a rejected response from an older session", async () => {
     let resolveOldRejection;
@@ -119,11 +197,25 @@ test("Bing stops retrying when each issued token is already expired", async () =
 test("Bing surfaces a CAPTCHA or a rate limit immediately", async () => {
     for (const [payload, status, message] of [
         [{ ShowCaptcha: true, StatusCode: 401 }, 200, /captcha/],
+        [{ showCaptcha: true, statusCode: 403 }, 200, /captcha/],
+        [{ statusCode: 429 }, 200, /limit exceeded/],
+        [{}, 403, /403/],
         [{ StatusCode: 401 }, 429, /limit exceeded/],
     ]) {
         const { addon, calls } = fixture("bing-translate", { onTranslation: () => Response.json(payload, { status }) });
         await assert.rejects(addon.testConnection(), message);
         assert.deepEqual(calls.map(call => call.method), ["GET", "POST"]);
+    }
+});
+
+test("Bing refreshes a rejected session at most once, within the retry budget", async () => {
+    for (const attempts of [1, 6]) {
+        const { addon, calls } = fixture("bing-translate", {
+            getManager: () => ({ getProviderRequestAttempts: () => attempts }),
+            onTranslation: () => Response.json({ statusCode: 403 }),
+        });
+        await assert.rejects(addon.testConnection(), /token was rejected/);
+        assert.deepEqual(calls.map(call => call.method), attempts === 1 ? ["GET", "POST"] : ["GET", "POST", "GET", "POST"]);
     }
 });
 
