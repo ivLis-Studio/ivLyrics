@@ -112,6 +112,6 @@ export default function initializeGoogleTranslateAddon(services = createBuiltinA
 
     registerAiAddon(createWebTranslationAddon({
         info: ADDON_INFO, requestTranslation, normalizeLanguage: normalizeTargetLanguage,
-        maxCharacters: 3500, debug
+        maxCharacters: 3500, separateScripts: true, debug
     }));
 }

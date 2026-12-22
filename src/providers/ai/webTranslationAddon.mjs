@@ -19,6 +19,14 @@ function splitResponseLines(text, count) {
     return null;
 }
 
+// Separates lines written only in Latin letters from the rest, for services that
+// detect one language per request and leave the lines in another one untranslated,
+// such as the English lines of a Korean song.
+function groupRowsByScript(rows) {
+    const hasOtherScript = row => /(?!\p{Script=Latin})\p{L}/u.test(row.text);
+    return [rows.filter(row => !hasOtherScript(row)), rows.filter(hasOtherScript)];
+}
+
 function* chunkLyrics(rows, maxCharacters) {
     let chunk = [];
     let characters = 0;
@@ -39,7 +47,7 @@ export function normalizeWebTranslationLanguage(language, aliases) {
     return Object.hasOwn(aliases, normalized) ? aliases[normalized] : normalized.split("-")[0] || "en";
 }
 
-export function createWebTranslationAddon({ info, requestTranslation, normalizeLanguage, maxCharacters, debug }) {
+export function createWebTranslationAddon({ info, requestTranslation, normalizeLanguage, maxCharacters, separateScripts = false, debug }) {
     const { id, name, version } = info;
     const error = message => new Error(`[${name}] ${message}`);
     const lineAlignmentError = () => error("Could not preserve lyric line alignment");
@@ -120,7 +128,9 @@ export function createWebTranslationAddon({ info, requestTranslation, normalizeL
         }
         publishAvailableLines();
 
-        for (const chunk of chunkLyrics(rows, maxCharacters)) {
+        const groups = separateScripts ? groupRowsByScript(rows) : [rows];
+        const chunks = groups.flatMap(group => [...chunkLyrics(group, maxCharacters)]);
+        for (const chunk of chunks) {
             const aligned = await translateAligned(chunk.map(row => row.text), language, signal);
             for (let offset = 0; offset < chunk.length; offset++) {
                 const part = chunk[offset];

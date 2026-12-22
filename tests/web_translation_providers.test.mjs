@@ -208,6 +208,46 @@ test("Bing surfaces a CAPTCHA or a rate limit immediately", async () => {
     }
 });
 
+test("Google: English lines are translated when Korean lines surround them", async () => {
+    // The service leaves a request alone once it contains Korean.
+    const { addon, posts } = fixture("google-translate", {
+        output: text => /\p{Script=Hangul}/u.test(text) ? text : text.replace(/^.+$/gmu, "T($&)"),
+    });
+    const streamed = [];
+    const { translation } = await addon.translateLyrics({
+        text: "Like this\n창문에 비친\nStay / 내게 와\n\n(Come back)\n이 밤이 지나면",
+        lang: "ko-KR",
+        onLine: (index, line) => { streamed[index] = line; },
+    });
+    const expected = ["T(Like this)", "창문에 비친", "T(Stay) / 내게 와", "", "(T(Come back))", "이 밤이 지나면"];
+    assert.deepEqual(translation, expected);
+    assert.deepEqual(streamed, expected);
+    assert.deepEqual(posts().map(call => call.text), ["Like this\nStay\nCome back", "창문에 비친\n내게 와\n이 밤이 지나면"]);
+});
+
+test("Google: Latin-script lines get their own request for every target language", async () => {
+    for (const [lang, native] of [["ko", "君が好き"], ["ja", "君が好き"], ["zh-CN", "我爱你"], ["ru", "Я люблю тебя"], ["en", "사랑해"]]) {
+        const { addon, posts } = fixture("google-translate");
+        const { translation } = await addon.translateLyrics({ text: `${native}\nLike this\n${native} baby\n1, 2, 3`, lang });
+        assert.deepEqual(posts().map(call => call.text), ["Like this\n1, 2, 3", `${native}\n${native} baby`]);
+        assert.deepEqual(translation, [native, "Like this", `${native} baby`, "1, 2, 3"]);
+    }
+});
+
+test("Google: lyrics in one script stay in one request", async () => {
+    for (const text of ["Like this\nTe quiero, bébé", "사랑해\n너를"]) {
+        const { addon, posts } = fixture("google-translate");
+        await addon.translateLyrics({ text, lang: "ja" });
+        assert.deepEqual(posts().map(call => call.text), [text]);
+    }
+});
+
+test("Bing: lines in different scripts share a request", async () => {
+    const { addon, posts } = fixture("bing-translate");
+    await addon.translateLyrics({ text: "Like this\n창문에 비친", lang: "ko" });
+    assert.deepEqual(posts().map(call => call.text), ["Like this\n창문에 비친"]);
+});
+
 test("Bing refreshes a rejected session at most once, within the retry budget", async () => {
     for (const attempts of [1, 6]) {
         const { addon, calls } = fixture("bing-translate", {
