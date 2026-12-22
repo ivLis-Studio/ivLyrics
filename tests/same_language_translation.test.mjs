@@ -93,13 +93,15 @@ test("a song without foreign words is returned without calling a provider", asyn
     assert.deepEqual(provider.received, []);
 });
 
-test("other language pairs and pronunciation still use the whole lyrics", async () => {
-    for (const pair of [{ sourceLang: "en" }, { sourceLang: "auto" }, { sourceLang: "en", lang: "en" }, { sourceLang: "zh-hant", lang: "zh-CN" }]) {
-        assert.equal(planSameLanguageTranslation({ ...params, ...pair }), null);
-    }
-    assert.ok(planSameLanguageTranslation({ ...params, sourceLang: "ko-KR" }));
-    assert.ok(planSameLanguageTranslation({ text: "愛 forever", sourceLang: "ja", lang: "ja" }));
-    assert.equal(planSameLanguageTranslation({ text: "ベイビー 君", sourceLang: "ja", lang: "ja" }).isEmpty, true);
+test("only Korean songs translated into Korean are planned", () => {
+    const pairs = [
+        { sourceLang: "en" }, { sourceLang: "auto" }, { sourceLang: "en", lang: "en" },
+        { sourceLang: "ja", lang: "ja" }, { sourceLang: "zh-hans", lang: "zh-CN" }, { sourceLang: "ru", lang: "ru" },
+    ];
+    for (const pair of pairs) assert.equal(planSameLanguageTranslation({ ...params, ...pair }), null);
+    assert.ok(planSameLanguageTranslation({ ...params, sourceLang: "ko-KR", lang: "ko_KR" }));
+    // Japanese lines in a Korean song are foreign too.
+    assert.equal(planSameLanguageTranslation({ ...params, text: "君が好き\n너를 사랑해" }).text, "君が好き");
 });
 
 test("earlier same-language results are regenerated while edits and other pairs stay cached", () => {
@@ -108,4 +110,5 @@ test("earlier same-language results are regenerated while edits and other pairs 
     assert.equal(matchesSameLanguageCache({ userEdited: true }, "ko", "ko"), true);
     assert.equal(matchesSameLanguageCache({}, "en", "ko"), true);
     assert.deepEqual(getSameLanguageCacheFields("en", "ko"), {});
+    assert.equal(matchesSameLanguageCache({}, "ja", "ja"), true);
 });

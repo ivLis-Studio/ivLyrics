@@ -2,33 +2,22 @@
 // stop" in a Korean song). Only those lines are worth a request: a translation
 // service that reads the whole song takes it for already translated text and
 // returns every line untouched.
+//
+// Only Korean is handled: no other language writes Hangul, so any other letter
+// marks a foreign word. Scripts shared by several languages (Cyrillic, Arabic,
+// Han) cannot tell a borrowed Ukrainian or Chinese line from the song's own.
 
-const NATIVE_SCRIPTS = {
-    ko: "\\p{Script=Hangul}",
-    ja: "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー",
-    zh: "\\p{Script=Han}",
-    ru: "\\p{Script=Cyrillic}",
-    ar: "\\p{Script=Arabic}",
-    fa: "\\p{Script=Arabic}",
-    hi: "\\p{Script=Devanagari}",
-    bn: "\\p{Script=Bengali}",
-    th: "\\p{Script=Thai}",
-};
+const NATIVE_SCRIPTS = { ko: "\\p{Script=Hangul}" };
 const VOCAL_SEPARATOR = " / ";
 const INTERJECTION = /^(?:a+h*|o+h*|o+o+h+|u+h+|e+h+|h+m+|m+h*m*|ye+a+h*|ya+h*|yo+|he+y+|ha+|la+|na+|da+|du+|do+o+|wo+a*h*|who+a+h*|wo+w+|u+m+)$/iu;
 
 const VERSION = 1;
 
-function normalizeLanguage(language) {
-    const code = String(language ?? "").trim().replace(/_/g, "-").toLowerCase();
-    const [base] = code.split("-");
-    if (base !== "zh") return base;
-    return /^zh-(?:tw|hk|mo|hant)/.test(code) ? "zh-hant" : "zh-hans";
-}
+const normalizeLanguage = language => String(language ?? "").trim().replace(/_/g, "-").toLowerCase().split("-")[0];
 
 export function isSameLanguageTranslation(sourceLang, targetLang) {
     const target = normalizeLanguage(targetLang);
-    return normalizeLanguage(sourceLang) === target && Object.hasOwn(NATIVE_SCRIPTS, target.split("-")[0]);
+    return normalizeLanguage(sourceLang) === target && Object.hasOwn(NATIVE_SCRIPTS, target);
 }
 
 /** Cached results from before foreign lines were handled kept them untranslated. */
@@ -46,7 +35,7 @@ export const matchesSameLanguageCache = (record, sourceLang, targetLang) =>
  */
 export function planSameLanguageTranslation({ text, lang, sourceLang }, { segments = false } = {}) {
     if (!isSameLanguageTranslation(sourceLang, lang)) return null;
-    const native = NATIVE_SCRIPTS[normalizeLanguage(lang).split("-")[0]];
+    const native = NATIVE_SCRIPTS[normalizeLanguage(lang)];
     const nativeLetter = new RegExp(`[${native}]`, "u");
     const foreignPhrase = new RegExp(`(?![${native}])\\p{L}(?:[^${native}]*(?![${native}])[\\p{L}\\p{M}\\p{N}])?`, "gu");
     const needsTranslation = phrase => (phrase.match(/[\p{L}\p{M}]+/gu) || []).some(word => !INTERJECTION.test(word));
