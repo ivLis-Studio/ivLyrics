@@ -5,7 +5,7 @@ import initializeGoogleTranslate from "../src/providers/ai/Addon_AI_GoogleTransl
 import { createWebTranslationTransport } from "../src/providers/ai/webTranslationTransport.mjs";
 
 const providers = {
-    "bing-translate": { initialize: initializeBingTranslate, limit: 2800, target: "zh-Hant" },
+    "bing-translate": { initialize: initializeBingTranslate, limit: 1000, target: "zh-Hant" },
     "google-translate": { initialize: initializeGoogleTranslate, limit: 3500, target: "zh-TW" },
 };
 const bingSession = (number, key = Date.now(), expiry = 60000) =>
