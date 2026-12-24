@@ -117,7 +117,7 @@ export function importLocalKaraokeSync(document, savedLyrics, duration) {
   validateDocument(decoded, source.lineCharCounts, Math.min(duration, trackDurationMs));
 
   // Treat the local rows as text only. The regular renderer can otherwise use
-  // their old LRC times or adjust timing based on recording length.
+  // their old LRC times.
   const lyrics = text.split("\n").map(line => ({ text: line }));
   const karaoke = renderer.applySyncDataToLyrics(lyrics, { syncData: decoded });
   if (!karaoke?.length || karaoke.length !== decoded.lines.length) fail("invalidFile");

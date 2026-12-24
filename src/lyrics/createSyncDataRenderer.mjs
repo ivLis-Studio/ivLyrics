@@ -18,9 +18,6 @@ import {
     expandSyncDataCompactLines,
     getSyncDataBaseLyricsTimingRows,
     normalizeSyncDataTimestampSequence,
-    SYNC_DATA_DURATION_FRONT_OFFSET_RATIO,
-    getSyncDataDurationOffsetMs,
-    applySyncDataDurationOffsetToLines,
 } from "./syncRenderTiming.mjs";
 
 const getSyncDataBaseLyricsLines = (lyrics, removeStandaloneParentheticalWrappers, readText = line => line?.text) => {
@@ -65,7 +62,7 @@ function convertKaraokeToSynced(karaoke) {
     }));
 }
 
-export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, debug } = {}) {
+export function createSyncDataRenderer({ getCodec, debug } = {}) {
     /**
      * Applies community sync-data to base lyrics and produces karaoke lyrics.
      * sync-data v2 uses offsets from lyrics after standalone parenthetical vocal markers are removed.
@@ -168,20 +165,8 @@ export function createSyncDataRenderer({ getCodec, getPlayer = () => undefined, 
                     }
                 }
             }
-            const durationAdjustment = getSyncDataDurationOffsetMs(syncData, syncBody, options, getPlayer());
-            if (durationAdjustment.offsetMs) {
-                normalizedSyncLines = applySyncDataDurationOffsetToLines(normalizedSyncLines, durationAdjustment.offsetMs);
-                debug?.('[SyncDataService] Applied duration mismatch offset to sync-data', {
-                    provider: syncData.provider,
-                    isrc: syncData.isrc || null,
-                    registeredDurationMs: durationAdjustment.registeredDurationMs,
-                    currentDurationMs: durationAdjustment.currentDurationMs,
-                    diffMs: durationAdjustment.diffMs,
-                    frontOffsetMs: durationAdjustment.offsetMs,
-                    rearRemainderMs: durationAdjustment.diffMs - durationAdjustment.offsetMs,
-                    frontRatio: SYNC_DATA_DURATION_FRONT_OFFSET_RATIO
-                });
-            }
+            // Editions that share an ISRC can differ in length, but the difference is
+            // almost always after the singing, so the marks are used as recorded.
             return { syncSource, baseLyricsLines, displayLyricsLines, baseLyricsTimingRows, normalizedSyncLines };
         };
         const syncLineNormalization = resolveNormalizedSyncLines();

@@ -34,7 +34,6 @@ for (const [storedProvider, applies] of [["spotify", true], ["lrclib", false]]) 
                     assert.strictEqual(lines, result.synced);
                     assert.strictEqual(data, syncData);
                     assert.strictEqual(context.result, result);
-                    assert.equal(context.durationMs, 4000);
                     return karaoke;
                 },
                 convertKaraokeToSynced(lines) {

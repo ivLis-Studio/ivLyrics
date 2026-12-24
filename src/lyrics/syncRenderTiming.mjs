@@ -231,97 +231,6 @@ function normalizeSyncDataDurationMs(...values) {
     return 0;
 }
 
-const SYNC_DATA_DURATION_FRONT_OFFSET_RATIO = 0.3;
-const SYNC_DATA_DURATION_OFFSET_MIN_DIFF_MS = 500;
-
-function getCurrentSyncDataTrackDurationMs(options, player) {
-    return normalizeSyncDataDurationMs(
-        options?.durationMs,
-        options?.trackDurationMs,
-        options?.duration_ms,
-        options?.trackInfo?.durationMs,
-        options?.trackInfo?.duration_ms,
-        options?.trackInfo?.duration?.milliseconds,
-        options?.result?.durationMs,
-        options?.result?.duration_ms,
-        options?.result?.duration?.milliseconds,
-        player?.data?.item?.duration?.milliseconds,
-        player?.getDuration?.()
-    );
-}
-
-function getRegisteredSyncDataTrackDurationMs(syncData, syncBody) {
-    return normalizeSyncDataDurationMs(
-        syncBody?.trackDurationMs,
-        syncData?.trackDurationMs,
-        syncData?.durationMs
-    );
-}
-
-function getSyncDataDurationOffsetMs(syncData, syncBody, options, player) {
-    const registeredDurationMs = getRegisteredSyncDataTrackDurationMs(syncData, syncBody);
-    const currentDurationMs = getCurrentSyncDataTrackDurationMs(options, player);
-    if (!registeredDurationMs || !currentDurationMs) {
-        return { offsetMs: 0, registeredDurationMs, currentDurationMs, diffMs: 0 };
-    }
-
-    const diffMs = currentDurationMs - registeredDurationMs;
-    if (Math.abs(diffMs) < SYNC_DATA_DURATION_OFFSET_MIN_DIFF_MS) {
-        return { offsetMs: 0, registeredDurationMs, currentDurationMs, diffMs };
-    }
-
-    return {
-        offsetMs: Math.round(diffMs * SYNC_DATA_DURATION_FRONT_OFFSET_RATIO),
-        registeredDurationMs,
-        currentDurationMs,
-        diffMs
-    };
-}
-
-function shiftSyncDataTimeSeconds(value, offsetSeconds) {
-    const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return value;
-    return Math.max(0, Number((numeric + offsetSeconds).toFixed(3)));
-}
-
-function shiftSyncDataTimingLine(line, offsetSeconds) {
-    if (!line || typeof line !== 'object') return line;
-    const shifted = {
-        ...line,
-        chars: Array.isArray(line.chars)
-            ? line.chars.map(value => shiftSyncDataTimeSeconds(value, offsetSeconds))
-            : line.chars
-    };
-    if (line.lastCharEnd !== undefined) {
-        shifted.lastCharEnd = shiftSyncDataTimeSeconds(line.lastCharEnd, offsetSeconds);
-    }
-
-    if (line.parallel && typeof line.parallel === 'object') {
-        shifted.parallel = {
-            ...line.parallel,
-            parts: Array.isArray(line.parallel.parts)
-                ? line.parallel.parts.map(part => ({
-                    ...part,
-                    chars: Array.isArray(part?.chars)
-                        ? part.chars.map(value => shiftSyncDataTimeSeconds(value, offsetSeconds))
-                        : part?.chars,
-                    ...(part?.lastCharEnd !== undefined
-                        ? { lastCharEnd: shiftSyncDataTimeSeconds(part.lastCharEnd, offsetSeconds) }
-                        : {})
-                }))
-                : line.parallel.parts
-        };
-    }
-
-    return shifted;
-}
-
-function applySyncDataDurationOffsetToLines(lines, offsetMs) {
-    if (!Array.isArray(lines) || !offsetMs) return lines;
-    const offsetSeconds = offsetMs / 1000;
-    return lines.map(line => shiftSyncDataTimingLine(line, offsetSeconds));
-}
-
 export {
     getSyncDataMilliseconds,
     normalizeSyncDataGranularity,
@@ -329,7 +238,4 @@ export {
     getSyncDataBaseLyricsTimingRows,
     normalizeSyncDataTimestampSequence,
     normalizeSyncDataDurationMs,
-    SYNC_DATA_DURATION_FRONT_OFFSET_RATIO,
-    getSyncDataDurationOffsetMs,
-    applySyncDataDurationOffsetToLines,
 };

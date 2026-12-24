@@ -110,10 +110,7 @@ export function createCommunityLyricsSync({
 
             if (syncData && matchesProvider(syncData.provider, result.provider)) {
                 const baseLyrics = result.synced || result.unsynced;
-                const karaoke = syncDataService.applySyncDataToLyrics(baseLyrics, syncData, {
-                    durationMs: result.durationMs || result.duration_ms || result.duration,
-                    result
-                });
+                const karaoke = syncDataService.applySyncDataToLyrics(baseLyrics, syncData, { result });
 
                 if (karaoke) {
                     result.karaoke = karaoke;

@@ -241,6 +241,24 @@ test('sync data can enrich frozen provider cache entries without mutating them',
     assert.equal(h.cacheWrites[0].value.syncDataApplied, true);
 });
 
+test('lyrics cached by an older sync renderer are loaded and timed again once', async t => {
+    // Up to PC 8.0.12 these entries held times shifted by the length difference between editions.
+    const shifted = { ...result('character'), provider: 'provider-0', uri: info.uri,
+        syncDataApplied: true, syncDataRendererVersion: '2026-10-16-manual-merge-groups-1' };
+    shifted.karaoke = shifted.karaoke.map(row => ({ ...row, startTime: row.startTime + 1313 }));
+    const karaoke = result('character').karaoke;
+    const h = setup(t, { count: 1, getResult: () => result(), getCachedLyrics: async () => h.cacheWrites.at(-1)?.value ?? shifted,
+        syncDataService: {
+            getSyncData: async () => ({ syncData: { version: 6 }, syncType: 'character', syncPoints: 26 }),
+            applySyncDataToLyrics: () => karaoke,
+        } });
+
+    for (let play = 0; play < 2; play++) {
+        assert.equal((await h.manager.getLyrics(info)).karaoke[0].startTime, line.startTime);
+        assert.deepEqual(h.calls, ['provider-0'], 'the corrected entry is reused on the next play');
+    }
+});
+
 test('sync data from a retired lookup cannot apply timings or modify the shared provider result', async t => {
     const sync = deferred();
     const cached = { ...result(), provider: 'provider-0', uri: info.uri };
