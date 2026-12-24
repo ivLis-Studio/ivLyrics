@@ -12,7 +12,7 @@ export function renderSyncCreatorStagePanel({
 	selection: { activeParallelPart, offsetSelectionRange, currentLineStyleRanges, currentLineCharRefs },
 	visuals: { currentSpeakerTextColor, currentSpeakerMutedColor, textEffectsDisabled },
 	navigation: { previousNavigableLineIndex, nextNavigableLineIndex, goToPrevLine, goToNextLine },
-	lyricsScrollRef,
+	lyricsScrollRef, lineFitRef,
 	actions: {
 		handleContainerMouseDown, updateCurrentTextEffect, getSyncCreatorFuriganaReact,
 		renderManualSplitEditor, renderLivePreviewOverlay, renderParallelPartLine, renderCurrentLineCharacters,
@@ -53,13 +53,17 @@ export function renderSyncCreatorStagePanel({
 			},
 				hasCurrentParallelParts
 					? react.createElement('div', { style: s.parallelStack }, currentParallelParts.map((part, index) => renderParallelPartLine(part, index)))
-					: react.createElement('div', {
-						className: `ivlyrics-sync-stage-effect-preview lyrics-karaoke-part lead ${currentTextEffectKind}${textEffectsDisabled ? ' text-effects-disabled' : ''}`,
-						style: s.stageEffectPreview
-					}, react.createElement('div', {
-						className: 'lyrics-karaoke-line is-active is-effect-live is-effect-focused',
-						style: useCurrentLineTextRun ? { ...s.rtlLyricsLine, direction: currentLineDirection } : s.lyricsLine
-					}, renderCurrentLineCharacters()))
+					: react.createElement('div', { style: s.stageLineFrame },
+						react.createElement('div', { style: s.stageLineFit, ref: lineFitRef },
+							react.createElement('div', {
+								className: `ivlyrics-sync-stage-effect-preview lyrics-karaoke-part lead ${currentTextEffectKind}${textEffectsDisabled ? ' text-effects-disabled' : ''}`,
+								style: s.stageEffectPreview
+							}, react.createElement('div', {
+								className: 'lyrics-karaoke-line is-active is-effect-live is-effect-focused',
+								style: useCurrentLineTextRun ? { ...s.rtlLyricsLine, direction: currentLineDirection } : s.lyricsLine
+							}, renderCurrentLineCharacters()))
+						)
+					)
 			),
 			nextNavigableLineIndex >= 0 && react.createElement('div', { style: s.nextLineBox },
 				react.createElement('div', { style: s.nextLineLabel }, I18n.t('syncCreator.nextLine')),

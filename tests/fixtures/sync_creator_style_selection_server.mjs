@@ -91,7 +91,7 @@ function SelectionFixture(){
   ${part('\tconst renderCurrentLineCharacters =', '\tconst renderParallelPartLine =')}
   const lyricsText=lyricsLines[0],isCurrentLineSynced=true,currentParallelParts=[],hasCurrentParallelParts=false,currentTextEffectKind=currentLineMeta.kind;
   const isLoading=false,error=null,multiVocalMode=Boolean(activeParallelPart),showLivePreview=false,syncGranularityRecordingHint='';
-  const previousNavigableLineIndex=-1,nextNavigableLineIndex=-1,goToPrevLine=noop,goToNextLine=noop,lyricsScrollRef=useRef(null);
+  const previousNavigableLineIndex=-1,nextNavigableLineIndex=-1,goToPrevLine=noop,goToNextLine=noop,lyricsScrollRef=useRef(null),lineFitRef=useRef(null);
   const getSyncCreatorFuriganaReact=text=>text,renderManualSplitEditor=noop,renderLivePreviewOverlay=noop,renderParallelPartLine=noop;
   ${part('\tconst renderStagePanel =', '\tconst { getCurrentLastCharEndInfo, setCurrentLastCharEnd }')}
   window.selectionFixtureState={mode,target:activeParallelTargetId,range:offsetSelectionRange,syncData,lineStyleDrafts,wholeTargetWrites:wholeTargetWrites.current};

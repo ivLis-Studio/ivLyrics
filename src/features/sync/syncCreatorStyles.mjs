@@ -935,6 +935,8 @@ const staticStyles = {
 		padding: 'clamp(18px, 2.8vh, 26px) 18px',
 		marginBottom: '8px'
 	},
+	stageLineFrame: { width: '100%', display: 'flex', justifyContent: 'center' },
+	stageLineFit: { flex: '0 0 auto', maxWidth: 'none', transformOrigin: 'center' },
 	transportPanel: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 18px' },
 	transportRow: { display: 'flex', alignItems: 'center', gap: '10px' },
 	offsetCompactRow: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' },

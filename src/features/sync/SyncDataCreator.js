@@ -18,6 +18,7 @@ import { pageLyricsMemoryCache } from '#ivlyrics/lyrics/pageMemoryCache.mjs';
 import { createSyncCreatorScoreTracker, GRACE_MS, HEARTBEAT_MS } from '#ivlyrics/features/sync/syncCreatorScoreTracker.mjs';
 import { renderSyncCreatorLineGlyphs, useSyncCreatorGlyphLayout } from '#ivlyrics/features/sync/syncCreatorLineGlyphView.mjs';
 import { renderSyncCreatorStagePanel } from '#ivlyrics/features/sync/syncCreatorStageView.mjs';
+import { useSyncCreatorLineFit } from '#ivlyrics/features/sync/syncCreatorLineFit.mjs';
 import { renderSyncCreatorParallelPart } from '#ivlyrics/features/sync/syncCreatorParallelPartView.mjs';
 import { renderSyncCreatorLineInspector } from '#ivlyrics/features/sync/syncCreatorStyleControls.mjs';
 import { renderSyncCreatorCurrentLineTools } from '#ivlyrics/features/sync/syncCreatorCurrentLineTools.mjs';
@@ -431,6 +432,7 @@ export function createSyncDataCreator({
 			getStorage: getSyncCreatorStorage,
 			getResizeObserver: () => globalThis.ResizeObserver,
 		});
+		const lineFitRef = useSyncCreatorLineFit({ react, getResizeObserver: () => globalThis.ResizeObserver });
 
 		const setProviderValue = useCallback((nextProvider = '') => {
 			const normalizedProvider = nextProvider || '';
@@ -1411,7 +1413,7 @@ export function createSyncDataCreator({
 			selection: { activeParallelPart, offsetSelectionRange, currentLineStyleRanges, currentLineCharRefs },
 			visuals: { currentSpeakerTextColor, currentSpeakerMutedColor, textEffectsDisabled },
 			navigation: { previousNavigableLineIndex, nextNavigableLineIndex, goToPrevLine, goToNextLine },
-			lyricsScrollRef,
+			lyricsScrollRef, lineFitRef,
 			actions: {
 				handleContainerMouseDown, updateCurrentTextEffect, getSyncCreatorFuriganaReact,
 				renderManualSplitEditor, renderLivePreviewOverlay, renderParallelPartLine, renderCurrentLineCharacters,
