@@ -778,6 +778,15 @@ test("masks that reveal a word let its shadow and glow through once it is in", (
 	assert.ok(Math.abs(ems(rising.clip)[2] - (depth - 0.2)) < 0.01, "while rising it is still masked at its baseline: " + rising.clip);
 });
 
+test("a line keeps every voice of a six-part group", () => {
+	const { motion } = load();
+	const [lead, ...background] = ["one", "two", "three", "four", "five", "six"].map((text, index) => ({
+		role: "lead", speaker: "S" + index, text, syllables: timed([text], 2000 + index * 50),
+	}));
+	const [line] = motion.buildModel([{ startTime: 2000, text: "all six", vocals: { lead, background } }]);
+	assert.deepEqual(plain(line.backing.map((voice) => voice.text)), ["two", "three", "four", "five", "six"]);
+});
+
 test("other voices sing with their line in smaller rows, on their own timing", () => {
 	const { motion, director, type } = load();
 	const spaced = (parts) => parts.map((part, index) => (index < parts.length - 1 ? part + " " : part));

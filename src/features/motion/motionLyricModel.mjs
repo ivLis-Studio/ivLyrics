@@ -277,7 +277,7 @@ const wordsOf = (text, syllables) => {
 /** Words of a line's lead voice. */
 export const buildWords = (line) => wordsOf(leadTextOf(line), leadSyllablesOf(line));
 
-const MAX_BACKING_VOICES = 3;
+const MAX_BACKING_VOICES = 5;
 
 /**
  * The other voices sung with a line, each with its own timing: background
