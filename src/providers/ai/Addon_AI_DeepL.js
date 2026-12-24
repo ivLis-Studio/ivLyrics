@@ -72,7 +72,7 @@ export default function initializeDeepLAddon(services = createBuiltinAiProviderS
         return output;
     }
     const addon = {
-        id: ID, name: 'DeepL', author: 'default', version: '1.0.0',
+        id: ID, name: 'DeepL', author: 'default', version: '1.0.0', translatesPlainText: true,
         apiKeyUrl: 'https://www.deepl.com/your-account/keys',
         description: {
             ko: 'DeepL API Free/Pro를 사용하는 번역 전용 제공자입니다.',

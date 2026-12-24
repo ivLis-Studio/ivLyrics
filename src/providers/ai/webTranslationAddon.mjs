@@ -154,6 +154,7 @@ export function createWebTranslationAddon({ info, requestTranslation, normalizeL
 
     return {
         ...info,
+        translatesPlainText: true,
         supports: {
             translate: true, pronunciation: false, metadata: true, tmi: false, lyricsStudy: false,
             characterPronunciation: false, culturalAnnotations: false,
