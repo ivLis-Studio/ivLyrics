@@ -5,8 +5,8 @@ import initializeGoogleTranslate from "../src/providers/ai/Addon_AI_GoogleTransl
 import { createWebTranslationTransport } from "../src/providers/ai/webTranslationTransport.mjs";
 
 const providers = {
-    "bing-translate": { initialize: initializeBingTranslate, limit: 1000, target: "zh-Hant" },
-    "google-translate": { initialize: initializeGoogleTranslate, limit: 3500, target: "zh-TW" },
+    "bing-translate": { initialize: initializeBingTranslate, limit: 1000, maxLines: 25, target: "zh-Hant" },
+    "google-translate": { initialize: initializeGoogleTranslate, limit: 3500, maxLines: 40, target: "zh-TW" },
 };
 const bingSession = (number, key = Date.now(), expiry = 60000) =>
     new Response(`<div data-iid="fixture"></div><script>IG:"fixture"; params_AbusePreventionHelper = [${key},"fixture-${number}",${expiry}]</script>`);
@@ -43,7 +43,7 @@ function fixture(id, { getSession = bingSession, output = text => text, onTransl
     return { addon, calls, posts: () => calls.filter(call => call.method === "POST") };
 }
 
-for (const [id, { limit, target }] of Object.entries(providers)) {
+for (const [id, { limit, maxLines, target }] of Object.entries(providers)) {
     test(`${id}: preserves protected lines, blank indices, and simultaneous vocals when paragraphs merge`, async () => {
         const { addon, posts } = fixture(id, {
             output: text => text.includes("\n") || text === "Lead / Echo" ? "Merged paragraph" : `T(${text})`,
@@ -63,13 +63,13 @@ for (const [id, { limit, target }] of Object.entries(providers)) {
 
     test(id + ": translates wrapped vocals while keeping punctuation and the streamed line order", async () => {
         const { addon, posts } = fixture(id, { output: text => text.toUpperCase() });
-        const lines = [...Array(39).fill("line"), "lead / (echo)", " （ soft ） ", "(a / b)", "(♪)", "[Verse / Chorus]"];
+        const lines = [...Array(maxLines - 1).fill("line"), "lead / (echo)", " （ soft ） ", "(a / b)", "(♪)", "[Verse / Chorus]"];
         const streamed = [];
         const result = await addon.translateLyrics({ text: lines.join("\n"), onLine: (index, line) => streamed.push([index, line]) });
-        const expected = [...Array(39).fill("LINE"), "LEAD / (ECHO)", " （ SOFT ） ", "(A / B)", "(♪)", "[Verse / Chorus]"];
+        const expected = [...Array(maxLines - 1).fill("LINE"), "LEAD / (ECHO)", " （ SOFT ） ", "(A / B)", "(♪)", "[Verse / Chorus]"];
         assert.deepEqual(result.translation, expected);
         assert.deepEqual(streamed, expected.map((line, index) => [index, line]));
-        assert.deepEqual(posts().map(({ text }) => text.split("\n")), [[...Array(39).fill("line"), "lead"], ["echo", "soft", "a", "b"]]);
+        assert.deepEqual(posts().map(({ text }) => text.split("\n")), [[...Array(maxLines - 1).fill("line"), "lead"], ["echo", "soft", "a", "b"]]);
     });
 
     test(id + ": reads the retry setting for each request and stops after the configured attempts", async t => {
@@ -126,8 +126,8 @@ for (const [id, { limit, target }] of Object.entries(providers)) {
         assert.equal(translation.length, song.length);
         assert.deepEqual(translation.slice(0, -1), song.slice(0, -1));
         assert.equal(translation.at(-1).replace(" ", ""), song.at(-1));
-        assert.equal(posts().length, 5);
-        assert.ok(posts().every(({ text }) => text.length <= limit && text.split("\n").length <= 40 && text.isWellFormed()));
+        assert.equal(posts().length, Math.ceil(81 / maxLines) + 2);
+        assert.ok(posts().every(({ text }) => text.length <= limit && text.split("\n").length <= maxLines && text.isWellFormed()));
     });
 
     test(`${id}: retains the translation-only settings and metadata output contract`, async () => {

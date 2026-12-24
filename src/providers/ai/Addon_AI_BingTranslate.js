@@ -353,6 +353,8 @@ export default function initializeBingTranslateAddon(services = createBuiltinAiP
     registerAiAddon(createWebTranslationAddon({
         info: ADDON_INFO, requestTranslation, normalizeLanguage: normalizeTargetLanguage,
         // Bing rejects longer texts with HTTP 400.
-        maxCharacters: 1000, debug
+        maxCharacters: 1000,
+        // It answers with an empty body after about 10 seconds. 40 Japanese lines take over 8.
+        maxLines: 25, debug
     }));
 }

@@ -2,7 +2,6 @@ import { throwIfAiRequestAborted } from "./aiRequestCancellation.mjs";
 
 const PROTECTED_LYRIC_LINE = /^\s*(?:♪+|\[[^\]\r\n]+\])\s*$/u;
 const VOCAL_SEPARATOR = " / ";
-const MAX_CHUNK_LINES = 40;
 
 function unwrapVocal(value) {
     const match = value.match(/^\s*\(([^()]*)\)\s*$/u) ?? value.match(/^\s*（([^（）]*)）\s*$/u);
@@ -27,11 +26,11 @@ function groupRowsByScript(rows) {
     return [rows.filter(row => !hasOtherScript(row)), rows.filter(hasOtherScript)];
 }
 
-function* chunkLyrics(rows, maxCharacters) {
+function* chunkLyrics(rows, maxCharacters, maxLines) {
     let chunk = [];
     let characters = 0;
     for (const row of rows) {
-        if (chunk.length && (chunk.length >= MAX_CHUNK_LINES || characters + row.text.length + 1 > maxCharacters)) {
+        if (chunk.length && (chunk.length >= maxLines || characters + row.text.length + 1 > maxCharacters)) {
             yield chunk;
             chunk = [];
             characters = 0;
@@ -47,7 +46,9 @@ export function normalizeWebTranslationLanguage(language, aliases) {
     return Object.hasOwn(aliases, normalized) ? aliases[normalized] : normalized.split("-")[0] || "en";
 }
 
-export function createWebTranslationAddon({ info, requestTranslation, normalizeLanguage, maxCharacters, separateScripts = false, debug }) {
+export function createWebTranslationAddon({
+    info, requestTranslation, normalizeLanguage, maxCharacters, maxLines = 40, separateScripts = false, debug,
+}) {
     const { id, name, version } = info;
     const error = message => new Error(`[${name}] ${message}`);
     const lineAlignmentError = () => error("Could not preserve lyric line alignment");
@@ -129,7 +130,7 @@ export function createWebTranslationAddon({ info, requestTranslation, normalizeL
         publishAvailableLines();
 
         const groups = separateScripts ? groupRowsByScript(rows) : [rows];
-        const chunks = groups.flatMap(group => [...chunkLyrics(group, maxCharacters)]);
+        const chunks = groups.flatMap(group => [...chunkLyrics(group, maxCharacters, maxLines)]);
         for (const chunk of chunks) {
             const aligned = await translateAligned(chunk.map(row => row.text), language, signal);
             for (let offset = 0; offset < chunk.length; offset++) {
