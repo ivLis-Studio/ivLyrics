@@ -850,6 +850,7 @@ export function createSyncDataCreator({
 		});
 
 		const lastCharEndShortcutRef = useRef(null);
+		const toggleLoopShortcutRef = useRef(null);
 		const keyboardShortcutContextRef = useRef(null);
 		// Refresh the recording target before a key or a running interval can use it.
 		const recordingLayoutKey = useMemo(() => (
@@ -901,6 +902,7 @@ export function createSyncDataCreator({
 			scheduleInterval: setInterval,
 			cancelInterval: clearInterval,
 			editLastCharacterEnd: () => lastCharEndShortcutRef.current?.(),
+			toggleLoop: () => toggleLoopShortcutRef.current?.(),
 			debug: debugSyncCreatorSource,
 		}), [getEditorPlayer, isRecordingInputOpen]);
 
@@ -1441,6 +1443,7 @@ export function createSyncDataCreator({
 		});
 		// The stable shortcut listener reads the latest "End now" action.
 		lastCharEndShortcutRef.current = () => setCurrentLastCharEnd(getEditorProgressSeconds());
+		toggleLoopShortcutRef.current = () => timingInsights.loop.toggleLoop();
 		const renderCurrentLineTools = () => renderSyncCreatorCurrentLineTools({
 			react, i18n: I18n, styles: s, hasLyrics: lyricsText && lyricsLines.length > 0,
 			lineOffset: { hasCurrentLineTiming, currentLineTimingLabel, adjustCurrentLineOffset },
@@ -1590,6 +1593,7 @@ export function createSyncDataCreator({
 							barStyle: s.playbackBar, fillStyle: s.playbackFill, onSeek: handleSeek,
 							range: timingInsights.loop.range, active: timingInsights.loop.active,
 							onRangeChange: timingInsights.loop.changeLoopEdge,
+							onRangeMove: timingInsights.loop.setLoopRange,
 						}),
 						loopControls: react.createElement('div', { style: { ...s.offsetCompactRow, marginTop: '4px' } },
 							react.createElement('button', {
@@ -1626,9 +1630,12 @@ export function createSyncDataCreator({
 					}),
 					renderStagePanel(),
 					lyricsLines.length > 0 && renderSyncCreatorTimingPanel({
-						react, i18n: I18n, styles: s, lyricsText, view: timingInsights.view, trackUri,
+						react, i18n: I18n, styles: s, lyricsText, view: timingInsights.view,
+						model: timingInsights.model, readingCtx: timingInsights.readingCtx,
+						windowRange: timingInsights.loop.range, durationMs: trackDurationMs, trackUri,
 						getPlayer: getEditorPlayer, seekTo: timingInsights.seekTo, edit: timingInsights.edit,
-						onSelectPart: selectParallelPart,
+						onSelectPart: selectParallelPart, onSelectLine: timingInsights.selectLine,
+						onWindowChange: timingInsights.loop.setLoopRange,
 					})
 				),
 				showRightRail && renderRightRail()

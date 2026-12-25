@@ -73,6 +73,7 @@ export const renderSyncCreatorShortcutGuide = ({
 			[syncCreatorShortcutSettings.getDisplay('syllable'), i18n.t('syncCreator.shortcuts.syllable') || '음절'],
 			[syncCreatorShortcutSettings.getDisplay('drag'), i18n.t('syncCreator.shortcuts.drag') || '누르면 드래그'],
 			[syncCreatorShortcutSettings.getDisplay('lastCharEnd'), i18n.t('syncCreator.lastCharEnd.markNow') || '지금 끝'],
+			[syncCreatorShortcutSettings.getDisplay('toggleLoop'), i18n.t('syncCreator.loop.toggle') || 'Loop line'],
 			[i18n.t('syncCreator.shortcuts.rightClick') || 'Right click', i18n.t('syncCreator.shortcuts.lockToCharacter') || '해당 글자까지 잠금'],
 			['↑ / ↓', `${i18n.t('syncCreator.prevLine') || 'Previous Line'} / ${i18n.t('syncCreator.nextLineBtn') || 'Next Line'}`],
 			['Enter', i18n.t('syncCreator.shortcuts.finish') || '라인 완료'],

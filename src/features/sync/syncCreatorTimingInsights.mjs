@@ -556,9 +556,10 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd })
 		title: T('audioLaneHint', 'Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.')
 	});
 };
-const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range, active, onRangeChange }) => {
+const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range, active, onRangeChange, onRangeMove }) => {
 	const wrapperRef = react.useRef(null);
 	const draggedRef = react.useRef(false);
+	const [moving, setMoving] = react.useState(false);
 	const duration = Number(durationMs) > 0 ? Number(durationMs) : 0;
 	const percent = (value) => duration > 0 ? Math.max(0, Math.min(100, value / duration * 100)) : 0;
 	const startDrag = (edge) => (event) => {
@@ -577,6 +578,43 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 			onRangeChange(edge, Math.round(ratio * duration));
 		};
 		const stop = () => {
+			target.removeEventListener('pointermove', move);
+			target.removeEventListener('pointerup', stop);
+			target.removeEventListener('pointercancel', stop);
+			target.removeEventListener('lostpointercapture', stop);
+		};
+		target.addEventListener('pointermove', move);
+		target.addEventListener('pointerup', stop);
+		target.addEventListener('pointercancel', stop);
+		target.addEventListener('lostpointercapture', stop);
+	};
+	const startMoveDrag = (event) => {
+		if (!onRangeMove || !range || duration <= 0 || event.button !== 0) return;
+		event.stopPropagation();
+		const rect = wrapperRef.current?.getBoundingClientRect?.();
+		const target = event.currentTarget;
+		if (!rect || !(rect.width > 0) || !target) return;
+		const startX = event.clientX;
+		const initStart = range.start;
+		const initEnd = range.end;
+		const span = initEnd - initStart;
+		let moved = false;
+		try {
+			target.setPointerCapture(event.pointerId);
+		} catch {}
+		const move = (moveEvent) => {
+			if (moveEvent.buttons === 0) return stop();
+			const dx = moveEvent.clientX - startX;
+			if (!moved && Math.abs(dx) < 3) return;
+			moved = true;
+			draggedRef.current = true;
+			setMoving(true);
+			const deltaMs = dx / rect.width * duration;
+			const nextStart = Math.max(0, Math.min(duration - span, initStart + deltaMs));
+			onRangeMove(Math.round(nextStart), Math.round(nextStart + span));
+		};
+		const stop = () => {
+			setMoving(false);
 			target.removeEventListener('pointermove', move);
 			target.removeEventListener('pointerup', stop);
 			target.removeEventListener('pointercancel', stop);
@@ -624,6 +662,8 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 		range && duration > 0 && react.createElement(
 			'div',
 			{
+				onPointerDown: startMoveDrag,
+				title: syncInsightText(i18n, 'syncCreator.loop.moveHint', 'Drag to move window, drag edges to resize'),
 				style: {
 					position: 'absolute',
 					top: '3px',
@@ -633,7 +673,9 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 					background: active ? TOSS_BLUE_SOFT : 'rgba(255,255,255,0.08)',
 					border: `1px solid ${active ? TOSS_BLUE_BORDER : 'rgba(255,255,255,0.2)'}`,
 					borderRadius: '4px',
-					pointerEvents: 'none'
+					pointerEvents: 'auto',
+					cursor: onRangeMove ? (moving ? 'grabbing' : 'grab') : 'pointer',
+					touchAction: 'none'
 				}
 			},
 			handle('start'),
@@ -695,6 +737,50 @@ function useSyncCreatorTimingInsights({
 	const loopActive = loopEnabled && Boolean(loopRange) && mode !== 'record';
 	const rangeRef = useRef(loopRange);
 	rangeRef.current = loopRange;
+	const lastFollowedLineRef = useRef(loopLineIndex);
+	useEffect(() => {
+		if (mode !== 'preview' || loopEnabled) {
+			lastFollowedLineRef.current = loopLineIndex;
+			return;
+		}
+		if (lastFollowedLineRef.current === loopLineIndex) return;
+		lastFollowedLineRef.current = loopLineIndex;
+		const limit = Number(durationMs) > 0 ? Number(durationMs) : Infinity;
+		const lineSpan = model.byLine.get(loopLineIndex)?.span;
+		const anchorMs = lineSpan ? lineSpan.start * 1000 : autoRange?.start ?? null;
+		if (anchorMs === null) return;
+		setManualLoop((prev) => {
+			if (!prev || prev.trackUri !== trackUri) return null;
+			const currentSpan = Math.max(SYNC_LOOP_MIN_MS, Math.min(limit, prev.range.end - prev.range.start));
+			const leadIn = Math.min(SYNC_LOOP_PREROLL_MS, currentSpan * 0.2);
+			const targetStart = Math.max(0, Math.min(Number.isFinite(limit) ? Math.max(0, limit - currentSpan) : Infinity, anchorMs - leadIn));
+			const nextRange = { start: Math.round(targetStart), end: Math.round(Math.min(limit, targetStart + currentSpan)) };
+			rangeRef.current = nextRange;
+			return { lineIndex: loopLineIndex, trackUri, range: nextRange };
+		});
+	}, [mode, loopEnabled, loopLineIndex, model, autoRange, durationMs, trackUri]);
+	useEffect(() => {
+		if (mode !== 'preview' || loopEnabled) return undefined;
+		const timer = setInterval(() => {
+			const player = getPlayer();
+			const range = rangeRef.current;
+			if (!player || !range || player.isPlaying?.() === false) return;
+			const position = readSyncCreatorPosition(player.getProgress?.());
+			if (position === null) return;
+			const span = range.end - range.start;
+			if (!(span > 0)) return;
+			if (position >= range.end - 120 || position < range.start - 200) {
+				const limit = Number(durationMs) > 0 ? Number(durationMs) : Infinity;
+				const leadIn = Math.min(SYNC_LOOP_PREROLL_MS, span * 0.15);
+				const maxStart = Number.isFinite(limit) ? Math.max(0, limit - span) : Infinity;
+				const nextStart = Math.max(0, Math.min(maxStart, position - leadIn));
+				const nextRange = { start: Math.round(nextStart), end: Math.round(Math.min(limit, nextStart + span)) };
+				rangeRef.current = nextRange;
+				setManualLoop({ lineIndex: loopLineIndex, trackUri, range: nextRange });
+			}
+		}, 100);
+		return () => clearInterval(timer);
+	}, [mode, loopEnabled, getPlayer, durationMs, loopLineIndex, trackUri]);
 	const lastSeekAtRef = useRef(0);
 	const seekPlayer = useCallback((player, ms) => {
 		lastSeekAtRef.current = performance.now();
@@ -721,15 +807,26 @@ function useSyncCreatorTimingInsights({
 		const position = readSyncCreatorPosition(player?.getProgress?.());
 		if (next && range && mode !== 'record' && position !== null && (position < range.start || position >= range.end)) seekPlayer(player, range.start);
 	}, [loopEnabled, getPlayer, mode, seekPlayer]);
-	const changeLoopEdge = useCallback((edge, ms) => {
-		const base = rangeRef.current;
-		if (!base) return;
+	const setLoopRange = useCallback((startMs, endMs) => {
 		const limit = Number(durationMs) > 0 ? Number(durationMs) : Infinity;
-		const range = edge === 'start' ? { start: Math.max(0, Math.min(ms, base.end - SYNC_LOOP_MIN_MS)), end: base.end } : { start: base.start, end: Math.min(limit, Math.max(ms, base.start + SYNC_LOOP_MIN_MS)) };
+		const start = Math.max(0, Math.min(limit - SYNC_LOOP_MIN_MS, Math.round(startMs)));
+		const end = Math.min(limit, Math.max(start + SYNC_LOOP_MIN_MS, Math.round(endMs)));
+		const range = { start, end };
 		rangeRef.current = range;
 		setManualLoop({ lineIndex: loopLineIndex, trackUri, range });
 	}, [durationMs, loopLineIndex, trackUri]);
+	const changeLoopEdge = useCallback((edge, ms) => {
+		const base = rangeRef.current;
+		if (!base) return;
+		if (edge === 'start') setLoopRange(Math.min(ms, base.end - SYNC_LOOP_MIN_MS), base.end);
+		else setLoopRange(base.start, Math.max(ms, base.start + SYNC_LOOP_MIN_MS));
+	}, [setLoopRange]);
 	const resetLoopRange = useCallback(() => setManualLoop(null), []);
+	const selectLine = useCallback((lineIndex) => {
+		if (!Number.isInteger(lineIndex) || lineIndex < 0) return;
+		setManualLoop((prev) => prev && prev.trackUri === trackUri ? { ...prev, lineIndex } : prev);
+		goToLine(lineIndex);
+	}, [goToLine, trackUri]);
 	// Preview "First line": keep previewing and send playback to the first sung word (playback-follow moves the line).
 	const rewindToFirstWord = useCallback(() => {
 		if (!canStartOperation()) return false;
@@ -787,12 +884,15 @@ function useSyncCreatorTimingInsights({
 			return { ...target, lastCharEnd: roundSyncCreatorTime(endSec) };
 		}));
 	}, [canStartOperation]);
+	const readingCtx = pronunciationSource ? { pronunciationSource, lyricDocument, findMergedOwnerLineIndex } : null;
 	return {
 		model,
 		issues,
 		view,
-		loop: { enabled: loopEnabled, active: loopActive, range: loopRange, isManual: Boolean(manualRange), toggleLoop, changeLoopEdge, resetLoopRange },
+		readingCtx,
+		loop: { enabled: loopEnabled, active: loopActive, range: loopRange, isManual: Boolean(manualRange), toggleLoop, changeLoopEdge, setLoopRange, resetLoopRange },
 		seekTo,
+		selectLine,
 		jumpToIssue,
 		rewindToFirstWord,
 		edit: { editable, targetKey: editTargetKey, shiftBlockStart, setLineEnd }
@@ -886,7 +986,7 @@ const applySyncInsightDragPreview = (blocks, drag) => {
 		return block;
 	});
 };
-const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, windowStart, windowEnd, markers, getPlayer, seekTo, editable, canSetEnd, targetKey, onShiftBlock, onSetEnd }) => {
+const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlock, onSetEnd }) => {
 	const containerRef = react.useRef(null);
 	const [drag, setDrag] = react.useState(null);
 	const T = (key, fallback, values) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback, values);
@@ -952,66 +1052,275 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, windowStart
 		}
 	}, react.createElement('div', { style: { width: '2px', height: '100%', borderRadius: '1px', background: drag && drag.kind === kind && drag.index === index ? 'var(--spice-text)' : 'rgba(255,255,255,0.35)' } }));
 	const lastIndex = blocks.length - 1;
-	const lastEnd = blocks[lastIndex].end ?? blocks[lastIndex].displayEnd;
+	const lastEnd = lastIndex >= 0 ? blocks[lastIndex].end ?? blocks[lastIndex].displayEnd : 0;
 	const dragTime = drag ? drag.base + drag.delta : null;
-	const hasReadings = blocks.some((block) => block.reading);
+	const hasOtherReadings = Array.isArray(otherBlocks) && otherBlocks.some((item) => item.block.reading);
+	const hasReadings = blocks.some((block) => block.reading) || hasOtherReadings;
 	return react.createElement(
 		'div',
-		{ ref: containerRef, style: { position: 'relative', height: hasReadings ? '40px' : '30px', margin: '4px 0 6px' } },
-		markers,
-		blocks.map((block, index) => {
-			const end = block.end ?? block.displayEnd;
-			const name = block.reading ? `“${block.text}” (${block.reading})` : `“${block.text}”`;
-			const label = block.duration === null && block.end === null ? `${name} ${formatSyncInsightSec(block.time)} → ${T('openEndShort', 'no end set')}` : `${name} ${formatSyncInsightSec(block.time)} → ${formatSyncInsightSec(end)} (${formatSyncInsightMs(end - block.time)})`;
-			return react.createElement('button', {
-				key: index,
-				type: 'button',
-				title: label,
-				onClick: () => seekTo(block.time * 1000 - 300),
-				style: {
-					position: 'absolute',
-					top: 0,
-					bottom: 0,
-					left: left(block.time),
-					width: `max(3px, calc(${(end - block.time) / span * 100}% - 1px))`,
-					padding: '0 3px',
-					overflow: 'hidden',
-					whiteSpace: 'nowrap',
-					textOverflow: 'clip',
-					fontSize: '11px',
-					lineHeight: hasReadings ? '15px' : '28px',
-					color: 'var(--spice-text)',
-					background: TOSS_BLUE_SOFT,
-					border: `1px solid ${TOSS_BLUE_BORDER}`,
-					borderRadius: '4px',
-					cursor: 'pointer',
-					textAlign: 'left',
-					...hasReadings ? { display: 'flex', flexDirection: 'column', justifyContent: 'center' } : null,
-					...SYNC_INSIGHT_FLAG_STYLES[block.flag] || null
-				}
-			}, hasReadings ? [
-				react.createElement('span', { key: 'text', style: { overflow: 'hidden' } }, block.text),
-				react.createElement('span', { key: 'reading', style: { overflow: 'hidden', fontSize: '10px', fontWeight: '700', color: 'var(--spice-subtext)' } }, block.reading || ' ')
-			] : block.text);
-		}),
-		editable && blocks.map((block, index) => handle(`start-${index}`, 'start', index, block.time)),
-		editable && canSetEnd && handle('end', 'end', lastIndex, lastEnd),
+		{
+			ref: containerRef,
+			onClick: (event) => {
+				if (!seekTo || event.target.closest?.('button')) return;
+				const rect = event.currentTarget.getBoundingClientRect();
+				if (!(rect.width > 0)) return;
+				const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+				seekTo((windowStart + ratio * span) * 1000);
+			},
+			style: { position: 'relative', height: hasReadings ? '40px' : '30px', margin: '4px 0 6px', cursor: 'pointer' }
+		},
+		react.createElement(
+			'div',
+			{ style: { position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: '4px' } },
+			markers,
+			Array.isArray(otherBlocks) && otherBlocks.map(({ lineIndex, block, end }, otherIndex) => {
+				const name = block.reading ? `“${block.text}” (${block.reading})` : `“${block.text}”`;
+				const label = `L${lineIndex + 1} ${name} ${formatSyncInsightSec(block.time)} → ${formatSyncInsightSec(end)}`;
+				return react.createElement('button', {
+					key: `other-${lineIndex}-${otherIndex}`,
+					type: 'button',
+					title: label,
+					onClick: (event) => {
+						event.stopPropagation();
+						onSelectLine?.(lineIndex);
+						seekTo(block.time * 1000 - 300);
+					},
+					style: {
+						position: 'absolute',
+						top: 0,
+						bottom: 0,
+						left: left(block.time),
+						width: `max(3px, calc(${(end - block.time) / span * 100}% - 1px))`,
+						padding: '0 3px',
+						overflow: 'hidden',
+						whiteSpace: 'nowrap',
+						textOverflow: 'clip',
+						fontSize: '11px',
+						lineHeight: hasReadings ? '15px' : '28px',
+						color: 'var(--spice-text)',
+						background: 'rgba(255,255,255,0.06)',
+						border: '1px solid rgba(255,255,255,0.18)',
+						borderRadius: '4px',
+						opacity: 0.72,
+						cursor: 'pointer',
+						textAlign: 'left',
+						...hasReadings ? { display: 'flex', flexDirection: 'column', justifyContent: 'center' } : null,
+						...SYNC_INSIGHT_FLAG_STYLES[block.flag] || null
+					}
+				}, hasReadings ? [
+					react.createElement('span', { key: 'text', style: { overflow: 'hidden' } }, block.text),
+					react.createElement('span', { key: 'reading', style: { overflow: 'hidden', fontSize: '10px', fontWeight: '700', color: 'var(--spice-subtext)' } }, block.reading || ' ')
+				] : block.text);
+			}),
+			blocks.map((block, index) => {
+				const end = block.end ?? block.displayEnd;
+				const name = block.reading ? `“${block.text}” (${block.reading})` : `“${block.text}”`;
+				const label = block.duration === null && block.end === null ? `${name} ${formatSyncInsightSec(block.time)} → ${T('openEndShort', 'no end set')}` : `${name} ${formatSyncInsightSec(block.time)} → ${formatSyncInsightSec(end)} (${formatSyncInsightMs(end - block.time)})`;
+				return react.createElement('button', {
+					key: index,
+					type: 'button',
+					title: label,
+					onClick: (event) => {
+						event.stopPropagation();
+						seekTo(block.time * 1000 - 300);
+					},
+					style: {
+						position: 'absolute',
+						top: 0,
+						bottom: 0,
+						left: left(block.time),
+						width: `max(3px, calc(${(end - block.time) / span * 100}% - 1px))`,
+						padding: '0 3px',
+						overflow: 'hidden',
+						whiteSpace: 'nowrap',
+						textOverflow: 'clip',
+						fontSize: '11px',
+						lineHeight: hasReadings ? '15px' : '28px',
+						color: 'var(--spice-text)',
+						background: TOSS_BLUE_SOFT,
+						border: `1px solid ${TOSS_BLUE_BORDER}`,
+						borderRadius: '4px',
+						cursor: 'pointer',
+						textAlign: 'left',
+						...hasReadings ? { display: 'flex', flexDirection: 'column', justifyContent: 'center' } : null,
+						...SYNC_INSIGHT_FLAG_STYLES[block.flag] || null
+					}
+				}, hasReadings ? [
+					react.createElement('span', { key: 'text', style: { overflow: 'hidden' } }, block.text),
+					react.createElement('span', { key: 'reading', style: { overflow: 'hidden', fontSize: '10px', fontWeight: '700', color: 'var(--spice-subtext)' } }, block.reading || ' ')
+				] : block.text);
+			}),
+			editable && blocks.map((block, index) => handle(`start-${index}`, 'start', index, block.time)),
+			editable && canSetEnd && handle('end', 'end', lastIndex, lastEnd),
+			react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })
+		),
 		drag && react.createElement('div', {
 			style: { position: 'absolute', top: '-17px', left: left(dragTime), transform: 'translateX(-50%)', fontSize: '10.5px', fontWeight: '800', whiteSpace: 'nowrap', color: 'var(--spice-text)', fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }
-		}, `${formatSyncInsightSec(dragTime)} (${drag.delta >= 0 ? '+' : ''}${formatSyncInsightMs(drag.delta)})`),
-		react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })
+		}, `${formatSyncInsightSec(dragTime)} (${drag.delta >= 0 ? '+' : ''}${formatSyncInsightMs(drag.delta)})`)
 	);
 };
 const SYNC_INSIGHT_ROW_LABEL_PX = 30;
-const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view, trackUri, getPlayer, seekTo, edit, onSelectPart }) => {
+const SyncInsightTimelineViewport = ({ react, windowStart, windowEnd, durationMs, labelOffsetPx, onWindowChange, onSeek, children }) => {
+	const viewportRef = react.useRef(null);
+	const stateRef = react.useRef({ windowStart, windowEnd, durationMs, onWindowChange });
+	stateRef.current = { windowStart, windowEnd, durationMs, onWindowChange };
+	react.useEffect(() => {
+		const node = viewportRef.current;
+		if (!node) return undefined;
+		const onWheel = (event) => {
+			const { windowStart: ws, windowEnd: we, durationMs: dur, onWindowChange: update } = stateRef.current;
+			if (!update || !(we > ws)) return;
+			const limitSec = Number(dur) > 0 ? Number(dur) / 1000 : Infinity;
+			const span = we - ws;
+			const rect = node.getBoundingClientRect();
+			const width = rect.width || 1;
+			if (event.ctrlKey || event.metaKey) {
+				event.preventDefault();
+				event.stopPropagation();
+				if (!event.deltaY) return;
+				const clampedDelta = Math.max(-120, Math.min(120, event.deltaY));
+				const factor = Math.exp(clampedDelta * 0.003);
+				const minSec = Math.min(SYNC_LOOP_MIN_MS / 1000, limitSec);
+				const nextSpan = Math.max(minSec, Math.min(limitSec, span * factor));
+				const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / width));
+				const anchor = ws + ratio * span;
+				let nextStart = Math.max(0, anchor - ratio * nextSpan);
+				let nextEnd = nextStart + nextSpan;
+				if (nextEnd > limitSec) {
+					nextEnd = limitSec;
+					nextStart = Math.max(0, nextEnd - nextSpan);
+				}
+				update(nextStart * 1000, nextEnd * 1000);
+				return;
+			}
+			const deltaPx = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+			if (!deltaPx) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const deltaSec = deltaPx / width * span * 0.85;
+			let nextStart = ws + deltaSec;
+			if (nextStart < 0) nextStart = 0;
+			if (Number.isFinite(limitSec) && nextStart + span > limitSec) nextStart = Math.max(0, limitSec - span);
+			update(nextStart * 1000, (nextStart + span) * 1000);
+		};
+		node.addEventListener('wheel', onWheel, { passive: false, capture: true });
+		return () => node.removeEventListener('wheel', onWheel, { capture: true });
+	}, []);
+	const span = windowEnd - windowStart;
+	const ticks = [0, 0.25, 0.5, 0.75, 1];
+	const startRulerScrub = (event) => {
+		if (!onSeek || event.button !== 0) return;
+		const target = event.currentTarget;
+		const rect = target.getBoundingClientRect();
+		if (!(rect.width > 0)) return;
+		event.preventDefault();
+		const seekAt = (clientX) => {
+			const cur = stateRef.current;
+			const curSpan = cur.windowEnd - cur.windowStart;
+			if (!(curSpan > 0)) return;
+			const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+			onSeek((cur.windowStart + ratio * curSpan) * 1000);
+		};
+		seekAt(event.clientX);
+		try {
+			target.setPointerCapture(event.pointerId);
+		} catch {}
+		const move = (moveEvent) => {
+			if (moveEvent.buttons === 0) return stop();
+			seekAt(moveEvent.clientX);
+		};
+		const stop = () => {
+			target.removeEventListener('pointermove', move);
+			target.removeEventListener('pointerup', stop);
+			target.removeEventListener('pointercancel', stop);
+			target.removeEventListener('lostpointercapture', stop);
+		};
+		target.addEventListener('pointermove', move);
+		target.addEventListener('pointerup', stop);
+		target.addEventListener('pointercancel', stop);
+		target.addEventListener('lostpointercapture', stop);
+	};
+	return react.createElement(
+		'div',
+		{ ref: viewportRef, style: { position: 'relative' } },
+		react.createElement(
+			'div',
+			{
+				onPointerDown: startRulerScrub,
+				title: 'Click or drag to seek. Scroll to pan. Ctrl/Cmd + scroll to zoom.',
+				style: {
+					position: 'relative',
+					height: '16px',
+					marginLeft: labelOffsetPx ? `${labelOffsetPx}px` : 0,
+					marginBottom: '2px',
+					borderBottom: `1px solid ${TOSS_BORDER}`,
+					cursor: 'pointer',
+					userSelect: 'none',
+					fontSize: '9.5px',
+					color: 'var(--spice-subtext)',
+					fontVariantNumeric: 'tabular-nums'
+				}
+			},
+			ticks.map((ratio) => react.createElement(
+				'span',
+				{
+					key: ratio,
+					style: {
+						position: 'absolute',
+						left: `${ratio * 100}%`,
+						bottom: '2px',
+						transform: ratio === 0 ? 'none' : ratio === 1 ? 'translateX(-100%)' : 'translateX(-50%)',
+						whiteSpace: 'nowrap',
+						pointerEvents: 'none'
+					}
+				},
+				formatSyncLoopTime((windowStart + ratio * span) * 1000)
+			))
+		),
+		children
+	);
+};
+const getSyncInsightLinePreviewText = (entry, fullChars) => {
+	if (!entry || !Array.isArray(fullChars)) return '';
+	const parts = [];
+	for (const target of entry.targets || []) {
+		const text = (target.indexes || []).map((index) => fullChars[index] || '').join('').trim();
+		if (text) parts.push(text);
+	}
+	return parts.join(' / ').replace(/\s+/g, ' ').trim();
+};
+const collectVisibleOtherBlocks = (model, activeLineIndex, windowStart, windowEnd, readingCtx) => {
+	if (!Array.isArray(model?.timed) || !(windowEnd > windowStart)) return [];
+	const result = [];
+	for (const entry of model.timed) {
+		if (entry.lineIndex === activeLineIndex || !entry.span) continue;
+		if (entry.span.end < windowStart || entry.span.start > windowEnd) continue;
+		const readings = readingCtx ? buildSyncInsightReadingMap(readingCtx.pronunciationSource, readingCtx.lyricDocument, entry.lineIndex, readingCtx.findMergedOwnerLineIndex) : null;
+		for (const target of entry.targets || []) {
+			if (!target.times) continue;
+			const blocks = buildSyncInsightRowBlocks(model, target, entry.next, readings);
+			for (const block of blocks) {
+				const end = block.end ?? block.displayEnd ?? block.time + 0.1;
+				if (end < windowStart || block.time > windowEnd) continue;
+				result.push({ lineIndex: entry.lineIndex, block, end });
+			}
+		}
+	}
+	return result;
+};
+const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view, model, readingCtx, windowRange, durationMs, trackUri, getPlayer, seekTo, edit, onSelectPart, onSelectLine, onWindowChange }) => {
 	if (!lyricsText || !view) return null;
 	const T = (key, fallback, values) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback, values);
-	const { rows, windowStart, windowEnd, gapBefore, duration, gapAfter, prev, next, span } = view;
+	const { rows, gapBefore, duration, gapAfter, prev, next, span } = view;
+	const rangeValid = windowRange && Number.isFinite(windowRange.start) && Number.isFinite(windowRange.end) && windowRange.end > windowRange.start;
+	const windowStart = rangeValid ? windowRange.start / 1000 : view.windowStart;
+	const windowEnd = rangeValid ? windowRange.end / 1000 : view.windowEnd;
 	const multi = rows.length > 1;
 	const anyBlocks = rows.some((row) => row.blocks.length > 0);
 	const hasWindow = windowStart !== null && windowEnd !== null && windowEnd > windowStart;
 	const span2 = hasWindow ? windowEnd - windowStart : 1;
 	const left = (time) => `${(time - windowStart) / span2 * 100}%`;
+	const otherBlocks = hasWindow ? collectVisibleOtherBlocks(model, view.lineIndex, windowStart, windowEnd, readingCtx) : [];
 	const readout = (label, value, warnNegative) => react.createElement(
 		'span',
 		{ style: { whiteSpace: 'nowrap' } },
@@ -1041,57 +1350,154 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 		!hasWindow ? react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)' } }, T('noTiming', 'Not synced yet.')) : react.createElement(
 			react.Fragment,
 			null,
-			rows.map((row) => {
-				const strip = row.blocks.length > 0 ? react.createElement(SyncInsightTimingStrip, {
-					react,
-					i18n,
-					blocks: row.blocks,
-					windowStart,
-					windowEnd,
-					markers: [
-						prev && marker('prev', prev.span.end, T('prevEnd', 'Line {line} ends', { line: prev.lineIndex + 1 })),
-						next && marker('next', next.span.start, T('nextStart', 'Line {line} starts', { line: next.lineIndex + 1 }))
-					],
-					getPlayer,
-					seekTo,
-					editable: row.active && Boolean(edit?.editable),
-					canSetEnd: row.canSetEnd,
-					targetKey: edit?.targetKey,
-					onShiftBlock: edit?.shiftBlockStart,
-					onSetEnd: edit?.setLineEnd
-				}) : react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)', margin: '4px 0 6px', lineHeight: '30px' } }, multi ? T('partNotSynced', 'This vocal part has no timing yet.') : T('noTimingYet', 'Not synced yet — audio around where it should start:'));
-				if (!multi) return react.createElement(react.Fragment, { key: `line-${view.lineIndex}` }, strip);
-				return react.createElement(
-					'div',
-					{ key: `line-${view.lineIndex}-part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5 } },
-					react.createElement('button', {
-						type: 'button',
-						title: row.active ? T('partActive', 'Vocal part {part} (editing)', { part: row.label }) : T('partSelect', 'Edit vocal part {part}', { part: row.label }),
-						'aria-pressed': row.active,
-						onClick: () => onSelectPart?.(row.id),
-						style: {
-							flex: 'none',
-							width: `${SYNC_INSIGHT_ROW_LABEL_PX - 6}px`,
-							height: '24px',
-							marginRight: '6px',
-							borderRadius: '6px',
-							border: `1px solid ${row.active ? TOSS_BLUE_BORDER : TOSS_BORDER}`,
-							background: row.active ? TOSS_BLUE_SOFT : 'transparent',
-							color: 'var(--spice-text)',
-							fontSize: '11px',
-							fontWeight: '800',
-							cursor: 'pointer',
-							padding: 0
-						}
-					}, row.label),
-					react.createElement('div', { style: { flex: 1, minWidth: 0 } }, strip)
-				);
-			}),
 			react.createElement(
-				'div',
-				{ style: { position: 'relative', marginLeft: multi ? `${SYNC_INSIGHT_ROW_LABEL_PX}px` : 0 } },
-				react.createElement(SyncInsightAudioLane, { react, i18n, trackUri, windowStart, windowEnd }),
-				!anyBlocks && react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })
+				SyncInsightTimelineViewport,
+				{ react, windowStart, windowEnd, durationMs, labelOffsetPx: multi ? SYNC_INSIGHT_ROW_LABEL_PX : 0, onWindowChange, onSeek: seekTo },
+				Array.isArray(model?.timed) && model.timed.length > 0 && react.createElement(
+					'div',
+					{
+						onClick: (event) => {
+							if (!seekTo || event.target.closest?.('button')) return;
+							const rect = event.currentTarget.getBoundingClientRect();
+							if (!(rect.width > 0)) return;
+							const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+							seekTo((windowStart + ratio * span2) * 1000);
+						},
+						style: {
+							position: 'relative',
+							height: '22px',
+							marginLeft: multi ? `${SYNC_INSIGHT_ROW_LABEL_PX}px` : 0,
+							marginTop: '4px',
+							marginBottom: '2px',
+							overflow: 'hidden',
+							borderRadius: '4px',
+							background: 'rgba(255,255,255,0.025)',
+							cursor: 'pointer'
+						}
+					},
+					model.timed.filter((entry) => entry.span && entry.span.end >= windowStart && entry.span.start <= windowEnd).map((entry) => {
+						const isActive = entry.lineIndex === view.lineIndex;
+						const start = entry.span.start;
+						const end = Math.max(start + 0.05, entry.span.end);
+						const text = getSyncInsightLinePreviewText(entry, model.fullChars);
+						const label = text ? `L${entry.lineIndex + 1} ${text}` : `L${entry.lineIndex + 1}`;
+						return react.createElement('button', {
+							key: `all-line-${entry.lineIndex}`,
+							type: 'button',
+							title: `${label} (${formatSyncInsightSec(start)} → ${formatSyncInsightSec(end)})`,
+							onClick: (event) => {
+								event.stopPropagation();
+								onSelectLine?.(entry.lineIndex);
+							},
+							style: {
+								position: 'absolute',
+								top: '1px',
+								bottom: '1px',
+								left: left(start),
+								width: `max(4px, calc(${(end - start) / span2 * 100}% - 1px))`,
+								padding: '0 4px',
+								overflow: 'hidden',
+								whiteSpace: 'nowrap',
+								textOverflow: 'ellipsis',
+								fontSize: '10px',
+								lineHeight: '18px',
+								fontWeight: isActive ? '800' : '600',
+								color: isActive ? 'var(--spice-text)' : 'var(--spice-subtext)',
+								background: isActive ? TOSS_BLUE_SOFT : 'rgba(255,255,255,0.07)',
+								border: `1px solid ${isActive ? TOSS_BLUE_BORDER : 'rgba(255,255,255,0.16)'}`,
+								borderRadius: '4px',
+								cursor: 'pointer',
+								textAlign: 'left'
+							}
+						}, label);
+					}),
+					react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })
+				),
+				rows.map((row) => {
+					const strip = row.blocks.length > 0 || (row.active && otherBlocks.length > 0) ? react.createElement(SyncInsightTimingStrip, {
+						react,
+						i18n,
+						blocks: row.blocks,
+						otherBlocks: row.active ? otherBlocks : null,
+						windowStart,
+						windowEnd,
+						markers: [
+							prev && marker('prev', prev.span.end, T('prevEnd', 'Line {line} ends', { line: prev.lineIndex + 1 })),
+							next && marker('next', next.span.start, T('nextStart', 'Line {line} starts', { line: next.lineIndex + 1 }))
+						],
+						getPlayer,
+						seekTo,
+						onSelectLine,
+						editable: row.active && Boolean(edit?.editable) && row.blocks.length > 0,
+						canSetEnd: row.canSetEnd,
+						targetKey: edit?.targetKey,
+						onShiftBlock: edit?.shiftBlockStart,
+						onSetEnd: edit?.setLineEnd
+					}) : react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)', margin: '4px 0 6px', lineHeight: '30px' } }, multi ? T('partNotSynced', 'This vocal part has no timing yet.') : T('noTimingYet', 'Not synced yet — audio around where it should start:'));
+					if (!multi) return react.createElement(react.Fragment, { key: `line-${view.lineIndex}` }, strip);
+					return react.createElement(
+						'div',
+						{ key: `line-${view.lineIndex}-part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5 } },
+						react.createElement('button', {
+							type: 'button',
+							title: row.active ? T('partActive', 'Vocal part {part} (editing)', { part: row.label }) : T('partSelect', 'Edit vocal part {part}', { part: row.label }),
+							'aria-pressed': row.active,
+							onClick: () => onSelectPart?.(row.id),
+							style: {
+								flex: 'none',
+								width: `${SYNC_INSIGHT_ROW_LABEL_PX - 6}px`,
+								height: '24px',
+								marginRight: '6px',
+								borderRadius: '6px',
+								border: `1px solid ${row.active ? TOSS_BLUE_BORDER : TOSS_BORDER}`,
+								background: row.active ? TOSS_BLUE_SOFT : 'transparent',
+								color: 'var(--spice-text)',
+								fontSize: '11px',
+								fontWeight: '800',
+								cursor: 'pointer',
+								padding: 0
+							}
+						}, row.label),
+						react.createElement('div', { style: { flex: 1, minWidth: 0 } }, strip)
+					);
+				}),
+				react.createElement(
+					'div',
+					{
+						onPointerDown: (event) => {
+							if (!seekTo || event.button !== 0) return;
+							const target = event.currentTarget;
+							const rect = target.getBoundingClientRect();
+							if (!(rect.width > 0)) return;
+							event.preventDefault();
+							const seekAt = (clientX) => {
+								const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+								seekTo((windowStart + ratio * span2) * 1000);
+							};
+							seekAt(event.clientX);
+							try {
+								target.setPointerCapture(event.pointerId);
+							} catch {}
+							const move = (moveEvent) => {
+								if (moveEvent.buttons === 0) return stop();
+								seekAt(moveEvent.clientX);
+							};
+							const stop = () => {
+								target.removeEventListener('pointermove', move);
+								target.removeEventListener('pointerup', stop);
+								target.removeEventListener('pointercancel', stop);
+								target.removeEventListener('lostpointercapture', stop);
+							};
+							target.addEventListener('pointermove', move);
+							target.addEventListener('pointerup', stop);
+							target.addEventListener('pointercancel', stop);
+							target.addEventListener('lostpointercapture', stop);
+						},
+						style: { position: 'relative', marginLeft: multi ? `${SYNC_INSIGHT_ROW_LABEL_PX}px` : 0, cursor: 'pointer' }
+					},
+					react.createElement(SyncInsightAudioLane, { react, i18n, trackUri, windowStart, windowEnd }),
+					!anyBlocks && react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })
+				)
 			),
 			react.createElement(
 				'div',

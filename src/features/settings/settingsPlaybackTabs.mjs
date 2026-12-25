@@ -168,6 +168,7 @@ export function createPlaybackSettingsTabs({
       ["syllable", "syncCreator.shortcuts.syllable", "Advance one syllable"],
       ["drag", "syncCreator.shortcuts.drag", "Hold to drag"],
       ["lastCharEnd", "syncCreator.lastCharEnd.markNow", "End now"],
+      ["toggleLoop", "syncCreator.loop.toggle", "Loop line"],
     ].map(([action, labelKey, fallbackLabel]) => ({
       ...getSyncCreatorShortcutRow(action, getVisualSettings()),
       label: getSettingsText(labelKey, fallbackLabel),
