@@ -1,4 +1,5 @@
 import { readPronunciationFirst, readPronunciationNotation } from "#ivlyrics/lyrics/pronunciationRuntime.mjs";
+import { listenForPlayerChanges } from "../core/playerChangeEvents.mjs";
 import { INTERFACE_LANGUAGE_CHANGED } from "../i18n/interfaceLanguage.mjs";
 import { getRuntimeService } from "../spicetify/runtimeServices.mjs";
 import { resolveLyricSourceLanguage } from "./lyricPresentationIdentity.mjs";
@@ -223,6 +224,7 @@ export function createNowPlayingLyricsView({
                 cancelTimer: (id) => clearTimeout(id),
                 visibilityTarget: document,
                 isHidden: () => document.hidden,
+                listenForPlayerChanges: (listener) => listenForPlayerChanges(getSpicetify().Player, listener),
             },
         }), [lyrics, isEnabled, trackOffset, globalOffset, karaokeSource, pseudoKaraokeAdvanceMs, autoInstrumentalBreakEnabled, hasKaraokeTiming, reducePanelMotion, panelPlaybackTimeline]);
 

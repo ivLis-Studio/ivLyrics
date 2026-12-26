@@ -50,7 +50,7 @@ function positionHarness({sourceType = 'open-lyrics', trackOffset = 0, globalOff
       cancelFrame: id => {cancelled.push(['frame', id]); if (frame?.id === id) frame = null;},
     },
   });
-  const runPoll = () => {const {callback, delay} = poll; assert.equal(delay, 30); poll = null; callback();};
+  const runPoll = () => {const {callback, delay} = poll; assert.equal(delay, document.hidden ? 250 : 30); poll = null; callback();};
   return {
     events, updates, polls, window, player, document, cancelled,
     pending: () => ({poll: poll && poll.delay, frame: Boolean(frame)}),
@@ -154,11 +154,11 @@ test('a hidden window keeps polling and showing it resumes display frames at onc
   snapshot.position = 6000;
   h.setVisibility(true);
   assert.equal(h.events.at(-1)[1], 6000);
-  assert.deepEqual(h.pending(), {poll: 30, frame: false});
-  snapshot.position = 6030;
+  assert.deepEqual(h.pending(), {poll: 250, frame: false});
+  snapshot.position = 6250;
   h.poll();
-  assert.equal(h.events.at(-1)[1], 6030);
-  assert.deepEqual(h.pending(), {poll: 30, frame: false});
+  assert.equal(h.events.at(-1)[1], 6250);
+  assert.deepEqual(h.pending(), {poll: 250, frame: false});
   snapshot.position = 7000;
   h.setVisibility(false);
   assert.equal(h.events.at(-1)[1], 7000);
@@ -207,7 +207,7 @@ test('obsolete panel frame callbacks cannot publish after visibility changes or 
   const fromVisible = h.getCallback();
   h.setVisibility(true);
   const fromHidden = h.getCallback();
-  assert.deepEqual(h.pending(), {poll: 30, frame: false});
+  assert.deepEqual(h.pending(), {poll: 250, frame: false});
   assert.equal(h.polls.length, 2);
   fromVisible(1000);
   assert.equal(h.polls.length, 2);
@@ -239,4 +239,104 @@ test('panel advances to the same source row as the main lyrics when starts overl
     ['current', 0], ['visual', 0],
   ]);
   h.cleanup();
+});
+
+// Plays a song on a simulated display. Every job runs at its own time.
+function playbackHarness({ lyrics, hasKaraokeTiming = false, reduceMotion = false, interlude = null, frameMs = 1000 / 60 }) {
+  const player = { time: 0, position: 0, playing: true, rate: 1 };
+  const jobs = new Map(), lines = [], interludes = [];
+  let time = 0, nextId = 1, wakeups = 0, wake = null;
+  const read = () => player.position + (player.playing ? (time - player.time) * player.rate : 0);
+  const move = (position, playing = player.playing) => Object.assign(player, { position, playing, time });
+  const queue = (callback, at) => { jobs.set(nextId, { callback, at }); return nextId++; };
+  const cleanup = startPanelPlaybackSubscription({
+    lyrics, timeline: [], enabled: true, hasKaraokeTiming, reduceMotion, startIndex: 0, startVisualIndex: 0, transitionMs: 520,
+    offsetMs: { track: 0, global: 0, pseudo: 0 }, resolveTrailingInterlude: () => interlude,
+    read: {
+      snapshot: () => ({ position: read(), isPlaying: player.playing, sampledAt: time, uri: "track" }),
+      fallbackPlayback: assert.fail, trackUri: () => "track", storedTrackDelay: () => null, pronunciationLead: () => 0,
+    },
+    on: {
+      position() {}, positionChanged() {}, visualLineChanged() {}, singingLinesChanged() {}, visualInterludeChanged() {},
+      activeLineChanged: (index) => lines.push([index, read()]),
+      activeInterludeChanged: (key) => interludes.push([key !== null, read()]),
+    },
+    scheduler: {
+      visibilityTarget: { addEventListener() {}, removeEventListener() {} }, isHidden: () => false, now: () => time,
+      requestFrame: (callback) => queue(callback, (Math.floor(time / frameMs + 1e-6) + 1) * frameMs), cancelFrame: (id) => jobs.delete(id),
+      scheduleTimer: (callback, delay) => queue(callback, time + delay), cancelTimer: (id) => jobs.delete(id),
+      listenForPlayerChanges: (listener) => { wake = listener; return () => { wake = null; }; },
+    },
+  });
+  return {
+    lines, interludes, jobs, move, cleanup, get wake() { return wake; }, setRate(rate) { move(read()); player.rate = rate; },
+    advance(ms) {
+      const until = time + ms;
+      wakeups = 0;
+      for (;;) {
+        const [id, job] = [...jobs].reduce((first, entry) => !first || entry[1].at < first[1].at ? entry : first, null) ?? [];
+        if (!job || job.at > until) break;
+        jobs.delete(id);
+        time = job.at;
+        wakeups++;
+        job.callback(time);
+      }
+      time = until;
+      return wakeups;
+    },
+  };
+}
+
+test("lyrics without word timing rest between lines and still change on the frame of the line", () => {
+  const lyrics = [0, 700, 2230, 4440, 4480, 5400, 8570, 11_000].map((startTime) => ({ startTime }));
+  for (const [frameMs, rate] of [[1000 / 60, 1], [1000 / 144, 1], [1000 / 60, 1.3]]) {
+    const h = playbackHarness({ lyrics, frameMs });
+    h.setRate(rate);
+    h.advance(1500);
+    const wakeups = h.advance(12_000 / rate - 1500);
+    assert.deepEqual(h.lines.map(([index]) => index), [1, 2, 3, 4, 5, 6, 7]);
+    for (const [index, position] of h.lines) {
+      const late = position - lyrics[index].startTime;
+      assert.ok(late >= 0 && late <= frameMs * rate + 1e-6, index + " is " + late + " ms late");
+    }
+    assert.ok(wakeups < 250, "a song without word timing needs few updates, not " + wakeups);
+    h.cleanup();
+  }
+});
+
+test("word timing keeps every frame, and an interlude starts and ends on its own frame", () => {
+  const lyrics = [{ startTime: 0 }, { startTime: 9000 }];
+  const karaoke = playbackHarness({ lyrics, hasKaraokeTiming: true });
+  karaoke.advance(2000);
+  assert.ok(karaoke.advance(1000) >= 59);
+  karaoke.cleanup();
+  const h = playbackHarness({ lyrics, interlude: { isInterlude: true, startTime: 3010, endTime: 8020 } });
+  h.advance(9500);
+  assert.deepEqual(h.interludes.map(([active]) => active), [true, false]);
+  assert.ok(h.interludes[0][1] - 3010 <= 17 && h.interludes[1][1] - 8020 <= 17);
+  h.cleanup();
+});
+
+test("a paused panel rests and shows a seek on the next frame", () => {
+  const h = playbackHarness({ lyrics: [{ startTime: 0 }, { startTime: 5000 }, { startTime: 10_000 }] });
+  h.advance(2000);
+  h.move(2000, false);
+  h.wake();
+  h.advance(2000);
+  assert.ok(h.advance(4000) <= 16, "four readings per second");
+  h.move(6000);
+  h.wake();
+  h.advance(17);
+  assert.deepEqual(h.lines.at(-1), [1, 6000]);
+  h.advance(3000);
+  h.move(11_000);
+  h.advance(250);
+  assert.deepEqual(h.lines.at(-1), [2, 11_000], "a seek without an event is found by the next reading");
+  h.move(5000, true);
+  h.wake();
+  h.advance(17);
+  assert.equal(h.lines.at(-1)[0], 1);
+  h.cleanup();
+  assert.equal(h.wake, null);
+  assert.equal(h.jobs.size, 0);
 });

@@ -4,6 +4,10 @@ import {
 } from "./lyricPlaybackTimeline.mjs";
 
 const PAUSED_POLL_INTERVAL_MS = 30;
+const IDLE_POLL_INTERVAL_MS = 250;
+const PLAYER_SETTLE_MS = 1200;
+const LINE_REST_MAX_MS = 100;
+const LINE_REST_MARGIN_MS = 40;
 
 export function getTrailingKaraokeInterludeKey(lineIndex, interludeInfo) {
     if (!interludeInfo?.isInterlude) return null;
@@ -43,7 +47,8 @@ export function startPanelPlaybackSubscription({
     read: { snapshot, fallbackPlayback, trackUri, storedTrackDelay, pronunciationLead },
     on: { position: writePosition, positionChanged, activeLineChanged, visualLineChanged, singingLinesChanged,
         activeInterludeChanged, visualInterludeChanged },
-    scheduler: { requestFrame, cancelFrame, scheduleTimer, cancelTimer, visibilityTarget, isHidden },
+    scheduler: { requestFrame, cancelFrame, scheduleTimer, cancelTimer, visibilityTarget, isHidden,
+        listenForPlayerChanges = () => () => {}, now = () => performance.now() },
 }) {
     const lineStarts = enabled ? prepareSyncedLineStartIndex(lyrics) : null;
     let lastIndex = startIndex;
@@ -57,6 +62,9 @@ export function startPanelPlaybackSubscription({
     let lastNotifiedTrackUri = null;
     let pending = null;
     let disposed = false;
+    let settleUntil = now() + PLAYER_SETTLE_MS;
+    let pausedPosition = null;
+    let stopListening = null;
 
     function updatePosition(frameTime) {
         const sampledPlayback = snapshot();
@@ -115,7 +123,42 @@ export function startPanelPlaybackSubscription({
             lastNotifiedTrackUri = uri;
             positionChanged();
         }
+        if (isPlaying) {
+            pausedPosition = null;
+        } else if (adjustedPosition !== pausedPosition) {
+            pausedPosition = adjustedPosition;
+            settleUntil = now() + PLAYER_SETTLE_MS;
+        }
         return isPlaying;
+    }
+
+    function getTimeToNextChange() {
+        let low = 0;
+        let high = lineStarts.length;
+        while (low < high) {
+            const middle = (low + high) >>> 1;
+            if (lineStarts[middle].startTime <= lastNotifiedPosition) low = middle + 1;
+            else high = middle;
+        }
+        let change = lineStarts[low]?.startTime ?? Infinity;
+        const interlude = resolveTrailingInterlude(lastIndex);
+        for (const time of interlude?.isInterlude ? [interlude.startTime, interlude.endTime] : []) {
+            if (time > lastNotifiedPosition) change = Math.min(change, time);
+        }
+        return change - lastNotifiedPosition;
+    }
+
+    // 0 stands for the next display frame.
+    function getNextDelay(isPlaying) {
+        const settled = now() >= settleUntil;
+        if (isHidden() || (!isPlaying && settled)) return IDLE_POLL_INTERVAL_MS;
+        if (isPlaying && settled && !hasKaraokeTiming) {
+            // Only karaoke moves within a line. Other lyrics can rest until
+            // shortly before the next line, which then starts on its own frame.
+            const rest = Math.min(LINE_REST_MAX_MS, (getTimeToNextChange() - LINE_REST_MARGIN_MS) / 2);
+            if (rest > PAUSED_POLL_INTERVAL_MS) return rest;
+        }
+        return isPlaying && !reduceMotion ? 0 : PAUSED_POLL_INTERVAL_MS;
     }
 
     function cancelScheduledUpdate() {
@@ -124,35 +167,46 @@ export function startPanelPlaybackSubscription({
         if (scheduled) scheduled.cancel(scheduled.id);
     }
 
-    function scheduleNextUpdate(isPlaying) {
+    function scheduleUpdate(delay) {
         if (disposed || pending) return;
-        const animate = isPlaying && !reduceMotion && !isHidden() && typeof requestFrame === "function";
+        const animate = delay === 0 && typeof requestFrame === "function";
         const scheduled = { id: null, cancel: animate ? cancelFrame : cancelTimer };
         pending = scheduled;
         const update = (frameTime) => {
             if (pending !== scheduled) return;
             pending = null;
-            scheduleNextUpdate(updatePosition(frameTime));
+            scheduleUpdate(getNextDelay(updatePosition(frameTime)));
         };
         scheduled.id = animate
             ? requestFrame(update)
-            : scheduleTimer(update, PAUSED_POLL_INTERVAL_MS);
+            : scheduleTimer(() => update(), delay || PAUSED_POLL_INTERVAL_MS);
+    }
+
+    // A seek, pause or new song shows on the next frame, even during a rest.
+    function playerChanged() {
+        if (disposed) return;
+        settleUntil = now() + PLAYER_SETTLE_MS;
+        cancelScheduledUpdate();
+        scheduleUpdate(isHidden() ? IDLE_POLL_INTERVAL_MS : 0);
     }
 
     function visibilityChanged() {
         if (disposed) return;
+        settleUntil = now() + PLAYER_SETTLE_MS;
         cancelScheduledUpdate();
-        scheduleNextUpdate(updatePosition());
+        scheduleUpdate(getNextDelay(updatePosition()));
     }
 
     if (enabled && lyrics.length > 0) {
         visibilityTarget.addEventListener("visibilitychange", visibilityChanged);
-        scheduleNextUpdate(updatePosition());
+        stopListening = listenForPlayerChanges(playerChanged);
+        scheduleUpdate(getNextDelay(updatePosition()));
     }
 
     return () => {
         disposed = true;
         cancelScheduledUpdate();
+        stopListening?.();
         visibilityTarget.removeEventListener("visibilitychange", visibilityChanged);
         writePosition(0);
     };

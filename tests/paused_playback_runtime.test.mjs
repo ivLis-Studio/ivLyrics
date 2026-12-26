@@ -16,7 +16,7 @@ const surface = () => {
   };
 };
 
-function animationHarness() {
+function animationHarness(playerParts) {
   let now = 0, next = 0, callbacks = 0;
   const jobs = new Map();
   const window = surface(), document = Object.assign(surface(), {
@@ -24,7 +24,7 @@ function animationHarness() {
   });
   const player = Object.assign(surface(), {
     data: { isPaused: true, item: { uri: 'one' } }, position: 1000,
-    getProgress() { return this.position; },
+    getProgress() { return this.position; }, ...playerParts,
   });
   const schedule = (fn, delay) => { jobs.set(++next, { fn, time: now + delay }); return next; };
   const manager = createLyricsFrameScheduler({
@@ -70,6 +70,23 @@ test('paused callbacks settle, sleep, and immediately resume on play/settings/se
   h.manager.removeCallback(h.callback);
   assert.equal(h.jobs.size, 0);
   assert.equal(h.player.listenerCount + h.window.listenerCount + h.document.listenerCount, 0);
+});
+
+test('a paused seek that only Spotify itself reports shows on the next frame', () => {
+  const states = new Map();
+  const events = {
+    addListener: (type, fn) => states.set(fn, type), removeListener: (type, fn) => states.get(fn) === type && states.delete(fn),
+  };
+  const h = animationHarness({ origin: { _events: events } });
+  h.advance(3000);
+  const before = h.callbacks;
+  assert.deepEqual([...states.values()], ['update']);
+  h.player.position = 5000;
+  for (const fn of states.keys()) fn({ data: {} });
+  h.advance(20);
+  assert.ok(h.callbacks > before);
+  h.manager.removeCallback(h.callback);
+  assert.equal(states.size, 0);
 });
 
 test('hidden/visible and a newly mounted lyric subscriber wake an idle manager', () => {

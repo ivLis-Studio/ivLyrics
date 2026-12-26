@@ -1,5 +1,6 @@
+import { listenForPlayerChanges } from "../core/playerChangeEvents.mjs";
+
 export const DEFAULT_TRACK_POSITION_FPS = 60;
-const PLAYBACK_EVENTS = ["onplaypause", "songchange", "onseek"];
 const PAUSED_SETTLE_MS = 1200;
 const PAUSED_POLL_MS = 250;
 
@@ -7,7 +8,7 @@ export function createLyricsFrameScheduler({
     getPlayer, getPlatformPaused, hostEvents, documentEvents, isHidden, isSettingsOpen,
     getFrameRate, now, requestFrame, cancelFrame, scheduleTimer, cancelTimer,
 }) {
-    let listenerPlayer = null;
+    let stopListening = null;
     return {
         active: false,
         frameId: null,
@@ -47,8 +48,7 @@ export function createLyricsFrameScheduler({
             this.boundAnimate ??= this.animate.bind(this);
             this.boundWake ??= this.wake.bind(this);
 
-            listenerPlayer = getPlayer();
-            for (const event of PLAYBACK_EVENTS) listenerPlayer?.addEventListener?.(event, this.boundWake);
+            stopListening = listenForPlayerChanges(getPlayer(), this.boundWake);
             hostEvents.addEventListener("ivLyrics", this.boundWake);
             documentEvents.addEventListener("visibilitychange", this.boundWake);
 
@@ -83,8 +83,8 @@ export function createLyricsFrameScheduler({
             this.pausedSignature = null;
             this.idle = false;
             this.suspended = false;
-            for (const event of PLAYBACK_EVENTS) listenerPlayer?.removeEventListener?.(event, this.boundWake);
-            listenerPlayer = null;
+            stopListening?.();
+            stopListening = null;
             hostEvents.removeEventListener("ivLyrics", this.boundWake);
             documentEvents.removeEventListener("visibilitychange", this.boundWake);
         },
