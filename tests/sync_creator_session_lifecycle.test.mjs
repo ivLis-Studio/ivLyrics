@@ -1084,3 +1084,22 @@ test('an import into the same source keeps the replaced work in the history', as
 	h.actions.beginDraftImport('A');
 	assert.equal(kept.length, 1, 'without a working record there is nothing to keep');
 });
+test('a restored checkpoint is stored in the form that autosave writes', async () => {
+	const written = [];
+	const h = createSession({
+		saveDraft: async () => {}, flush: async () => {},
+		getCheckpointCandidate: async draftKey => ({ draftKey }),
+		restoreCheckpoint: async (draftKey, historyCursorId, draft) => {
+			written.push(draft);
+			return { draftKey, historyCursorId };
+		},
+	});
+	h.refs.activeSessionDraftKeyRef.current = 'A';
+	const editor = { currentLineIndex: 2 };
+	const api = checkpoints(h, {
+		build: syncData => ({ draft: { syncData: ['encoded', syncData], editor: 'ignored' } }),
+		apply: (record, { validateOnly } = {}) => (validateOnly ? { draft: { syncData: 'decoded', editor } } : record),
+	});
+	await api.restoreHistoryCheckpoint('checkpoint');
+	assert.deepEqual(written, [{ syncData: ['encoded', 'decoded'], editor }]);
+});

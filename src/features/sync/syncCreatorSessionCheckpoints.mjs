@@ -157,11 +157,14 @@ export function useSyncCreatorSessionCheckpoints({
 			if (historyRevision !== undefined && candidate.clientRevision !== historyRevision) {
 				throw new Error('The Sync Creator draft changed while restoring history.');
 			}
-			const validatedCandidate = applySyncCreatorSessionRecord(candidate, { validateOnly: true });
+			const { draft: validated } = applySyncCreatorSessionRecord(candidate, { validateOnly: true });
+			// Autosave encodes the restored state again. Store it the same way, or
+			// a different word grouping would count as an edit and end the redo branch.
+			const syncData = validated.syncData && buildSyncCreatorSessionRecord(validated.syncData)?.draft.syncData;
 			const restored = await syncCreatorDraftStore.restoreCheckpoint(
 				restoringDraftKey,
 				targetId,
-				validatedCandidate.draft,
+				syncData ? { ...validated, syncData } : validated,
 				nextSessionClientRevision(),
 				{ isCurrent: canCommitRestore, expectedClientRevision: candidate.clientRevision }
 			);
@@ -190,6 +193,7 @@ export function useSyncCreatorSessionCheckpoints({
 		activeSessionDraftKey,
 		announceHistoryStatus,
 		applySyncCreatorSessionRecord,
+		buildSyncCreatorSessionRecord,
 		cancelTimer,
 		canStartOperation,
 		captureOperation,
