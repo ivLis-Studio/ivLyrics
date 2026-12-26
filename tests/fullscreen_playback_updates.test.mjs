@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { artworkUtils } from './artwork_harness.mjs';
 import { createFullscreenPlaybackControls } from "../src/features/fullscreen/fullscreenPlaybackControls.mjs";
 import { createFullscreenPlaybackContext } from "../src/features/fullscreen/fullscreenPlaybackContext.mjs";
+import { createFullscreenPlaybackStatus } from "../src/features/fullscreen/fullscreenPlaybackStatus.mjs";
 import { createFullscreenQueuePanel } from "../src/features/fullscreen/fullscreenQueuePanel.mjs";
 import { renderLyricsFullscreenOverlay } from "../src/lyrics/lyricsPageFullscreenView.mjs";
 import { getKaraokeRenderGranularity, KARAOKE, WORD_KARAOKE, SYNCED } from "../src/lyrics/lyricsRenderModes.mjs";
@@ -510,6 +511,51 @@ test("idle controls wait while the playlist menu is open", () => {
   menuOpen = false;
   assert.equal(isHiddenAfterDelay(), true, "the controls hide once the menu is closed");
   h.unmount();
+});
+
+test("the clock is right soon after the computer has slept", t => {
+  const at = (hours, minutes, seconds) => new Date(2026, 11, 27, hours, minutes, seconds).getTime();
+  t.mock.timers.enable({ apis: ["Date"], now: at(10, 0, 30) });
+  // Timers count the time the computer is awake, the time of day goes on during sleep.
+  const waiting = new Map();
+  let awake = 0;
+  let timerId = 0;
+  const schedule = (run, delay, every) => { waiting.set(++timerId, { run, at: awake + delay, every }); return timerId; };
+  const pass = seconds => {
+    for (let second = 0; second < seconds; second += 1) {
+      awake += 1000;
+      t.mock.timers.setTime(Date.now() + 1000);
+      for (const [id, timer] of [...waiting]) {
+        if (timer.at > awake) continue;
+        if (timer.every) timer.at += timer.every; else waiting.delete(id);
+        timer.run();
+      }
+    }
+  };
+  const h = createHarness({
+    initialProps: { show: true },
+    createComponent: ({ react, spotify }) => createFullscreenPlaybackStatus({
+      react, spotify, translate: key => key,
+      timers: {
+        setTimeout: (run, delay) => schedule(run, delay), clearTimeout: id => waiting.delete(id),
+        setInterval: (run, delay) => schedule(run, delay, delay), clearInterval: id => waiting.delete(id),
+      },
+    }).Clock,
+  });
+  const shown = () => text(h.flush());
+  assert.equal(shown(), "10:00");
+  pass(29);
+  const renders = h.renders;
+  assert.equal(shown(), "10:00");
+  assert.equal(h.renders, renders, "nothing renders within a minute");
+  pass(1);
+  assert.equal(shown(), "10:01");
+
+  t.mock.timers.setTime(at(13, 47, 5));
+  pass(10);
+  assert.equal(shown(), "13:47");
+  h.unmount();
+  assert.equal(waiting.size, 0);
 });
 
 test("LP labels follow existing metadata modes, simplification and track ownership", () => {

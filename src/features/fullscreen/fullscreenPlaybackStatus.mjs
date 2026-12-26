@@ -89,22 +89,16 @@ export function createFullscreenPlaybackStatus({
                 return () => timers.clearInterval(timer);
             }
 
-            let intervalId = null;
-            const syncToMinute = () => {
-                setTime(new Date());
-                intervalId = timers.setInterval(() => setTime(new Date()), 60000);
+            // Timers stand still while the computer sleeps: none waits longer than ten seconds.
+            let timeoutId;
+            const followMinute = () => {
+                const now = new Date();
+                const msUntilNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
+                setTime(shown => formatClock(shown) === formatClock(now) ? shown : now);
+                timeoutId = timers.setTimeout(followMinute, Math.min(msUntilNextMinute, 10_000));
             };
-            const now = new Date();
-            const msUntilNextMinute =
-                (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
-            const timeoutId = timers.setTimeout(syncToMinute, Math.max(msUntilNextMinute, 0));
-
-            return () => {
-                timers.clearTimeout(timeoutId);
-                if (intervalId) {
-                    timers.clearInterval(intervalId);
-                }
-            };
+            followMinute();
+            return () => timers.clearTimeout(timeoutId);
         }, [show, showSeconds]);
 
         if (!show) return null;
