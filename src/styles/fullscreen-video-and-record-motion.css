@@ -342,16 +342,8 @@
   transition-duration: 1ms !important;
 }
 
-.fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-visual-group {
+.fullscreen-vinyl-overlay.is-motion-disabled :is(.ivlyrics-vinyl-motion, .ivlyrics-vinyl-label) {
   animation-play-state: paused !important;
-}
-
-.fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-motion {
-  animation: none !important;
-}
-
-.fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-label {
-  animation: none !important;
 }
 
 .fullscreen-vinyl-overlay.is-motion-disabled > .ivlyrics-compact-vinyl-stage {
@@ -433,10 +425,20 @@
   transform: translateY(14px) scale(0.99);
 }
 
+/* The preview in Settings still turns its record with this property. */
 @keyframes ivlyrics-vinyl-spin-clock {
   to {
     --iv-vinyl-spin-angle: 1turn;
   }
+}
+
+@keyframes ivlyrics-vinyl-spin-record {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes ivlyrics-vinyl-spin-label {
+  from { transform: translate(-50%, -50%) rotate(0turn); }
+  to { transform: translate(-50%, -50%) rotate(1turn); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -454,7 +456,8 @@
     transition-duration: 1ms !important;
   }
 
-  .ivlyrics-vinyl-visual-group {
+  .ivlyrics-vinyl-motion,
+  .ivlyrics-vinyl-label {
     animation-play-state: paused !important;
   }
 

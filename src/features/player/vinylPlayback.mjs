@@ -29,18 +29,25 @@ export function createVinylMotionHooks({ react, host: window }) {
         return reducedMotion;
     };
 
-    const useRotationSpeed = (rotationSpeed, animationName = "ivlyrics-vinyl-spin-clock") => {
+    const useRotationSpeed = (rotationSpeed, animationName = "ivlyrics-vinyl-spin", layers = "") => {
         const clockRef = useRef(null);
         const rate = normalizeRotationSpeed(rotationSpeed) / 100;
         (react.useLayoutEffect || useEffect)(() => {
-            // Keep the CSS clock and its current time. Changing animation-duration
-            // would reinterpret elapsed time and visibly jump the record's angle.
-            for (const animation of clockRef.current?.getAnimations?.() || []) {
-                if (animation.animationName === animationName) {
-                    animation.updatePlaybackRate(rate);
+            const turning = (clockRef.current?.getAnimations?.({ subtree: true }) || [])
+                .filter(animation => animation.animationName?.startsWith(animationName));
+            const [lead] = turning;
+            for (const animation of turning) {
+                // A layer that joins later continues from the angle already shown.
+                if (animation !== lead && animation.currentTime !== lead.currentTime) {
+                    animation.playbackRate = lead.playbackRate;
+                    if (lead.startTime === null) animation.currentTime = lead.currentTime;
+                    else animation.startTime = lead.startTime;
                 }
             }
-        }, [rate, animationName]);
+            // Keep the CSS clock and its current time. Changing animation-duration
+            // would reinterpret elapsed time and visibly jump the record's angle.
+            for (const animation of turning) animation.updatePlaybackRate(rate);
+        }, [rate, animationName, layers]);
         return clockRef;
     };
 

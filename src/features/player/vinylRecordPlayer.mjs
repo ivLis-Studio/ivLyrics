@@ -155,7 +155,8 @@ export function createVinylRecordPlayer({ react, host, document, i18n: I18n, use
         className = "",
         style = {}
     }) => {
-        const clockRef = useRotationSpeed(rotationSpeed);
+        // The record, its label and the next record turn as separate layers.
+        const clockRef = useRotationSpeed(rotationSpeed, undefined, `${className}:${incomingTrack?.uri || ""}`);
         const [phase, setPhase] = useState("paused");
         const phaseRef = useRef("paused");
         const tonearmStyle = normalizeTonearmStyle(tonearmStyleValue);

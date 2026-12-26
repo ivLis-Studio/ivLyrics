@@ -40,13 +40,10 @@
 }
 
 .ivlyrics-vinyl-visual-group {
-  --iv-vinyl-spin-angle: 0turn;
   position: absolute;
   z-index: 1;
   inset: 0;
   transform: translate3d(0, 0, 0);
-  animation: ivlyrics-vinyl-spin-clock 6s linear infinite;
-  animation-play-state: paused;
   transition: transform 780ms cubic-bezier(0.65, 0, 0.35, 1);
   will-change: transform;
 }
@@ -362,7 +359,10 @@
   border-radius: 50%;
   background: conic-gradient(from 12deg, transparent 0deg, rgba(255, 255, 255, 0.06) 14deg, transparent 32deg 103deg, rgba(255, 255, 255, 0.028) 125deg, transparent 151deg 239deg, rgba(255, 255, 255, 0.05) 260deg, transparent 285deg);
   mix-blend-mode: screen;
-  transform: rotate(var(--iv-vinyl-spin-angle));
+  /* The compositor turns this layer and the label. An angle in a custom
+     property restyled the whole record on every frame. */
+  animation: ivlyrics-vinyl-spin-record 6s linear infinite;
+  animation-play-state: paused;
   will-change: transform;
 }
 
@@ -390,7 +390,8 @@
 }
 
 .ivlyrics-vinyl-player.is-center-rotation-enabled .ivlyrics-vinyl-label {
-  transform: translate(-50%, -50%) rotate(var(--iv-vinyl-spin-angle));
+  animation: ivlyrics-vinyl-spin-label 6s linear infinite;
+  animation-play-state: paused;
   will-change: transform;
 }
 
@@ -565,8 +566,7 @@
   transition: none;
 }
 
-.ivlyrics-vinyl-player.is-playing .ivlyrics-vinyl-visual-group,
-.ivlyrics-vinyl-player.is-pausing .ivlyrics-vinyl-visual-group {
+.ivlyrics-vinyl-player:is(.is-playing, .is-pausing) :is(.ivlyrics-vinyl-motion, .ivlyrics-vinyl-label) {
   animation-play-state: running;
 }
 

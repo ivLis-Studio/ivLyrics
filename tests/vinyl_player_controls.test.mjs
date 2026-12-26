@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readPcStylesheet } from "../.github/scripts/pc_stylesheet.mjs";
 import { createAppConfig } from "../src/spicetify/createAppConfig.mjs";
 import { startMotionLyrics } from "../src/features/motion/motionApi.mjs";
 import { createHarness, elements, first, second } from "./fixtures/vinyl-controls-harness.mjs";
@@ -128,7 +129,7 @@ test("master, app and live OS reduced-motion settings override track transitions
 
 test("LP and CD speed updates retain their independent CSS clocks without changing entrance animations", () => {
   for (const component of ["VinylPlayer", "CompactAlbumVinyl"]) {
-    const clock = { animationName: component === "VinylPlayer" ? "ivlyrics-vinyl-spin-clock" : "ivlyrics-cd-spin", currentTime: 1375, playbackRate: 1,
+    const clock = { animationName: component === "VinylPlayer" ? "ivlyrics-vinyl-spin-record" : "ivlyrics-cd-spin", currentTime: 1375, playbackRate: 1,
       updatePlaybackRate(rate) { this.playbackRate = rate; } };
     const entrance = { animationName: "fullscreen-compact-vinyl-in", updatePlaybackRate() { assert.fail("entrance speed must remain independent"); } };
     const h = createHarness({ component, clocks: [clock, entrance], centerRotationEnabled: false });
@@ -141,6 +142,42 @@ test("LP and CD speed updates retain their independent CSS clocks without changi
     assert.equal(clock.currentTime, 1375);
     h.unmount();
   }
+});
+
+test("the label and an arriving record turn at the angle of the record on the plate", () => {
+  // As much of a CSS animation as the record uses, on a timeline that stands at 10 s.
+  const timeline = 10_000;
+  const turn = (animationName, at, paused) => {
+    let playbackRate = 1, startTime = paused ? null : timeline - at, hold = at;
+    return {
+      animationName,
+      get startTime() { return startTime; }, set startTime(value) { startTime = value; },
+      get playbackRate() { return playbackRate; }, set playbackRate(value) { this.updatePlaybackRate(value); },
+      get currentTime() { return startTime === null ? hold : (timeline - startTime) * playbackRate; },
+      set currentTime(value) { if (startTime === null) hold = value; else startTime = timeline - value / playbackRate; },
+      updatePlaybackRate(rate) { const now = this.currentTime; playbackRate = rate; this.currentTime = now; },
+    };
+  };
+  for (const paused of [false, true]) {
+    const clocks = [turn("ivlyrics-vinyl-spin-record", 4100, paused)];
+    const h = createHarness({ component: "VinylPlayer", clocks, rotationSpeed: 125, isPlaying: !paused });
+    clocks.push(turn("ivlyrics-vinyl-spin-label", 0, paused));
+    h.render({ className: "is-center-rotation-enabled" });
+    clocks.push(turn("ivlyrics-vinyl-spin-record", 0, paused), turn("ivlyrics-vinyl-spin-label", 0, paused));
+    h.render({ incomingTrack: second });
+    for (const clock of clocks) assert.deepEqual([Math.round(clock.currentTime), clock.playbackRate], [4100, 1.25]);
+    h.render({ rotationSpeed: 50 });
+    for (const clock of clocks) assert.deepEqual([Math.round(clock.currentTime), clock.playbackRate], [4100, 0.5]);
+    h.unmount();
+  }
+});
+
+test("the record turns without restyling it: only transforms move while it plays", () => {
+  const css = readPcStylesheet().replace(/\/\*[\s\S]*?\*\//g, "");
+  const frames = [...css.matchAll(/@keyframes ivlyrics-vinyl-spin-(?:record|label) \{((?:[^{}]*\{[^{}]*\})*)/g)].map(([, body]) => body);
+  assert.equal(frames.length, 2);
+  for (const body of frames) assert.deepEqual([...new Set([...body.matchAll(/([\w-]+):/g)].map(([, property]) => property))], ["transform"]);
+  assert.doesNotMatch(css, /[^{}]*ivlyrics-vinyl-visual-group[^{}]*\{[^{}]*animation:/, "the parts of the record inherit nothing that changes per frame");
 });
 
 test("the former compact presentation renders the CD face without a sleeve, groove label or tonearm", () => {
