@@ -154,7 +154,18 @@ function spicetify {
                 if ($global:ivlFixtureUninstallFailure -eq 'version-mismatch') {
                     Write-Error 'Spotify version mismatch with Spicetify.'
                 }
+                if ($global:ivlFixtureUninstallFailure -eq 'spotify-updated') {
+                    $global:LASTEXITCODE = 1
+                    return 'Spotify version and backup version are mismatched.'
+                }
+                if ($global:ivlFixtureUninstallFailure -eq 'spicetify-updated') {
+                    $global:LASTEXITCODE = 1
+                    return 'Preprocessed Spotify data is outdated. Please run "spicetify restore backup apply"'
+                }
             }
+        }
+        '-n restore backup' {
+            if ($global:ivlFixtureUninstallFailure -eq 'spicetify-updated') { $global:ivlFixtureUninstallFailure = '' }
         }
         default { throw "Unexpected Spicetify command: $command" }
     }
@@ -624,6 +635,17 @@ try {
     Assert-Equal $global:ivlFixtureActiveApps 'other' 'Successful removal preserves other custom apps'
     Assert-Equal (Test-Path -LiteralPath $lockPath) $false 'Removal releases its lock'
     Write-Output 'PASS removal rejects an active installation and can be retried'
+
+    $global:ivlFixtureFailApply = $false
+    foreach ($case in @(@('spotify-updated', 'apply'), @('spicetify-updated', 'apply|-n restore backup|apply'))) {
+        Invoke-Installer 0 "-c|config custom_apps|probe|config custom_apps ivLyrics|config custom_apps|-n apply|apply:$Version|protocol|launch"
+        $global:ivlFixtureUninstallFailure = $case[0]
+        Invoke-Uninstaller 0 "-c|probe|config custom_apps|config custom_apps ivLyrics-|config custom_apps|$($case[1])"
+        Assert-Equal (Test-Path -LiteralPath $app) $false "Removal after $($case[0]) removes the app"
+        Assert-Equal $global:ivlFixtureActiveApps 'other' "Removal after $($case[0]) preserves other custom apps"
+        $global:ivlFixtureUninstallFailure = ''
+    }
+    Write-Output 'PASS removal succeeds after Spotify or Spicetify was updated'
 }
 finally {
     [IO.Directory]::Delete($root, $true)

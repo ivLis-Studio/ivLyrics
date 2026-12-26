@@ -561,7 +561,25 @@ function Remove-IvLyricsSpicetifyConfiguration {
     try {
         Set-IvLyricsUninstallerRegistration -Registered $false
         $applyStarted = $true
-        $null = Invoke-IvLyricsUninstallerSpicetify -Arguments @("apply")
+        try {
+            $null = Invoke-IvLyricsUninstallerSpicetify -Arguments @("apply")
+        }
+        catch {
+            # After an update of Spotify or of Spicetify itself, "spicetify apply" refuses
+            # to work until its copy of Spotify's files is made again.
+            $reason = $_.Exception.Message
+            if (($reason.Contains("You haven't backed up") -or
+                    $reason.Contains("Spotify version and backup version are mismatched")) -and
+                -not $reason.Contains("cannot be backed up at this state")) {
+                # Spotify is back to its original files, so there is nothing to take out of it.
+                Write-SubStep "Spotify was updated and no longer contains ivLyrics." "success"
+                $global:LASTEXITCODE = 0
+                return
+            }
+            if (-not $reason.Contains("Preprocessed Spotify data is outdated")) { throw }
+            $null = Invoke-IvLyricsUninstallerSpicetify -Arguments @("-n", "restore", "backup")
+            $null = Invoke-IvLyricsUninstallerSpicetify -Arguments @("apply")
+        }
         Write-SubStep "Spicetify applied" "success"
     }
     catch {

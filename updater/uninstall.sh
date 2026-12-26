@@ -139,6 +139,22 @@ apply_spicetify() {
             -e "Custom app \"$FINAL_APP_NAME\" does not have index.js" "$log_file"
 }
 
+# After an update of Spotify or of Spicetify itself, "spicetify apply" refuses
+# to work until its copy of Spotify's files is made again.
+apply_removal() {
+    local log_file="$INSTALL_LOCK/apply.log"
+    if apply_spicetify || { grep -Fq "Preprocessed Spotify data is outdated" "$log_file" &&
+        spicetify -n restore backup && apply_spicetify; }; then
+        print_substep "Spicetify applied" "success"
+    elif grep -Fq -e "You haven't backed up" -e "Spotify version and backup version are mismatched" "$log_file" &&
+        ! grep -Fq "cannot be backed up at this state" "$log_file"; then
+        # Spotify is back to its original files, so there is nothing to take out of it.
+        print_substep "Spotify was updated and no longer contains ivLyrics." "success"
+    else
+        return 1
+    fi
+}
+
 read_spicetify_apps() {
     if ! spicetify config custom_apps; then
         print_substep "Could not read the active Spicetify configuration." "error" >&2
@@ -183,13 +199,12 @@ remove_spicetify_registration() {
     fi
 
     APPLY_STARTED=true
-    if ! apply_spicetify; then
+    if ! apply_removal; then
         print_substep "Spicetify could not apply removal. The installed files were kept." "error"
         return 1
     fi
 
     RESTORE_REGISTRATION=false
-    print_substep "Spicetify applied" "success"
 }
 
 release_install_lock() {

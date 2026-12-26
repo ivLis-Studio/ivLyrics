@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -1048,6 +1048,35 @@ test('Unix removal deletes files and unregisters the protocol after a successful
     assert.deepEqual(fx.readEvents(), ['apply:', 'unregister']);
     assert.equal(existsSync(join(fx.apps, '.ivLyrics-install.lock')), false);
 });
+
+for (const [updated, message, commands] of [
+    ['Spotify', 'Spotify version and backup version are mismatched.', ['apply']],
+    ['Spicetify', 'Preprocessed Spotify data is outdated. Please run "spicetify restore backup apply"',
+        ['apply', '-n restore backup', 'apply']],
+]) {
+    test(`Unix removal succeeds after ${updated} was updated`, { skip: !canRunUninstall }, context => {
+        const fx = installerFixture(context);
+        const spicetify = join(fx.root, 'bin/spicetify');
+        renameSync(spicetify, spicetify + '-current');
+        writeFileSync(join(fx.root, 'outdated-backup'), message + '\n');
+        writeFileSync(spicetify, `#!/bin/bash
+case "$*" in
+    apply)
+        printf 'apply\\n' >> "$IVL_TEST_ROOT/events"
+        if [ -f "$IVL_TEST_ROOT/outdated-backup" ]; then cat "$IVL_TEST_ROOT/outdated-backup"; exit 1; fi
+        ;;
+    '-n restore backup') printf '%s\\n' "$*" >> "$IVL_TEST_ROOT/events"; rm "$IVL_TEST_ROOT/outdated-backup" ;;
+    *) exec "$0-current" "$@" ;;
+esac
+`, { mode: 0o755 });
+        const result = fx.uninstall();
+        assert.equal(result.status, 0, result.output);
+        assert.equal(existsSync(fx.app), false);
+        assert.equal(fx.readApps(), 'other');
+        assert.deepEqual(fx.readEvents(), [...commands, 'unregister']);
+        assert.equal(existsSync(join(fx.apps, '.ivLyrics-install.lock')), false);
+    });
+}
 
 test('the standalone uninstaller protects a different profile when removing an older Linux install', { skip: !canRunUninstall }, context => {
     const fx = installerFixture(context);

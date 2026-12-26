@@ -93,6 +93,7 @@ test('Windows installation and removal validate or restore the active profile', 
     assert.match(result.stdout, /PASS a route injection failure rolls back even with exit code zero/);
     assert.match(result.stdout, /PASS a skipped app refresh rolls back even with exit code zero/);
     if (isWindows) assert.match(result.stdout, /PASS NTFS junction rollback and upgrade/);
+    assert.match(result.stdout, /PASS removal succeeds after Spotify or Spicetify was updated/);
     assert.match(result.stdout, /PASS removal retains installation after exit-code/);
     assert.match(result.stdout, /PASS a silent config write failure aborts removal/);
     assert.match(result.stdout, /PASS removal retains installation after version-mismatch/);
