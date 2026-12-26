@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createFullscreenPlaybackControls } from "#ivlyrics/features/fullscreen/fullscreenPlaybackControls.mjs";
+
+/** The player controls of the fullscreen page with a player and a clock the test moves. */
+function mountControls({ volume = 0.5 } = {}) {
+    const slots = [];
+    const effects = [];
+    const timers = new Map();
+    let cursor = 0;
+    let now = 0;
+    let timerId = 0;
+    const changed = (slot, deps) => !slot || !deps || deps.some((value, index) => !Object.is(value, slot.deps[index]));
+    const useMemo = (make, deps) => {
+        const index = cursor++;
+        if (changed(slots[index], deps)) slots[index] = { value: make(), deps };
+        return slots[index].value;
+    };
+    const column = { scrolled: 0 };
+    const wrapper = new EventTarget();
+    const react = {
+        useMemo,
+        useRef: value => useMemo(() => ({ current: value }), []),
+        useState: initial => {
+            const slot = slots[cursor++] ??= { value: typeof initial === "function" ? initial() : initial };
+            return [slot.value, next => { slot.value = typeof next === "function" ? next(slot.value) : next; }];
+        },
+        useEffect: (effect, deps) => {
+            const index = cursor++;
+            if (!changed(slots[index], deps)) return;
+            slots[index] = { deps };
+            effects.push(effect);
+        },
+        createElement: (type, props, ...children) => {
+            if (props?.className === "fullscreen-volume-wrapper" && props.ref) props.ref.current = wrapper;
+            return { type, props: { ...props, children } };
+        },
+    };
+    const player = {
+        volume, shuffle: false, calls: [],
+        data: { isPaused: true, item: { uri: "spotify:track:one" } },
+        getVolume: () => player.volume,
+        setVolume: value => { player.volume = value; player.calls.push(["volume", Math.round(value * 100)]); },
+        getShuffle: () => player.shuffle,
+        setShuffle: value => { player.shuffle = value; player.calls.push(["shuffle", value]); },
+        getRepeat: () => 0, addEventListener() {}, removeEventListener() {},
+    };
+    const schedule = (callback, delay, every) => { timers.set(++timerId, { callback, at: now + delay, every }); return timerId; };
+    const { PlayerControls } = createFullscreenPlaybackControls({
+        react, spotify: { Player: player, SVGIcons: {} }, translate: key => key, getPlaylistPicker: () => ({}),
+        timers: {
+            setInterval: (callback, delay) => schedule(callback, delay, delay), clearInterval: id => timers.delete(id),
+            setTimeout: (callback, delay) => schedule(callback, delay), clearTimeout: id => timers.delete(id),
+        },
+    });
+    const elements = node => Array.isArray(node) ? node.flatMap(elements) : node?.props ? [node, ...elements(node.props.children)] : [];
+    const render = () => {
+        cursor = 0;
+        const tree = PlayerControls({ show: true });
+        for (const effect of effects.splice(0)) effect();
+        return elements(tree);
+    };
+    render();
+    return {
+        player, column,
+        button: title => render().find(node => node.type === "button" && node.props.title === "fullscreen.controls." + title),
+        drag: value => render().find(node => node.type === "input").props.onChange({ target: { value: String(value) } }),
+        wait(ms) {
+            for (const end = now + ms; now < end;) {
+                now += 100;
+                for (const [id, timer] of [...timers]) {
+                    if (timer.at > now) continue;
+                    if (timer.every) timer.at += timer.every; else timers.delete(id);
+                    timer.callback();
+                }
+            }
+        },
+        /** One wheel event over the volume. What nobody prevents scrolls the column. */
+        wheel(deltaY, after = 16, deltaMode = 0) {
+            now += after;
+            const event = Object.assign(new Event("wheel", { cancelable: true }), { deltaY, deltaMode });
+            Object.defineProperty(event, "timeStamp", { value: now });
+            wrapper.dispatchEvent(event);
+            // React listens passively: its handlers cannot keep the column from scrolling.
+            const { onMouseEnter } = render().find(node => node.props.className === "fullscreen-volume-wrapper").props;
+            onMouseEnter();
+            render().find(node => node.props.className === "fullscreen-volume-wrapper").props.onWheel?.({ deltaY, deltaMode, preventDefault() {} });
+            if (!event.defaultPrevented) column.scrolled += deltaY;
+        },
+        calls: () => player.calls.splice(0).map(([, value]) => value),
+    };
+}
+
+test("the wheel over the volume moves by distance, one step per notch of a mouse", () => {
+    const { wheel, calls, column, player } = mountControls({ volume: 0.5 });
+    for (let notch = 0; notch < 3; notch += 1) wheel(-100, 300);
+    assert.deepEqual(calls(), [55, 60, 65]);
+    wheel(100, 30);
+    wheel(100, 30);
+    assert.deepEqual(calls(), [60, 55], "fast notches count as well");
+    wheel(4, 400);
+    wheel(4, 400);
+    assert.deepEqual(calls(), [50, 45], "a slow wheel reports small notches on macOS");
+    wheel(-3, 400, 1);
+    wheel(-3, 30, 1);
+    assert.deepEqual(calls(), [50, 55], "a wheel that reports lines");
+
+    // A trackpad: 27 events of 4 px.
+    for (let part = 0; part < 27; part += 1) wheel(-4, part ? 8 : 400);
+    assert.deepEqual(calls(), [60, 65, 70]);
+    for (let part = 0; part < 200; part += 1) wheel(-4, 8);
+    assert.equal(player.volume, 1);
+    calls();
+    wheel(0, 400);
+    assert.deepEqual(calls(), [], "sideways movement changes nothing");
+    assert.equal(column.scrolled, 0, "the column behind stays where it is");
+});

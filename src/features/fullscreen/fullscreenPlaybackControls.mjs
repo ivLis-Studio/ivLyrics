@@ -1,5 +1,6 @@
 import { createFullscreenProgressBar } from "./fullscreenProgressBar.mjs";
 import { createFullscreenTrackLibrary } from "./fullscreenTrackLibrary.mjs";
+import { createVolumeWheelSteps } from "./volumeWheelSteps.mjs";
 
 export function createFullscreenPlaybackControls({ react, spotify, translate, getPlaybackPosition, getPlaylistPicker, getDocument, timers = globalThis }) {
     const { useState, useEffect, useMemo, useRef } = react;
@@ -24,6 +25,23 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
         const [libraryTrack, setLibraryTrack] = useState(() => ({ uri: readTrackUri(), liked: null }));
         const trackLibraryRef = useRef(null);
         const volumeChangeTimeoutRef = useRef(null);
+        const volumeWrapperRef = useRef(null);
+        const volumeRef = useRef(volume);
+        volumeRef.current = volume;
+
+        const applyVolumeChange = (newVolume) => {
+            volumeRef.current = newVolume;
+            setVolume(newVolume);
+            spotify.Player.setVolume(newVolume);
+            setIsMuted(newVolume === 0);
+
+            setIsVolumeChanging(true);
+            if (volumeChangeTimeoutRef.current !== null) timers.clearTimeout(volumeChangeTimeoutRef.current);
+            volumeChangeTimeoutRef.current = timers.setTimeout(() => {
+                volumeChangeTimeoutRef.current = null;
+                setIsVolumeChanging(false);
+            }, 1000);
+        };
 
         // 재생 상태를 spotify.Player.data.isPaused에서 직접 가져옴
         useEffect(() => {
@@ -89,6 +107,20 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
             };
         }, [show, progressOnly]);
 
+        useEffect(() => {
+            const wrapper = volumeWrapperRef.current;
+            if (!wrapper?.addEventListener) return;
+            const wheelStep = createVolumeWheelSteps();
+            const changeVolumeWithWheel = (event) => {
+                event.preventDefault();
+                const step = wheelStep(event);
+                if (step) applyVolumeChange(Math.min(1, Math.max(0, volumeRef.current + step * 0.05)));
+            };
+            // React's own wheel listener is passive: the column behind would scroll along.
+            wrapper.addEventListener("wheel", changeVolumeWithWheel, { passive: false });
+            return () => wrapper.removeEventListener("wheel", changeVolumeWithWheel);
+        }, [show, showVolume, progressOnly]);
+
         const playlistTrackUri = readTrackUri();
         const isLiked = libraryTrack.uri === playlistTrackUri && libraryTrack.liked === true;
 
@@ -113,31 +145,8 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
 
         if (!show) return null;
 
-        const applyVolumeChange = (newVolume) => {
-            setVolume(newVolume);
-            spotify.Player.setVolume(newVolume);
-            setIsMuted(newVolume === 0);
-
-            setIsVolumeChanging(true);
-            if (volumeChangeTimeoutRef.current !== null) timers.clearTimeout(volumeChangeTimeoutRef.current);
-            volumeChangeTimeoutRef.current = timers.setTimeout(() => {
-                volumeChangeTimeoutRef.current = null;
-                setIsVolumeChanging(false);
-            }, 1000);
-        };
-
         const handleVolumeChange = (e) => {
             const newVolume = parseFloat(e.target.value);
-            applyVolumeChange(newVolume);
-        };
-
-        const handleVolumeWheel = (e) => {
-            if (!isVolumeHovered) return;
-            e.preventDefault();
-            const step = 0.05;
-            const delta = e.deltaY > 0 ? -step : step;
-            const newVolume = Math.min(1, Math.max(0, volume + delta));
-
             applyVolumeChange(newVolume);
         };
 
@@ -255,7 +264,7 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
                     className: "fullscreen-volume-wrapper",
                     onMouseEnter: () => setIsVolumeHovered(true),
                     onMouseLeave: () => setIsVolumeHovered(false),
-                    onWheel: handleVolumeWheel
+                    ref: volumeWrapperRef
                 },
                     react.createElement("button", {
                         className: "fullscreen-control-btn",
