@@ -124,6 +124,14 @@ function getSyncCreatorPunctuationSpanEnd(chars, index) {
 	return end;
 }
 
+// Quotes, brackets and dots in front of a word are recorded with that word.
+function getSyncCreatorWordOpeningEnd(chars, index) {
+	let end = index;
+	while (end + 1 < chars.length && !isWordBoundary(chars, end) && !isWordBoundary(chars, end + 1)
+		&& (isLeadingChar(chars, end) || isTrailingChar(chars, end))) end++;
+	return end;
+}
+
 const isLatinChar = (ch) => !!ch && /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(ch);
 const isLatinVowel = (ch) => !!ch && /[AEIOUYaeiouyÀ-ÖØ-öø-ÿ]/.test(ch);
 const isValidOnsetCluster = (cluster) => /^(bl|br|ch|chr|cl|cr|dr|fl|fr|gl|gr|ph|pl|pr|qu|sc|sch|scr|sh|sk|sl|sm|sn|sp|spl|spr|st|str|sw|th|thr|tr|tw|wh|wr)$/i.test(cluster);
@@ -275,5 +283,6 @@ export {
 	interpolateSyncCreatorUnit,
 	finishSyncCreatorRecordedTimes,
 	getSyncCreatorPunctuationSpanEnd,
+	getSyncCreatorWordOpeningEnd,
 };
 

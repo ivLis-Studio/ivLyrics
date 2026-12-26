@@ -2,9 +2,9 @@ import { clampSyncCreatorTimesToLockRange, getSyncCreatorNextEditableIndex, isSy
 import { stopSyncCreatorKeyboardDrag } from './syncCreatorKeyboardDrag.mjs';
 import { SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC, isFiniteSyncCreatorTime, roundSyncCreatorTime } from './timingGranularity.mjs';
 import {
-	WORD_GAP_MS, isWordBoundary, isLeadingChar, isTrailingChar,
+	WORD_GAP_MS, isWordBoundary, isTrailingChar,
 	getPreviousRecordedSyncTime, getSequentialSyncTime, interpolateSyncCreatorUnit,
-	finishSyncCreatorRecordedTimes, getSyncCreatorPunctuationSpanEnd, sameSyncCreatorRecordingTarget,
+	finishSyncCreatorRecordedTimes, getSyncCreatorPunctuationSpanEnd, getSyncCreatorWordOpeningEnd, sameSyncCreatorRecordingTarget,
 } from './syncCreatorRecordingTiming.mjs';
 
 // Shorter jumps back are clock corrections. Longer ones are the editor's loop at the end of the song.
@@ -270,8 +270,11 @@ export function createSyncCreatorKeyboardRecorder({
 			const wordStartIdx = startIdx;
 			charTimesRef.current[startIdx] = currentTime;
 
-			// 첫 글자가 여는 괄호면 다음 글자까지 포함
-			while (startIdx + 1 < currentLineChars.length && isLeadingChar(currentLineChars, startIdx)) {
+			// 줄 앞의 줄표, 공백, 여는 따옴표와 괄호는 첫 단어에 포함
+			let openingEnd = startIdx;
+			while (openingEnd + 1 < currentLineChars.length && isWordBoundary(currentLineChars, openingEnd)) openingEnd++;
+			openingEnd = getSyncCreatorWordOpeningEnd(currentLineChars, openingEnd);
+			while (startIdx < openingEnd) {
 				startIdx++;
 				charTimesRef.current[startIdx] = currentTime;
 			}
@@ -337,6 +340,11 @@ export function createSyncCreatorKeyboardRecorder({
 
 		// 다음 단어의 시작 인덱스
 		const nextWordStartIdx = endIdx;
+
+		if (endIdx < currentLineChars.length) {
+			const openingEnd = getSyncCreatorWordOpeningEnd(currentLineChars, endIdx);
+			while (endIdx < openingEnd) charTimesRef.current[endIdx++] = currentTime;
+		}
 
 		// 다음 단어 경계까지 진행
 		while (endIdx < currentLineChars.length && !isWordBoundary(currentLineChars, endIdx) && !isTrailingChar(currentLineChars, endIdx)) {

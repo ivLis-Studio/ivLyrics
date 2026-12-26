@@ -263,3 +263,19 @@ test('a jump back keeps marks before it and locked ones, and the loop at the son
 	h.press('ArrowRight', 1);
 	assert.equal(h.context.keyboardCharIndexRef.current, 1, 'the next letter is recorded');
 });
+test('the word key takes one press per word, with the quotes and dots in front of it', t => {
+	const record = (text, count) => {
+		const h = createLockedEditor({ text, saved: [] });
+		t.after(h.dispose);
+		let presses = 0;
+		while (h.advances === 0 && presses < 20) h.press('.', ++presses);
+		assert.equal(presses, count, text);
+		return h.times();
+	};
+	const quoted = record("I'm yours 'til the end", 5);
+	assert.deepEqual([10, 11].map(index => quoted[index]).map(Math.floor), [3, 3], 'the quote starts with its word');
+	assert.equal(Math.floor(quoted[15]), 4);
+	record('She said "hello" to me ...you', 6);
+	const dialogue = record('- Hola amigo', 2);
+	assert.deepEqual([dialogue[0], Math.floor(dialogue[2])], [1, 1]);
+});
