@@ -3,6 +3,9 @@ import test from 'node:test';
 import { bindSyncCreatorRecordingShortcuts } from '#ivlyrics/features/sync/syncCreatorRecordingShortcuts.mjs';
 import { createSyncCreatorShortcutSettings } from '#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs';
 import { renderSyncCreatorProgressPanel } from '#ivlyrics/features/sync/syncCreatorProgressPanels.mjs';
+import { useSyncCreatorLineActions } from '#ivlyrics/features/sync/syncCreatorLineActions.mjs';
+import { createSyncCreatorLyricDocument } from '#ivlyrics/features/sync/syncCreatorLyricText.mjs';
+import { createLockedEditor } from './sync_creator_lock_harness.mjs';
 
 // The recording keys of the editor with a recorder that only counts letters.
 function bindKeys(t, { lineLength = 3, mode = 'record' } = {}) {
@@ -84,4 +87,54 @@ test('the record button gives up the focus after a mouse click only', () => {
 	const [button] = find(panel);
 	for (const detail of [1, 0]) button.props.onClick({ detail, currentTarget: { blur: () => calls.push('blur') } });
 	assert.deepEqual(calls, ['blur', 'record', 'record']);
+});
+test('changing the vocal layout discards the marks of the line that is being recorded', () => {
+	const discarded = [];
+	const noop = () => {};
+	const actions = useSyncCreatorLineActions({
+		react: { useMemo: create => create(), useCallback: callback => callback },
+		canStartOperation: () => true,
+		song: { lyricDocument: createSyncCreatorLyricDocument('Hello my friend\nplain'), syncData: null, lineCharOffsets: [0, 15] },
+		line: {
+			currentLineIndex: 0, currentLineStart: 0, currentFullLineChars: [...'Hello my friend'], currentMergedLineIndexes: [0],
+			nextMergeLineIndexes: [], currentAutoMergeSplitPoints: [], currentAutoMergeSplitPointSet: new Set(),
+		},
+		vocal: {
+			multiVocalMode: true, pendingParentheticalLayoutDecision: { lineStart: 0 }, manualParallelSplitDrafts: {},
+			setMultiVocalMode: noop, setActiveParallelPartId: noop, setManualParallelSplitDrafts: noop,
+			setParentheticalLayoutDrafts: noop, setPendingParentheticalLayoutDecision: noop,
+		},
+		timing: {}, editor: { claimSessionForLocalEditing: noop, setSyncData: noop, setMode: noop },
+		recording: {
+			setRecordingProgressIndex: noop, clearRecordingLock: noop, lyricsScrollRef: { current: null },
+			discardKeyboardInput: () => discarded.push(change),
+		},
+	});
+	let change;
+	for (change of ['enableManualMultiVocalMode', 'resolveParentheticalLayoutDecision', 'toggleManualParallelSplitPoint', 'resetCurrentLineManualSplit']) {
+		actions[change](5);
+	}
+	assert.deepEqual(discarded, ['enableManualMultiVocalMode', 'resolveParentheticalLayoutDecision', 'toggleManualParallelSplitPoint', 'resetCurrentLineManualSplit']);
+});
+
+test('after a layout change the first press starts the line again', t => {
+	const h = createLockedEditor({ saved: [] });
+	t.after(h.dispose);
+	h.press('ArrowRight', 5);
+	h.press('ArrowRight', 5.2);
+	h.context.discardKeyboardInput();
+	assert.deepEqual(h.input(), []);
+	for (let index = 0; index < 6; index++) h.press('ArrowRight', 8 + index);
+	assert.deepEqual(h.times(), [8, 9, 10, 11, 12, 13]);
+});
+
+test('an open dialog keeps the recording keys', t => {
+	const h = createLockedEditor({ saved: [] });
+	t.after(h.dispose);
+	h.context.isDialogOpenRef.current = true;
+	h.press('ArrowRight', 5);
+	assert.deepEqual(h.input(), []);
+	h.context.isDialogOpenRef.current = false;
+	h.press('ArrowRight', 6);
+	assert.equal(h.input()[0], 6);
 });

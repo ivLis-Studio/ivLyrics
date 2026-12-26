@@ -715,6 +715,31 @@ export function createSyncDataCreator({
 			refs: { rtlTextRunRef, charElementsRef, charHitBoxesRef, charScrollMetricsRef },
 		}), [useCurrentLineTextRun, isCurrentLineRtl, currentLineChars.length, currentLineCodeUnitOffsets]);
 
+		// 키보드 싱크 상태 ref (isDragging과 별개로 키보드용)
+		const isKeyboardSyncingRef = useRef(false);
+		const keyboardCharIndexRef = useRef(-1);
+
+		const keyboardDragRef = useRef(null);
+		const prevKeyboardTargetRef = useRef(null);
+
+		// 동적 보간 모드를 위한 ref
+		// pendingWordSync: 이전 단어의 시작 시간과 인덱스 범위를 저장
+		// 다음 단어가 탭되면 이전 단어의 글자들에 보간된 시간 적용
+		const pendingWordSyncRef = useRef(null);
+		const pendingSyllableSyncRef = useRef(null);
+		// 단어 내 보간 활성화 여부
+		const interpolationEnabledRef = useRef(true);
+
+		const discardKeyboardInput = useCallback(() => {
+			stopSyncCreatorKeyboardDrag(keyboardDragRef, clearInterval);
+			scoreInputRef.current = null;
+			isKeyboardSyncingRef.current = false;
+			keyboardCharIndexRef.current = -1;
+			charTimesRef.current = [];
+			pendingWordSyncRef.current = null;
+			pendingSyllableSyncRef.current = null;
+		}, []);
+
 		const {
 			mergeCurrentLineWithNext, deleteCurrentLineSync,
 			currentManualSplitPoints, currentManualSplitPointSet, hasManualParallelSplit, hasManualDraftSplit, resetCurrentLineManualSplit,
@@ -735,7 +760,7 @@ export function createSyncDataCreator({
 			},
 			timing: mergedLineTiming,
 			editor: { claimSessionForLocalEditing, setSyncData, setMode },
-			recording: { setRecordingProgressIndex, clearRecordingLock, charTimesRef, lyricsScrollRef },
+			recording: { setRecordingProgressIndex, clearRecordingLock, discardKeyboardInput, lyricsScrollRef },
 		});
 
 		const commitCurrentLineSync = useSyncCreatorRecordingCommit({
@@ -759,21 +784,6 @@ export function createSyncDataCreator({
 			styles: syncCreatorVocalStyles,
 			claimSessionForLocalEditing, setSyncData,
 		});
-
-		// 키보드 싱크 상태 ref (isDragging과 별개로 키보드용)
-		const isKeyboardSyncingRef = useRef(false);
-		const keyboardCharIndexRef = useRef(-1);
-
-		const keyboardDragRef = useRef(null);
-		const prevKeyboardTargetRef = useRef(null);
-
-		// 동적 보간 모드를 위한 ref
-		// pendingWordSync: 이전 단어의 시작 시간과 인덱스 범위를 저장
-		// 다음 단어가 탭되면 이전 단어의 글자들에 보간된 시간 적용
-		const pendingWordSyncRef = useRef(null);
-		const pendingSyllableSyncRef = useRef(null);
-		// 단어 내 보간 활성화 여부
-		const interpolationEnabledRef = useRef(true);
 
 		const { start: handleDragStart, move: handleDragMove, finish: handleDragEnd, cancel: handleDragCancel } = useMemo(() => createSyncCreatorPointerRecorder({
 			target: {
@@ -828,13 +838,7 @@ export function createSyncDataCreator({
 		useLayoutEffect(() => registerCloseRequest?.(closeEditor), [registerCloseRequest, closeEditor]);
 
 		const resetCurrentSyncInput = useCallback(() => {
-			stopSyncCreatorKeyboardDrag(keyboardDragRef, clearInterval);
-			scoreInputRef.current = null;
-			isKeyboardSyncingRef.current = false;
-			keyboardCharIndexRef.current = -1;
-			charTimesRef.current = [];
-			pendingWordSyncRef.current = null;
-			pendingSyllableSyncRef.current = null;
+			discardKeyboardInput();
 			suppressNextLockContextMenuRef.current = false;
 			clearRecordingLock();
 			clearPointerRecording();
@@ -860,6 +864,10 @@ export function createSyncDataCreator({
 
 		const lastCharEndShortcutRef = useRef(null);
 		const keyboardShortcutContextRef = useRef(null);
+		// Recording keys belong to the stage. They rest while a dialog covers it.
+		const isDialogOpenRef = useRef(false);
+		isDialogOpenRef.current = Boolean(pendingMultiVocalDecision || pendingParentheticalLayoutDecision
+			|| showBulkCustomSpeakerDialog || showCharacterPronunciationConsent);
 		// Refresh the recording target before a key or a running interval can use it.
 		const recordingLayoutKey = useMemo(() => (
 			currentLineCharRefs.map(ref => ref.absoluteIndex).join(',')
@@ -902,7 +910,7 @@ export function createSyncDataCreator({
 
 		useEffect(() => bindSyncCreatorRecordingShortcuts({
 			eventTarget: document,
-			getRecordingContext: () => isRecordingInputOpen() ? keyboardShortcutContextRef.current : null,
+			getRecordingContext: () => (isRecordingInputOpen() && !isDialogOpenRef.current ? keyboardShortcutContextRef.current : null),
 			isPointerRecording: () => !!pointerRecordingRef.current,
 			getPlayer: getEditorPlayer,
 			settings: syncCreatorShortcutSettings,

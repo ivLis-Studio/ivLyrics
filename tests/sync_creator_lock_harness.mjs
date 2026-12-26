@@ -70,6 +70,7 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		const handleDragMove = (...args) => readPointerRecorder().handleDragMove(...args);
 		const handleDragEnd = (...args) => readPointerRecorder().handleDragEnd(...args);
 		const handleDragCancel = (...args) => readPointerRecorder().handleDragCancel(...args);`,
+		section('\tconst discardKeyboardInput =', '\tconst {\n\t\tmergeCurrentLineWithNext'),
 		section('\tconst resetCurrentSyncInput =', '\t// Offset-selection range for preview/idle'),
 		section('\tconst lifetimeRef =', '\tconst captureEditorDraftOwnership ='),
 		section('\tconst closeEditor =', '\tuseLayoutEffect(() => registerCloseRequest'),
@@ -129,7 +130,7 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 	vm.runInContext(`Object.assign(globalThis, (() => { ${extra}
 		return { getActiveRecordingLockRange, getActiveRecordingLockIndex, getCurrentSyncTargetSavedChars,
 			buildLockedCharTimes, createRecordingTimeClamp, clearRecordingLock, applyRecordingLockRange,
-			resetCurrentSyncInput,
+			resetCurrentSyncInput, discardKeyboardInput,
 			closeEditor, isRecordingInputOpen,
 			handleDragStart, handleDragMove, handleDragEnd, handleDragCancel,
 			applyOffsetSelectionRange, handleCharacterContextMenu, offsetSelectionRangeRef, offsetSelectionTargetRef, clearOffsetSelection, clearLyricTextSelection,

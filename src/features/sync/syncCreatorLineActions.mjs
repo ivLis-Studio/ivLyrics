@@ -30,15 +30,16 @@ export function useSyncCreatorLineActions({
 		sanitizeSyncCreatorSpeakerFallback, sanitizeSyncCreatorSpeakerColor, normalizeSyncCreatorKind,
 	} = timing;
 	const { claimSessionForLocalEditing, setSyncData, setMode } = editor;
-	const { setRecordingProgressIndex, clearRecordingLock, charTimesRef, lyricsScrollRef } = recording;
+	const { setRecordingProgressIndex, clearRecordingLock, discardKeyboardInput, lyricsScrollRef } = recording;
 
 	const resetAfterLayoutChange = useCallback(({ preserveLock = false } = {}) => {
 		setMode(prev => prev === 'record' ? prev : 'idle');
+		// The new layout can show the same letters, which the recorder takes for the same target.
+		discardKeyboardInput();
 		setRecordingProgressIndex(-1);
 		if (!preserveLock) clearRecordingLock();
-		charTimesRef.current = [];
 		if (lyricsScrollRef.current) lyricsScrollRef.current.scrollLeft = 0;
-	}, [setMode, setRecordingProgressIndex, clearRecordingLock, charTimesRef, lyricsScrollRef]);
+	}, [setMode, discardKeyboardInput, setRecordingProgressIndex, clearRecordingLock, lyricsScrollRef]);
 
 	const mergeCurrentLineWithNext = useCallback(() => {
 		if (!canStartOperation() || !canMergeCurrentLineWithNext) return;
