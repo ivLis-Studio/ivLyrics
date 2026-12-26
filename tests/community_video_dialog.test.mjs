@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createCommunityVideoSubmission } from "../src/features/video/communityVideoSubmission.mjs";
 import { createCommunityVideoService } from "../src/features/video/communityVideoService.mjs";
-import { createCommunityVideoList } from "../src/features/video/communityVideoList.mjs";
+import { createCommunityVideoList, normalizeCommunityVideoList } from "../src/features/video/communityVideoList.mjs";
 import { createCommunityVideoSelectionRequest } from "../src/features/video/communityVideoSelection.mjs";
 import { createYouTubeVideoMetadata } from "../src/features/video/youtubeVideoMetadata.mjs";
 
@@ -27,6 +27,52 @@ test("a list refresh keeps votes and deletions that completed after it started",
   previous.resolve(entries);
   await superseded;
   assert.deepEqual(list.getVideos(), [{ id: 4 }]);
+});
+
+const communityService = overrides => createCommunityVideoService({
+  extractTrackId: () => "track", readSpotifyData: () => null, getUserHash: () => "listener",
+  readSyncData: () => ({ resolveTrackIsrc: async () => "USAAA2600001" }), getApiHeaders: headers => headers,
+  requireDiscordAuth: async () => {}, translate: key => key, shouldHideDisliked: () => true, logDebug() {},
+  ...overrides,
+});
+
+test("a video list that could not be read is reported as an error and not as an empty list", async t => {
+  t.mock.method(console, "error", () => {});
+  let answer = async () => { throw new TypeError("Failed to fetch"); };
+  const service = communityService({ request: () => answer() });
+  const errors = [];
+  const list = createCommunityVideoList({ onList() {}, onLoading() {}, onError: error => errors.push(error) });
+  const load = () => list.load({
+    readVideos: async signal => normalizeCommunityVideoList(await service.getCommunityVideos("spotify:track:track", { signal })),
+    isCurrent: () => true,
+  });
+  await load();
+  assert.deepEqual(errors, [false, true]);
+
+  answer = async () => ({ json: async () => ({ success: true, data: { videos: [] } }) });
+  await load();
+  assert.deepEqual(errors, [false, true, false]);
+  assert.deepEqual(list.getVideos(), []);
+});
+
+test("only a stored video, vote or deletion lets the background ask for its video again", async t => {
+  t.mock.method(console, "error", () => {});
+  let changes = 0;
+  let success = true;
+  const service = communityService({
+    onVideosChanged: () => { changes++; },
+    request: async () => ({ ok: success, json: async () => ({ success }) }),
+  });
+  const actions = [
+    () => service.submitCommunityVideo("spotify:track:track", "FirstVideo1", "Title"),
+    () => service.voteCommunityVideo(1, 1),
+    () => service.deleteCommunityVideo(1),
+  ];
+  for (const action of actions) await action();
+  assert.equal(changes, 3);
+  success = false;
+  for (const action of actions) await action().catch(() => {});
+  assert.equal(changes, 3);
 });
 
 test("late automatic replacement cannot take over a newly selected video", async () => {

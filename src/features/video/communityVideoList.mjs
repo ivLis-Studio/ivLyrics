@@ -19,7 +19,9 @@ export function buildLocalCommunityVideoList(savedVideo, submitterId) {
 }
 
 export function normalizeCommunityVideoList(response) {
-  return Array.isArray(response?.videos) ? response.videos.map(video => ({
+  // The service answers null when the list could not be read.
+  if (!response) throw new Error("Community videos are unavailable");
+  return Array.isArray(response.videos) ? response.videos.map(video => ({
     ...video, skipSegments: normalizeVideoSkipSegments(video?.skipSegments),
   })) : [];
 }
