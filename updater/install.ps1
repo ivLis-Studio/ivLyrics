@@ -998,7 +998,17 @@ function Complete-IvLyricsInstallRecovery {
             if ([IO.File]::Exists((Join-Path $Stage "registration-started"))) {
                 Set-IvLyricsRegistration -Registered $registered
             }
-            if ($applyStarted) { $null = Invoke-IvLyricsSpicetify -Arguments @("-n", "apply") }
+            if ($applyStarted) {
+                try {
+                    $null = Invoke-IvLyricsSpicetify -Arguments @("-n", "apply")
+                }
+                catch {
+                    # The files and custom_apps are back. A record that waits for Spicetify
+                    # would stop every later run, including the one that could repair it.
+                    Write-SubStep "ivLyrics is back to its previous state, but Spicetify could not apply it:" "warning"
+                    Write-SubStep $_.Exception.Message "warning"
+                }
+            }
         }
     }
     catch {
@@ -1028,8 +1038,17 @@ function Invoke-IvLyricsInstallationApply {
         $null = Invoke-IvLyricsSpicetify -Arguments @("-n", "apply")
     }
     catch {
-        if ($IsUpdate) { throw }
-        $null = Invoke-IvLyricsSpicetify -Arguments @("-n", "auto")
+        # Spicetify applies onto its own copy of Spotify's files. The copy is missing
+        # before the first setup and outdated after Spotify or Spicetify was updated.
+        $reason = $_.Exception.Message
+        if ($reason.Contains("Preprocessed Spotify data is outdated")) {
+            $null = Invoke-IvLyricsSpicetify -Arguments @("-n", "restore", "backup")
+        }
+        elseif (-not $IsUpdate -or $reason.Contains("You haven't backed up") -or
+            $reason.Contains("Spotify version and backup version are mismatched")) {
+            $null = Invoke-IvLyricsSpicetify -Arguments @("-n", "auto")
+        }
+        else { throw }
         $null = Invoke-IvLyricsSpicetify -Arguments @("-n", "apply")
     }
 

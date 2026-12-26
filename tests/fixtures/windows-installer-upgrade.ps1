@@ -30,6 +30,7 @@ $global:ivlFixtureProxyArtifact = $null
 $global:ivlFixtureFailApply = $false
 $global:ivlFixtureRejectRoute = $false
 $global:ivlFixtureRejectApp = $false
+$global:ivlFixtureApplyBlocked = ''
 $global:ivlFixtureSkipRegistrationWrite = $false
 $global:ivlFixtureUninstallFailure = ''
 $global:ivlFixtureOffline = $false
@@ -128,6 +129,10 @@ function spicetify {
                 (Get-Content -LiteralPath $versionFile -Raw).Trim()
             } else { '' }
             $global:ivlFixtureTrace.Add("apply:$versionOnDisk")
+            if ($global:ivlFixtureApplyBlocked) {
+                $global:LASTEXITCODE = 1
+                return $global:ivlFixtureApplyBlocked
+            }
             if ($global:ivlFixtureFailApply -and $versionOnDisk -eq $global:ivlFixtureVersion) { $global:LASTEXITCODE = 1 }
             if ($global:ivlFixtureRejectRoute -and $versionOnDisk -eq $global:ivlFixtureVersion) {
                 Write-Error 'Spotify version mismatch with Spicetify.'
@@ -138,7 +143,11 @@ function spicetify {
             }
             Write-Output 'error  Custom app "other" not found'
         }
-        '-n auto' { $global:LASTEXITCODE = 1 }
+        '-n auto' {
+            if ($global:ivlFixtureApplyBlocked -like 'Spotify version and backup version*') { $global:ivlFixtureApplyBlocked = '' }
+            else { $global:LASTEXITCODE = 1 }
+        }
+        '-n restore backup' { $global:ivlFixtureApplyBlocked = '' }
         'apply' {
             if ($global:ivlFixtureActiveApps -eq 'other') {
                 if ($global:ivlFixtureUninstallFailure -eq 'exit-code') { $global:LASTEXITCODE = 1 }
@@ -521,6 +530,25 @@ try {
     Assert-Version $originalVersion
     $global:ivlFixtureCorruptChecksum = $false
     Write-Output 'PASS package and checksum validation'
+
+    foreach ($case in @(
+        @('Spotify version and backup version are mismatched.', '-n auto'),
+        @('Preprocessed Spotify data is outdated. Please run "spicetify restore backup apply"', '-n restore backup')
+    )) {
+        $global:ivlFixtureApplyBlocked = $case[0]
+        Invoke-Installer 0 "-c|config custom_apps|probe|-n apply|apply:$Version|$($case[1])|-n apply|apply:$Version|protocol|launch"
+        Assert-Version $Version
+        Set-Content -LiteralPath (Join-Path $app 'version.txt') -Value $originalVersion -Encoding Ascii
+    }
+    Write-Output 'PASS an outdated Spicetify backup is renewed during an upgrade'
+
+    New-Item -ItemType File -Path (Join-Path $app 'previous.marker') | Out-Null
+    $global:ivlFixtureApplyBlocked = 'Spicetify cannot write to the Spotify files'
+    Invoke-Installer 1 "-c|config custom_apps|probe|-n apply|apply:$Version|-n apply|apply:$originalVersion"
+    Assert-Version $originalVersion
+    Assert-Equal (Test-Path -LiteralPath $interrupted) $false 'A blocked apply leaves no recovery record'
+    $global:ivlFixtureApplyBlocked = ''
+    Write-Output 'PASS an apply that Spicetify refuses does not block the next attempt'
 
     $global:ivlFixtureFailApply = $true
     Invoke-Installer 1 "-c|config custom_apps|probe|-n apply|apply:$Version|-n apply|apply:$originalVersion"

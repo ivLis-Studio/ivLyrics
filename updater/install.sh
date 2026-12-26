@@ -430,8 +430,11 @@ restore_previous_installation() {
         { [ "$registered" = false ] && is_ivlyrics_registered "$current_apps"; }; then
         set_ivlyrics_registration "$registered" >/dev/null || return 1
     fi
-    if [ -f "$INSTALL_TRANSACTION/apply-started" ]; then
-        apply_spicetify >/dev/null || return 1
+    if [ -f "$INSTALL_TRANSACTION/apply-started" ] && ! apply_spicetify >/dev/null; then
+        # The files and custom_apps are back. A record that waits for Spicetify
+        # would stop every later run, including the one that could repair it.
+        print_substep "ivLyrics is back to its previous state, but Spicetify could not apply it:" "warning" >&2
+        sed 's/^/             /' "$INSTALL_LOCK/apply.log" >&2
     fi
     rm -rf -- "$INSTALL_TRANSACTION"
 }
@@ -500,6 +503,20 @@ apply_spicetify() {
             -e "Custom app \"$FINAL_APP_NAME\" does not have index.js" "$log_file"
 }
 
+# Spicetify applies onto its own copy of Spotify's files. The copy is missing
+# before the first setup and outdated after Spotify or Spicetify was updated.
+repair_spicetify_backup() {
+    local log_file="$INSTALL_LOCK/apply.log"
+    if grep -Fq "Preprocessed Spotify data is outdated" "$log_file"; then
+        spicetify -n restore backup
+    elif [ "$IS_UPDATE" = false ] || grep -Fq -e "You haven't backed up" \
+        -e "Spotify version and backup version are mismatched" "$log_file"; then
+        spicetify -n auto
+    else
+        return 1
+    fi
+}
+
 apply_installation() {
     print_section "CONFIGURING"
     print_step 7 7 "Applying Spicetify configuration..." "running"
@@ -512,8 +529,7 @@ apply_installation() {
     print_substep "Custom app registered" "success"
 
     : > "$INSTALL_TRANSACTION/apply-started" || return 1
-    # On first setup, Spicetify can create its missing Spotify backup with auto.
-    if ! apply_spicetify && ! { [ "$IS_UPDATE" = false ] && spicetify -n auto && apply_spicetify; }; then
+    if ! apply_spicetify && ! { repair_spicetify_backup && apply_spicetify; }; then
         print_substep "Spicetify could not apply the update. Rolling back the installation." "error"
         return 1
     fi

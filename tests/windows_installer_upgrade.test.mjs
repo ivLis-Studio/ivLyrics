@@ -68,6 +68,8 @@ test('Windows installation and removal validate or restore the active profile', 
     assert.match(result.stdout, /PASS fallback after GitHub asset download failure/);
     assert.match(result.stdout, /PASS a same-version mirror must match the published checksum/);
     assert.match(result.stdout, /PASS package and checksum validation/);
+    assert.match(result.stdout, /PASS an outdated Spicetify backup is renewed during an upgrade/);
+    assert.match(result.stdout, /PASS an apply that Spicetify refuses does not block the next attempt/);
     assert.match(result.stdout, /PASS upgrade rollback/);
     assert.match(result.stdout, /PASS a route injection failure rolls back even with exit code zero/);
     assert.match(result.stdout, /PASS a skipped app refresh rolls back even with exit code zero/);

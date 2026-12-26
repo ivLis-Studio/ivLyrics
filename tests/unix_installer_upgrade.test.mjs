@@ -140,7 +140,15 @@ case "$*" in
         ;;
     '-n auto')
         printf 'auto\n' >> "$IVL_TEST_ROOT/events"
+        if [ "$(cat "$IVL_TEST_ROOT/apply-blocked" 2>/dev/null)" = 'Spotify version and backup version are mismatched.' ]; then
+            rm "$IVL_TEST_ROOT/apply-blocked"
+            exit 0
+        fi
         [ "$IVL_TEST_BACKUP_NEEDED" = true ] && touch "$IVL_TEST_ROOT/backed-up"
+        ;;
+    '-n restore backup')
+        printf 'restore backup\n' >> "$IVL_TEST_ROOT/events"
+        rm "$IVL_TEST_ROOT/apply-blocked"
         ;;
     apply)
         case "|$(cat "$IVL_TEST_ROOT/custom-apps")|" in
@@ -148,6 +156,10 @@ case "$*" in
             *) version='' ;;
         esac
         printf 'apply:%s\n' "$version" >> "$IVL_TEST_ROOT/events"
+        if [ -f "$IVL_TEST_ROOT/apply-blocked" ]; then
+            cat "$IVL_TEST_ROOT/apply-blocked"
+            exit 1
+        fi
         if [ "$IVL_TEST_PAUSE_APPLY" = true ] && [ "$version" = "$IVL_TEST_RELEASE_VERSION" ]; then
             while :; do /bin/sleep .05; done
         fi
@@ -324,6 +336,9 @@ fi
         runProtocolRegistration: () => spawnSync('bash', [
             join(app, 'updater/unix/register-updater-protocol.sh'), app,
         ], { encoding: 'utf8', timeout: 15000, env }),
+        // Spicetify refuses every apply with this message until something removes the file.
+        blockApply: message => writeFileSync(join(root, 'apply-blocked'), message),
+        allowApply: () => rmSync(join(root, 'apply-blocked')),
         startPausedInstall: (phase = 'APPLY') => spawn('bash', [installer], {
             detached: true, stdio: 'ignore', env: { ...env, [`IVL_TEST_PAUSE_${phase}`]: 'true' },
         }),
@@ -803,6 +818,41 @@ test('the Unix first install can prepare Spicetify when it needs a Spotify backu
     assert.equal(fx.readApps(), 'other|ivLyrics');
     assert.deepEqual(fx.readEvents(), ['probe', 'probe', `apply:${latest}`, 'auto', `apply:${latest}`, 'register']);
 });
+
+for (const [updated, message, repair] of [
+    ['Spotify', 'Spotify version and backup version are mismatched.', 'auto'],
+    ['Spicetify', 'Preprocessed Spotify data is outdated. Please run "spicetify restore backup apply"', 'restore backup'],
+]) {
+    test(`a Unix upgrade renews the Spicetify backup after ${updated} was updated`, { skip: !canRun }, context => {
+        const fx = installerFixture(context);
+        fx.blockApply(message);
+        const result = fx.run();
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.equal(readFileSync(join(fx.app, 'version.txt'), 'utf8').trim(), latest);
+        assert.deepEqual(fx.readEvents(), ['probe', 'probe', `apply:${latest}`, repair, `apply:${latest}`, 'register']);
+        assert.equal(existsSync(join(fx.apps, '.ivLyrics-install.lock')), false);
+    });
+}
+
+for (const installedVersion of [previous, null]) {
+    test(`a Unix ${installedVersion ? 'upgrade' : 'first install'} that Spicetify cannot apply does not block the next attempt`,
+        { skip: !canRun }, context => {
+            const fx = installerFixture(context, { installedVersion });
+            fx.blockApply("Cannot write to Spotify's application files");
+            const failed = fx.run();
+            assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+            assert.match(failed.stderr, /Cannot write to Spotify's application files/);
+            assert.equal(existsSync(fx.app), Boolean(installedVersion));
+            if (installedVersion) assert.equal(readFileSync(join(fx.app, 'index.js'), 'utf8'), 'original app');
+            assert.equal(fx.readApps(), installedVersion ? 'other|ivLyrics' : 'other');
+            assert.equal(existsSync(join(fx.apps, '.ivLyrics-install.lock')), false);
+
+            fx.allowApply();
+            const retry = fx.run();
+            assert.equal(retry.status, 0, retry.stdout + retry.stderr);
+            assert.equal(readFileSync(join(fx.app, 'version.txt'), 'utf8').trim(), latest);
+        });
+}
 
 test('a Unix install leaves another operation’s lock and files alone', { skip: !canRun }, context => {
     const fx = installerFixture(context);
