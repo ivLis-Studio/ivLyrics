@@ -1,3 +1,8 @@
+// The playlist menu and the next song have a dark surface on every background.
+const DARK_SURFACES = Object.freeze({
+  "--iv-dark-surface-text": "#ffffff", "--iv-dark-surface-subtext": "#b3b3b3",
+});
+
 // The lyrics view draws its own background, so a colour scheme made for the
 // other brightness left its text unreadable: a light Spicetify scheme wrote dark
 // lyrics, titles and controls on the darkened album cover.
@@ -13,6 +18,7 @@ const SCHEMES = Object.freeze({
     "--spice-card": "#e8e8e8", "--spice-rgb-card": "232, 232, 232",
     "--spice-text": "#121212", "--spice-rgb-text": "18, 18, 18",
     "--spice-subtext": "#5e5e5e", "--spice-rgb-subtext": "94, 94, 94",
+    ...DARK_SURFACES,
   }),
 });
 const NO_OVERRIDE = Object.freeze({});
@@ -50,8 +56,9 @@ export function createLyricsColorScheme({ readMainColor, readSolidColor, isColor
   };
 
   return function getSchemeOverride({ backgroundMode, albumColor, trackUri = "" }) {
-    const light = needsLightScheme(backgroundMode, albumColor);
-    if (light === null || light === isLightScheme(trackUri)) return NO_OVERRIDE;
+    const schemeIsLight = isLightScheme(trackUri);
+    const light = needsLightScheme(backgroundMode, albumColor) ?? schemeIsLight;
+    if (light === schemeIsLight) return light ? DARK_SURFACES : NO_OVERRIDE;
     return light ? SCHEMES.light : SCHEMES.dark;
   };
 }

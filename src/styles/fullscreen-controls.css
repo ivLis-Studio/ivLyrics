@@ -120,6 +120,13 @@
   text-overflow: ellipsis;
 }
 
+/* These surfaces are dark on every background, so their text stays light on a light one. */
+.fullscreen-next-track,
+.fullscreen-playlist-popover {
+  --spice-text: var(--iv-dark-surface-text, inherit);
+  --spice-subtext: var(--iv-dark-surface-subtext, inherit);
+}
+
 /* Next track preview */
 .fullscreen-next-track {
   display: flex;
