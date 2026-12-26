@@ -151,7 +151,7 @@ export function readSyncCreatorFixture() {
     );
     const playerBindings = `const getEditorPlayer = () => Spicetify.Player;
 const getEditorProgress = () => getEditorPlayer()?.getProgress?.();
-const getEditorProgressSeconds = () => (readSyncCreatorPosition(getEditorProgress()) ?? NaN) / 1000;
+const getEditorProgressSeconds = event => readSyncCreatorInputSeconds(getEditorPlayer(), event, () => performance.now());
 `;
     return bundleFixtureImports(fixtureServices + "\n" + sourceImports.join("\n") + "\n" + playerBindings + source, "fixtureSyncSourceModules");
 }

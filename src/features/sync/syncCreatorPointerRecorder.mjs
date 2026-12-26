@@ -38,7 +38,7 @@ export function createSyncCreatorPointerRecorder({
 		event.preventDefault();
 		event.stopPropagation();
 
-		const currentTime = getProgressSeconds();
+		const currentTime = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(currentTime)) return false;
 		const lockRange = getActiveRecordingLockRange();
 		const lockIndex = getActiveRecordingLockIndex();
@@ -150,7 +150,7 @@ export function createSyncCreatorPointerRecorder({
 	const move = (charIndex, event) => {
 		if (mode !== 'record' || !pointerRecordingRef.current) return;
 		event.preventDefault();
-		const currentTime = getProgressSeconds();
+		const currentTime = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(currentTime)) return;
 		const previousRecordingCharIndex = recordingCharIndexRef.current;
 
@@ -207,7 +207,7 @@ export function createSyncCreatorPointerRecorder({
 
 		event.preventDefault();
 
-		const endTime = getProgressSeconds();
+		const endTime = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(endTime)) return cancel();
 		const lockRange = getActiveRecordingLockRange();
 		const lockIndex = getActiveRecordingLockIndex();

@@ -150,9 +150,9 @@ export function createSyncCreatorKeyboardRecorder({
 		}
 	};
 
-	const finishKeyboardSync = () => {
+	const finishKeyboardSync = (event) => {
 		if (!isKeyboardSyncingRef.current) return;
-		const endTime = getProgressSeconds();
+		const endTime = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(endTime)) return cancelRecording();
 		stopDrag();
 		if (getActiveRecordingLockRange()) interpolateLockedKeyboardUnit();
@@ -585,8 +585,8 @@ export function createSyncCreatorKeyboardRecorder({
 		}
 	};
 
-	const advance = (unit, autoAdvanceBoundaries) => {
-		const time = getProgressSeconds();
+	const advance = (unit, autoAdvanceBoundaries, event) => {
+		const time = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(time)) return -1;
 		if (unit === 'syllable') return advanceSyllable(time);
 		if (syncGranularity === 'line') {

@@ -3,7 +3,7 @@ import { SYNC_DATA_UPDATED_EVENT } from '#ivlyrics/lyrics/syncDataPublicationEve
 import { useSyncCreatorCharacterSelection, useSyncCreatorSelectionReset } from '#ivlyrics/features/sync/syncCreatorCharacterSelection.mjs';
 import { useSyncCreatorPointerSelection } from '#ivlyrics/features/sync/syncCreatorPointerSelection.mjs';
 import { resolveSyncCreatorTrack } from '#ivlyrics/features/sync/syncCreatorTrack.mjs';
-import { getSyncCreatorPlayerForTrack, readSyncCreatorPosition } from '#ivlyrics/features/sync/syncCreatorSeek.mjs';
+import { getSyncCreatorPlayerForTrack, readSyncCreatorInputSeconds } from '#ivlyrics/features/sync/syncCreatorSeek.mjs';
 import { buildSyncCreatorScoreSnapshot, repairSyncCreatorScoreSnapshot } from '#ivlyrics/features/sync/syncCreatorScoreSnapshots.mjs';
 import { useSyncCreatorSessionEditor } from '#ivlyrics/features/sync/syncCreatorSessionEditor.mjs';
 import { isSyncCreatorDraftTimingCleared } from '#ivlyrics/features/sync/syncCreatorSessionRecord.mjs';
@@ -468,7 +468,9 @@ export function createSyncDataCreator({
 		});
 		const getEditorPlayer = useCallback(() => getSyncCreatorPlayerForTrack(getSyncCreatorPlayer(), trackUri), [trackUri]);
 		const getEditorProgress = useCallback(() => getEditorPlayer()?.getProgress?.(), [getEditorPlayer]);
-		const getEditorProgressSeconds = useCallback(() => (readSyncCreatorPosition(getEditorProgress()) ?? NaN) / 1000, [getEditorProgress]);
+		const getEditorProgressSeconds = useCallback(
+			event => readSyncCreatorInputSeconds(getEditorPlayer(), event, () => performance.now()), [getEditorPlayer],
+		);
 		const {
 			SyncCreatorLivePreviewClock, SyncCreatorPlaybackTime, SyncCreatorPlaybackBar,
 			syncCreatorPreviewLiveClock, syncCreatorPreviewUsesLiveClock,
@@ -917,7 +919,7 @@ export function createSyncDataCreator({
 			keyboardDragRef,
 			scheduleInterval: setInterval,
 			cancelInterval: clearInterval,
-			editLastCharacterEnd: () => lastCharEndShortcutRef.current?.(),
+			editLastCharacterEnd: event => lastCharEndShortcutRef.current?.(event),
 			debug: debugSyncCreatorSource,
 		}), [getEditorPlayer, isRecordingInputOpen]);
 
@@ -1446,7 +1448,7 @@ export function createSyncDataCreator({
 			claimSessionForLocalEditing, setSyncData, toast: Toast, i18n: I18n,
 		});
 		// The stable shortcut listener reads the latest "End now" action.
-		lastCharEndShortcutRef.current = () => setCurrentLastCharEnd(getEditorProgressSeconds());
+		lastCharEndShortcutRef.current = event => setCurrentLastCharEnd(getEditorProgressSeconds(event));
 		const renderCurrentLineTools = () => renderSyncCreatorCurrentLineTools({
 			react, i18n: I18n, styles: s, hasLyrics: lyricsText && lyricsLines.length > 0,
 			lineOffset: { hasCurrentLineTiming, currentLineTimingLabel, adjustCurrentLineOffset },

@@ -93,7 +93,7 @@ export function bindSyncCreatorRecordingShortcuts({
 
 		if (action === 'lastCharEnd') {
 			consume(event);
-			if (!event.repeat) editLastCharacterEnd();
+			if (!event.repeat) editLastCharacterEnd(event);
 			return;
 		}
 
@@ -111,7 +111,7 @@ export function bindSyncCreatorRecordingShortcuts({
 			case 'syllable':
 				consume(event);
 				if (event.repeat && spentKey === key) return;
-				recorder.advance(action === 'charForward' ? 'character' : action === 'wordForward' ? 'word' : 'syllable', autoAdvanceBoundaries);
+				recorder.advance(action === 'charForward' ? 'character' : action === 'wordForward' ? 'word' : 'syllable', autoAdvanceBoundaries, event);
 				spentKey = recorder.canFinish() ? null : key;
 				return;
 			case 'charBack':
@@ -129,7 +129,7 @@ export function bindSyncCreatorRecordingShortcuts({
 		} else if (key === 'enter') {
 			if (recorder.canFinish()) {
 				consume(event);
-				recorder.finish();
+				recorder.finish(event);
 			} else if (event.repeat) {
 				// The first press finished the line. Holding it must not press the focused button.
 				consume(event);

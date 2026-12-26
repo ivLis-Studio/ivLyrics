@@ -4,6 +4,7 @@ import { bindSyncCreatorRecordingShortcuts } from '#ivlyrics/features/sync/syncC
 import { createSyncCreatorShortcutSettings } from '#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs';
 import { renderSyncCreatorProgressPanel } from '#ivlyrics/features/sync/syncCreatorProgressPanels.mjs';
 import { useSyncCreatorLineActions } from '#ivlyrics/features/sync/syncCreatorLineActions.mjs';
+import { readSyncCreatorInputSeconds } from '#ivlyrics/features/sync/syncCreatorSeek.mjs';
 import { createSyncCreatorLyricDocument } from '#ivlyrics/features/sync/syncCreatorLyricText.mjs';
 import { createLockedEditor } from './sync_creator_lock_harness.mjs';
 
@@ -137,4 +138,34 @@ test('an open dialog keeps the recording keys', t => {
 	h.context.isDialogOpenRef.current = false;
 	h.press('ArrowRight', 6);
 	assert.equal(h.input()[0], 6);
+});
+test('a late handler still knows when the key was pressed', () => {
+	const player = { getProgress: () => 10_000, isPlaying: () => true };
+	const read = (timeStamp, state) => readSyncCreatorInputSeconds({ ...player, ...state }, { timeStamp }, () => 5_000);
+	assert.equal(read(4_700), 9.7);
+	assert.equal(read(5_000), 10);
+	assert.equal(read(5_010), 10, 'an event from the future is taken as now');
+	assert.equal(read(2_000), 10, 'an implausible age is ignored');
+	assert.equal(read(4_700, { isPlaying: () => false }), 10, 'a paused song stands still');
+	assert.equal(read(4_000, { getProgress: () => 300 }), 0);
+	assert.equal(readSyncCreatorInputSeconds(player, undefined, () => 5_000), 10, 'a held key has no event of its own');
+	assert.ok(Number.isNaN(readSyncCreatorInputSeconds(null, { timeStamp: 1 }, () => 1)));
+});
+
+test('marks follow the key and pointer events and not their late handlers', t => {
+	const h = createLockedEditor({ saved: [] });
+	t.after(h.dispose);
+	h.context.Spicetify.Player.isPlaying = () => true;
+	h.context.performance = { now: () => 1_000 };
+	h.press('ArrowRight', 9, { timeStamp: 700 });
+	assert.equal(h.input()[0], 8.7);
+	h.press('ArrowRight', 9, { timeStamp: 900 });
+	assert.equal(h.input()[1], 8.9);
+	h.press('Backspace');
+	h.pointerStart(9, { button: 0, clientX: 2, clientY: 0, timeStamp: 600 });
+	h.pointerEvent('mousemove', 9, { buttons: 1, clientX: 5, clientY: 0, timeStamp: 800 });
+	assert.equal(h.input()[0], 8.6);
+	assert.equal(h.input()[5], 8.8);
+	h.pointerEvent('mouseup', 9, { button: 0, clientX: 5, clientY: 0, timeStamp: 950 });
+	assert.equal(h.advances, 1);
 });

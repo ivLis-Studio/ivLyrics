@@ -7,6 +7,17 @@ export function readSyncCreatorPosition(value) {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+const MAX_INPUT_DELAY_MS = 2000;
+
+// The song position in seconds at a key press or pointer event. Its handler can
+// run later, for example after a save, while the song goes on.
+export function readSyncCreatorInputSeconds(player, event, now) {
+	const position = readSyncCreatorPosition(player?.getProgress?.());
+	if (position === null) return NaN;
+	const delay = player.isPlaying?.() === true ? now() - event?.timeStamp : 0;
+	return (delay > 0 && delay < MAX_INPUT_DELAY_MS ? Math.max(0, position - delay) : position) / 1000;
+}
+
 export function readSyncCreatorDuration(player) {
 	return readSyncCreatorPosition(player?.getDuration?.()) || readSyncCreatorPosition(player?.data?.item?.duration?.milliseconds) || null;
 }
