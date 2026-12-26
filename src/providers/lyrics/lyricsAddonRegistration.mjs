@@ -25,9 +25,14 @@ export function installLyricsAddonManager(host, manager, schedule) {
     pendingByHost.delete(host);
 
     // Built-in providers previously registered on their first 100 ms retry.
-    schedule(() => {
-        for (const addon of pending) {
-            runExtension(addon.id, () => readLyricsAddonManager(host).register(addon));
-        }
-    }, 100);
+    // Lookups that start earlier wait, or they would end without a provider.
+    manager.builtInProvidersReady = new Promise(resolve => {
+        schedule(() => {
+            for (const addon of pending) {
+                runExtension(addon.id, () => readLyricsAddonManager(host).register(addon));
+            }
+            manager.builtInProvidersReady = null;
+            resolve();
+        }, 100);
+    });
 }

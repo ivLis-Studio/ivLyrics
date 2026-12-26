@@ -1,7 +1,9 @@
 import { bundleInitializer } from "./fixtures/initializer-bundle.mjs";
 import { createLyricsProviderRequests } from "../src/lyrics/lyricsProviderRequests.mjs";
 import { getLocalTrackUriFromCacheId, trackIdentity } from "../src/core/trackIdentity.mjs";
+import { createLyricsAddonManager } from "../src/providers/lyrics/createLyricsAddonManager.mjs";
 import { createLyricsProviderCandidateLoader } from "../src/providers/lyrics/loadLyricsProviderCandidate.mjs";
+import { installLyricsAddonManager, registerLyricsAddon } from "../src/providers/lyrics/lyricsAddonRegistration.mjs";
 import { recordMarketplaceLyricsCacheRevision } from "../src/features/marketplace/marketplaceRuntime.mjs";
 import { createPageLyricsCacheIdentity } from "../src/lyrics/pageLyricsCacheIdentity.mjs";
 import { SYNC_DATA_RENDERER_VERSION } from "../src/providers/lyrics/lyricsProviderTypes.mjs";
@@ -396,6 +398,29 @@ test('sync data from a retired lookup cannot apply timings or modify the shared 
     assert.equal(timingApplications, 0);
     assert.equal(cached.karaoke, undefined);
     assert.deepEqual(h.cacheWrites, []);
+});
+
+test('a lookup that starts before the built-in providers are registered waits for them', async () => {
+    const manager = createLyricsAddonManager({
+        getStoredValue: () => null, setStoredValue() {}, debug() {}, readTrackIdentity: () => null,
+        readTrackItem: () => null, readVisualSettings: () => null, readAppStorage: () => null, readLyricsPage: () => null,
+        readLyricsService: () => null, readSyncDataService: () => null, readPseudoKaraoke: () => null,
+        readInstrumentalBreaks: () => null, readAddonDebug: () => null,
+    });
+    const host = {};
+    let registerProviders;
+    registerLyricsAddon({
+        id: 'fixture', name: 'Fixture', author: 'fixture', description: 'Synthetic provider', version: '1.0.0',
+        supports: { karaoke: false, synced: true, unsynced: true }, supportsLocalTracks: true,
+        getLyrics: async () => result(),
+    }, host);
+    installLyricsAddonManager(host, manager, callback => { registerProviders = callback; });
+
+    const lookup = manager.getLyrics(info);
+    await flush();
+    registerProviders();
+    assert.deepEqual((await lookup).synced, [line]);
+    assert.deepEqual((await manager.getLyrics(info)).synced, [line]);
 });
 
 test('starts three providers in order and fills each free slot without waiting for an earlier provider', async t => {

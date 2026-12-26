@@ -33,6 +33,8 @@ export function createLyricsAddonManager({
     class LyricsAddonManager extends AddonRegistry {
         constructor() {
             super({ name: "LyricsAddonManager", type: "lyrics", debug, readAddonDebug: readAddonDebug });
+            // A promise until the built-in providers are registered.
+            this.builtInProvidersReady = null;
             this._lyricsSearchProgress = createLyricsSearchProgress(progress => this.emit('lyrics:search:progress', progress));
         }
 
@@ -381,9 +383,10 @@ export function createLyricsAddonManager({
             if (!isOwned()) return retired();
 
             const progress = this._lyricsSearchProgress.begin(info?.uri, forcedProviderId, isOwned);
-            const lookup = () => requestLyrics(this, info, forcedProviderId, requestServices, {
+            const request = () => requestLyrics(this, info, forcedProviderId, requestServices, {
                 isCurrent: isOwned, signal, publishProgress: progress.publish,
             });
+            const lookup = () => this.builtInProvidersReady?.then(request) ?? request();
             let onAbort;
             try {
                 if (!signal) return await lookup();
