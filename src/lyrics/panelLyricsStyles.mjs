@@ -200,7 +200,8 @@ body.${activeBodyClass} [data-testid="lyrics-npv-section"] {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  /* Inheriting it from the moving blob styles this layer again every frame. */
+  border-radius: 50%;
   background: var(--ivlyrics-panel-blob-fill);
   filter: blur(var(--ivlyrics-panel-blob-blur, 34px));
 }

@@ -49,6 +49,9 @@ test("panel blob blur is rasterized with the blob, not re-run every frame", () =
     const layer = /\.ivlyrics-panel-bg-blob::before \{([^}]*)\}/.exec(source)[1];
     assert.match(layer, /filter: blur\(var\(--ivlyrics-panel-blob-blur, 34px\)\);/);
     assert.match(layer, /background: var\(--ivlyrics-panel-blob-fill\);/);
+    assert.match(blob, /border-radius: 50%;/);
+    assert.match(layer, /border-radius: 50%;/);
+    assert.doesNotMatch(layer, /: inherit/, "an inherited value restyles the layer on every frame of the blob");
     for (const [id, blur] of [[3, 28], [4, 30], [5, 26], [6, 38]]) {
         assert.match(source, new RegExp("\\.ivlyrics-panel-bg-blob\\.blob-" + id + " \\{[^}]*--ivlyrics-panel-blob-blur: " + blur + "px;"));
     }
