@@ -7,6 +7,7 @@
  */
 
 import { createPromptedAiCapabilities, requireResearchPrompt } from "./promptedAiCapabilities.mjs";
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
 import { throwIfAiRequestAborted } from "./aiRequestCancellation.mjs";
 import { requestWithAiKeys } from "./aiKeyRotation.mjs";
 import { createResearchStreamCallbacks } from "./researchStreamCallbacks.mjs";
@@ -196,7 +197,7 @@ export default function initializeClaudeAddon(services = createBuiltinAiProvider
     function resolveClaudeRequestPreamble(prompt) {
         const apiKeys = getApiKeys();
         if (apiKeys.length === 0) {
-            throw new Error('[Claude] API key is required. Please configure your API key in settings.');
+            throw createAiConfigurationError('Claude', 'apiKeyRequired', aiText);
         }
 
         const model = getSelectedModel();

@@ -79,18 +79,21 @@ export function createLocalLyricsSearchDialog({ react, readLyricsManager, getOpt
       try {
         const result = await addon.searchCandidatesByQuery(searchValue, trackInfo, { signal: search.signal });
         if (!search.isCurrent()) return;
+        if (result?.error) console.warn("[ivLyrics] LRCLIB local lyrics search returned an error:", result.error);
         const nextCandidates = Array.isArray(result?.candidates) ? result.candidates : [];
         setCandidateResult({ rows: nextCandidates, isCurrent: requests.captureCandidates() });
         setStatusText(
           nextCandidates.length
             ? getOptionsText("menu.localLyricsSearchResultCount", "{count}개 결과").replace("{count}", nextCandidates.length)
-            : (result?.error || getOptionsText("menu.localLyricsSearchNoResults", "검색 결과가 없습니다."))
+            : result?.error && result.error !== "No lyrics found"
+              ? getOptionsText("menu.localLyricsSearchFailed", "가사 검색에 실패했습니다.")
+              : getOptionsText("menu.localLyricsSearchNoResults", "검색 결과가 없습니다.")
         );
       } catch (error) {
         if (!search.isCurrent()) return;
         console.error("[ivLyrics] LRCLIB local lyrics search failed:", error);
         setCandidateResult(null);
-        setStatusText(error?.message || getOptionsText("menu.localLyricsSearchFailed", "가사 검색에 실패했습니다."));
+        setStatusText(getOptionsText("menu.localLyricsSearchFailed", "가사 검색에 실패했습니다."));
       } finally {
         search.finish();
       }

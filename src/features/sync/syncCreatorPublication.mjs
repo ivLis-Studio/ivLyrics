@@ -123,7 +123,7 @@ export async function submitSyncCreatorEdits({
 			|| '';
 		if (!isDraftCurrent()) return;
 		if (!isrc) {
-			toast.error('이 곡의 ISRC를 확인할 수 없어 sync-data를 등록할 수 없습니다.');
+			toast.error(translate('syncCreator.isrcMissing'));
 			return;
 		}
 
@@ -206,7 +206,7 @@ export async function revertSyncCreatorEdits({
 			return;
 		}
 		const restored = prepareSyncCreatorPublishedSync(publishedBody, lyricsText, timing);
-		if (!restored) throw new Error('Published sync does not match the current lyrics.');
+		if (!restored) throw new Error(translate('syncCreator.revertMismatch') || 'Published sync does not match the current lyrics.');
 		if (await onReverted(restored)) {
 			toast.success(translate('syncCreator.reverted') || 'Reloaded the published sync.');
 		}

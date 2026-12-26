@@ -128,7 +128,7 @@ export function createSyncDataService({
     }
 
     function getMissingIsrcMessage() {
-        return '이 곡의 ISRC를 확인할 수 없어 sync-data를 사용할 수 없습니다.';
+        return "This song's ISRC could not be found, so its sync data cannot be used.";
     }
 
     const {

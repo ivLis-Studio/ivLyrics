@@ -1,3 +1,5 @@
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
+
 export function normalizeBaseUrl(value) {
     return String(value || '').trim().replace(/\/+$/, '');
 }
@@ -49,15 +51,12 @@ export function toggleEndpointCapability(capabilities, capability) {
     return next;
 }
 
-export function ensureRequestTargets(targets, capability = null) {
+export function ensureRequestTargets(targets, capability = null, text = null) {
     if (!targets.length) {
-        if (capability) {
-            throw new Error(`[ChatGPT] No endpoint has the '${capability}' capability enabled. Enable it for at least one endpoint in settings.`);
-        }
-        throw new Error('[ChatGPT] API key is required. Please configure your API key in settings.');
+        throw createAiConfigurationError('ChatGPT', capability ? 'endpointRequired' : 'apiKeyRequired', text);
     }
     if (targets.every(target => !target.model)) {
-        throw new Error('[ChatGPT] Model is not selected. Please select a model in settings.');
+        throw createAiConfigurationError('ChatGPT', 'modelRequired', text);
     }
     return targets;
 }

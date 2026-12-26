@@ -38,6 +38,7 @@ export function useSyncCreatorScoreState({
 					&& Boolean(containerRef.current?.isConnected)
 					&& ['record', 'preview', 'idle'].includes(scoreContextRef.current?.mode)
 					&& Spicetify.Player?.data?.item?.uri === context.trackUri,
+				translate: (key, params) => I18n.t(key, params),
 				request: payload => requestSyncCreatorWork(payload, {
 					fetch,
 					getHeaders: headers => Utils.getApiHeaders(headers),

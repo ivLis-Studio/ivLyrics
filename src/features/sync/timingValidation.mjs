@@ -154,7 +154,7 @@ const sanitizeSyncCreatorLastCharEnds = (data) => {
 	return changed ? { ...data, lines } : data;
 };
 
-function createSyncCreatorValidation({ prepareSyncCreatorWorkSnapshot, getSyncCreatorStyleRangeSpeakerMeta, normalizeSyncCreatorKind }) {
+function createSyncCreatorValidation({ prepareSyncCreatorWorkSnapshot, getSyncCreatorStyleRangeSpeakerMeta, normalizeSyncCreatorKind, translate }) {
 	const getSyncCreatorSyncDataValidationError = (data) => {
 		if (data?.version === 6) {
 			try { data = prepareSyncCreatorWorkSnapshot(data); } catch (error) { return error.message; }
@@ -287,7 +287,9 @@ function createSyncCreatorValidation({ prepareSyncCreatorWorkSnapshot, getSyncCr
 	};
 	const assertValidSyncCreatorSyncData = (data) => {
 		const validationError = getSyncCreatorSyncDataValidationError(data);
-		if (validationError) throw new Error(`Invalid sync data: ${validationError}`);
+		if (validationError) {
+			throw new Error(`${translate?.('syncCreator.invalidSyncData') || 'Invalid sync data'}: ${validationError}`);
+		}
 		return data;
 	};
 

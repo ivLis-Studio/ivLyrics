@@ -142,7 +142,7 @@ export function createVideoBackgroundDiscovery({
                     if (!autoCurrent()) return;
                 }
                 if (!trackIsrc) {
-                    showFailure("이 곡의 ISRC를 확인할 수 없어 영상 배경을 불러올 수 없습니다.");
+                    showFailure(translate("videoBackground.isrcMissing"));
                     return;
                 }
                 trackFacts.isrc = trackIsrc;

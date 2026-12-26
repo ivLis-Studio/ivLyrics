@@ -907,7 +907,7 @@ test('malformed compact timing is rejected without mutating the input snapshot',
     const sanitized = editor.api.sanitizeSyncCreatorSyncData(imported);
     assert.notEqual(sanitized.lines[0], invalid);
     assert.deepEqual(plain(sanitized.lines[0].timing), [[0, 11], [2, 12]]);
-    assert.throws(() => editor.api.assertValidSyncCreatorSyncData(sanitized), /Invalid sync data/);
+    assert.throws(() => editor.api.assertValidSyncCreatorSyncData(sanitized), /syncCreator\.invalidSyncData: ./);
     assert.deepEqual(invalid.hiddenRanges, []);
 });
 
@@ -1530,7 +1530,7 @@ test('a file that fits no available lyrics fails instead of reporting success', 
 
     let loads = 0;
     editor.context.prepareLrclibSourceForImport = async () => { loads += 1; return null; };
-    await assert.rejects(importFile(editor, { ...file, lines: [{ start: 4, end: 1, chars: [1] }] }), /Invalid sync data/);
+    await assert.rejects(importFile(editor, { ...file, lines: [{ start: 4, end: 1, chars: [1] }] }), /syncCreator\.invalidSyncData: ./);
     assert.equal(loads, 0, 'an unusable file is refused before the shown lyrics are replaced');
 
     await importFile(editor, file);

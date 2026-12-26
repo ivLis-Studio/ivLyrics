@@ -275,7 +275,7 @@ export function createPageLyricsPresenter({
           mode === "gemini_romaji"
             ? translate("notifications.romajiTranslationFailed")
             : translate("notifications.koreanTranslationFailed");
-        notifyError(`${modeDisplayName}: ${error.message || "Unknown error"}`);
+        notifyError(`${modeDisplayName}: ${error.message || translate("utils.unknownError")}`);
         return null;
       }
     };

@@ -170,7 +170,7 @@ export default function initializeOpenRouterAddon(services = createBuiltinAiProv
     // ============================================
 
     const chatCompletions = createChatCompletionsClient({
-        provider: 'OpenRouter', rejectionCode: 'OPENROUTER_RESPONSE_REJECTED',
+        provider: 'OpenRouter', text: aiText, rejectionCode: 'OPENROUTER_RESPONSE_REJECTED',
         endpoint: `${BASE_URL}/chat/completions`, getAiRequest, debug,
         extraHeaders: { 'HTTP-Referer': 'https://github.com/ivLis-STUDIO/ivLyrics', 'X-Title': 'ivLyrics' },
     });
