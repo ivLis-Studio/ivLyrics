@@ -125,3 +125,13 @@ test('Cosmos preserves the event framing when a Gemini URL requests SSE directly
     assert.deepEqual(lines, [[0, '첫 줄'], [1, '둘째 줄']]);
     assert.equal(cosmosCalls, 1);
 });
+test('Gemini leaves the API key out of errors about its address', async () => {
+    const failing = createGeminiTransport({
+        getAiRequest: () => async url => { throw new TypeError(`Failed to parse URL from ${url}`); },
+        getApiKeys: () => ['secret key'], getBaseUrl: () => 'http://', getSelectedModel: () => 'model',
+        getGenerationConfig: () => ({}), readRequestAttempts: () => 1, debug() {},
+    });
+    for (const call of [failing.callGeminiAPIRaw, failing.callGeminiAPIStream]) {
+        await assert.rejects(call(prompt), ({ message }) => /Failed to parse URL from http:.*key=\*\*\*/.test(message) && !message.includes('secret'));
+    }
+});

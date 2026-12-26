@@ -104,7 +104,8 @@ export function createGeminiTransport({
             async run({ key, keyNumber, output, nextKey }) {
                 throwIfAiRequestAborted(signal);
                 const baseUrl = getBaseUrl();
-                const endpoint = `${baseUrl.replace(/\/$/, '')}/models/${model}:${action}${encodeURIComponent(key)}`;
+                const keyParameter = encodeURIComponent(key);
+                const endpoint = `${baseUrl.replace(/\/$/, '')}/models/${model}:${action}${keyParameter}`;
                 const request = getAiRequest();
                 const options = {
                     method: 'POST',
@@ -112,7 +113,14 @@ export function createGeminiTransport({
                     ...(signal ? { signal } : {}),
                     body: JSON.stringify({ systemInstruction, contents, generationConfig: getGenerationConfig(), ...overrides }),
                 };
-                const response = stream ? await request(endpoint, options, timeoutMs) : await request(endpoint, options);
+                let response;
+                try {
+                    response = stream ? await request(endpoint, options, timeoutMs) : await request(endpoint, options);
+                } catch (error) {
+                    // An error about the address quotes it, and it holds the key.
+                    if (!error?.message?.includes(keyParameter)) throw error;
+                    throw new Error(`[Gemini] ${error.message.replaceAll(keyParameter, '***')}`);
+                }
 
                 if (!response.ok) {
                     let message = `HTTP ${response.status}`;
