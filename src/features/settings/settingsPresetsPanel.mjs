@@ -1,3 +1,5 @@
+import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
+
 export function createSettingsPresetsPanel({
   react, store, translate, confirm, notifyError, notifySuccess, reloadSettings, formatSettingsPresetDate,
 }) {
@@ -234,7 +236,7 @@ export function createSettingsPresetsPanel({
             placeholder: getSettingsPresetText("namePlaceholder", "My preset"),
             onChange: (event) => setPresetName(event.target.value),
             onKeyDown: (event) => {
-              if (event.key === "Enter") {
+              if (event.key === "Enter" && !isKeyboardShortcutComposition(event.nativeEvent ?? event)) {
                 handleSave();
               }
             },

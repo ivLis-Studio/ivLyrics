@@ -313,6 +313,9 @@ test("shortcuts with a modifier and Enter on a button do not answer the quiz", (
     const answered = render({ 0: { choiceIndex: 0, correct: true } });
     assert.equal(answered({ key: "Enter" }), true);
     assert.equal(answered({ key: "Enter", target: { closest: () => ({}) } }), false, "the focused button acts itself");
+    assert.equal(answered({ key: "ArrowRight" }), true);
+    assert.equal(open({ key: "ㅊ" }), true, "the same key with Korean input on");
+    assert.equal(open({ key: "Escape", isComposing: true, stopPropagation: assert.fail }), false, "Escape ends a typed word first");
 });
 
 test("lyric times keep their milliseconds and plain lyrics have none", () => {

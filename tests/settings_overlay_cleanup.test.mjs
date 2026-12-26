@@ -233,6 +233,36 @@ test("Escape clears search, closes on the next press, and guards native Escape u
   assert.equal(nativeKeys, 1);
 });
 
+test("Escape that ends a composed word keeps the settings search, and the press after it still works", () => {
+  const h = createDomHarness();
+  const { window, document, CustomEvent } = h;
+  let search;
+  mountFixture(h, {
+    render(_content, shell) {
+      const wrapper = shell.appendChild(document.createElement("div"));
+      wrapper.className = "settings-search-wrapper";
+      search = wrapper.appendChild(document.createElement("input"));
+      search.className = "settings-search-input";
+      search.value = "가사";
+      const clear = wrapper.appendChild(document.createElement("button"));
+      clear.className = "settings-search-clear";
+      clear.onclick = () => { search.value = ""; };
+    },
+  });
+  let behind = 0;
+  window.addEventListener("keydown", () => { behind++; });
+  const press = (options) => window.dispatchEvent(new CustomEvent("keydown", { key: "Escape", target: search, ...options }));
+  press({ isComposing: true });
+  press({ keyCode: 229 });
+  assert.equal(search.value, "가사");
+  // Korean input on macOS sends the same press again once the word has ended.
+  press({ isComposing: false, keyCode: 27 });
+  assert.equal(search.value, "");
+  assert.ok(document.getElementById("ivLyrics-settings-overlay"));
+  assert.equal(behind, 0);
+  getSettingsModalClose(window)(true);
+});
+
 test("Tab wraps focus in both directions and delayed focus cannot follow an immediate close", () => {
   const h = createDomHarness();
   const { window, document, CustomEvent } = h;

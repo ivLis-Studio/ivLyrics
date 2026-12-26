@@ -150,6 +150,23 @@ test("a query without results is handed to the assistant and the field is cleare
   assert.equal(h.parent.calls.setState, 0);
 });
 
+test("keys that pick and accept a composed word do not use the search results", () => {
+  const h = createSearch();
+  inputOf(h.renderField()).props.onChange({ target: { value: "settings" } });
+  const before = selectedKey(h.renderField());
+  const used = [];
+  for (const key of ["ArrowDown", "ArrowUp", "Enter"]) {
+    for (const event of [{ key, nativeEvent: { key, isComposing: true } }, { key, keyCode: 229 }]) {
+      inputOf(h.renderField()).props.onKeyDown({ ...event, preventDefault: () => used.push(key) });
+    }
+  }
+  assert.deepEqual([used, h.navigations, h.questions], [[], [], []]);
+  assert.deepEqual(selectedKey(h.renderField()), before);
+  assert.equal(h.search.searchPanelOpen, true);
+  inputOf(h.renderField()).props.onKeyDown({ key: "Enter", nativeEvent: { key: "Enter", isComposing: false }, preventDefault() {} });
+  assert.equal(h.navigations.length, 1);
+});
+
 test("a change between the field's render and its subscription still reaches it", () => {
   const h = createSearch();
   const field = createHookRuntime();

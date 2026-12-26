@@ -1,4 +1,5 @@
 import { openFluentReactModal } from "../modal/fluentModalHost.mjs";
+import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
 import { createLrclibSearchRequests } from "../../providers/lyrics/lrclibSearchRequests.mjs";
 
 const formatLrclibCandidateDuration = (duration) => {
@@ -119,7 +120,7 @@ export function createLocalLyricsSearchDialog({ react, readLyricsManager, getOpt
     }, [candidateResult, onApplyLocalLyrics, onClose, query, trackInfo, signal]);
 
     const handleKeyDown = (event) => {
-      if (event.key === "Enter") {
+      if (event.key === "Enter" && !isKeyboardShortcutComposition(event.nativeEvent ?? event)) {
         event.preventDefault();
         void performSearch();
       }

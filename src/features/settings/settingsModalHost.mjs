@@ -1,4 +1,5 @@
 import { getRuntimeService, publishRuntimeService } from "../../spicetify/runtimeServices.mjs";
+import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
 import { takeSettingsReturn } from "../../spicetify/routeReload.mjs";
 import { canMountReactDom, createReactDomMount } from "../../spicetify/routeReactDom.mjs";
 import { getMountedLyricsPage, LYRICS_PAGE_READY_EVENT } from "../../spicetify/lyricsPageEffects.mjs";
@@ -127,6 +128,11 @@ function bindModalKeyboard(host, shell, close, isEditableField) {
       return;
     }
     if (event.key !== "Escape") return;
+    // This press ends the word that is being typed. The next one acts here.
+    if (isKeyboardShortcutComposition(event)) {
+      consumeEscape(event);
+      return;
+    }
 
     // The release guard outlives a closed dialog so one press cannot also
     // escape Spotify fullscreen. Let a hotkey recorder see the initial press.

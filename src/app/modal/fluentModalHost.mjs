@@ -1,3 +1,4 @@
+import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
 import { getSettingsSurfaceTokenCss } from "../../features/settings/settingsSurfaceTokens.mjs";
 import { getSettingsSurfaceTheme } from "../../features/settings/settingsSurfaceTheme.mjs";
 import { canMountReactDom, createReactDomMount, createReactMountBoundary } from "../../spicetify/routeReactDom.mjs";
@@ -103,7 +104,8 @@ export function createFluentModalHost({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
-      closeModal();
+      // While a word is being typed, Escape ends that word first.
+      if (!isKeyboardShortcutComposition(event)) closeModal();
       return;
     }
 

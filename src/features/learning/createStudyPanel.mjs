@@ -1,3 +1,4 @@
+import { captureKeyboardShortcut, isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
 import {
     STUDY_DIFFICULTIES, buildCacheKey, buildWordId, getTrackId, hashValue, normalizeStudyDifficulty,
 } from "./studyIdentity.mjs";
@@ -442,7 +443,7 @@ export function createStudyPanel({
         const handleQuizKeyDown = (event) => {
             if (activeTab !== "quiz" || !currentQuiz || quizFinished) return;
             if (event.metaKey || event.ctrlKey || event.altKey) return;
-            const key = String(event.key || "").toLowerCase();
+            const key = captureKeyboardShortcut({ key: event.key });
             // A focused button reacts to Enter itself.
             if (key === "enter" && event.target?.closest?.("button:not(:disabled)")) return;
             const letterIndex = ["a", "b", "c", "d"].indexOf(key);
@@ -455,7 +456,7 @@ export function createStudyPanel({
                 return;
             }
 
-            if ((key === "enter" || key === "arrowright") && currentQuizAnswer) {
+            if ((key === "enter" || key === "right") && currentQuizAnswer) {
                 event.preventDefault();
                 finishOrNextQuiz();
             }
@@ -614,6 +615,8 @@ export function createStudyPanel({
             role: "dialog",
             "aria-label": t("title", "AI 학습 모드"),
             onKeyDown: (event) => {
+                // While a word is being typed, Escape ends that word first.
+                if (isKeyboardShortcutComposition(event.nativeEvent ?? event)) return;
                 if (event.key === "Escape") {
                     event.preventDefault();
                     event.stopPropagation();

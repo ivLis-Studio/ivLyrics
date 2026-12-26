@@ -1,3 +1,4 @@
+import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
 import { buildSettingsSearchCatalog } from "./settingsSearchCatalog.mjs";
 import { useSettingsSearchIndex } from "./settingsSearchIndex.mjs";
 import { buildSettingsSearchEntries, rankSettingsSearchEntries, SETTINGS_SEARCH_RESULT_LIMIT } from "./settingsSearchRanking.mjs";
@@ -113,6 +114,8 @@ export function useSettingsModalSearch(react, {
   const handleSearchKeyDown = (event) => {
     const { key } = event;
     if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Enter") return;
+    // These keys pick and accept a word while Korean, Japanese or Chinese is typed.
+    if (isKeyboardShortcutComposition(event.nativeEvent ?? event)) return;
     const results = getVisibleSearchResults();
     if (key === "ArrowDown" || key === "ArrowUp") {
       if (!results.length) return;

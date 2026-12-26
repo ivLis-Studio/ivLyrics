@@ -194,6 +194,19 @@ test("fluent dialog removes a legacy root and restores focus even when unmount t
   assert.equal(document.activeElement, opener);
 });
 
+test("Escape that ends a composed word leaves the fluent dialog open", () => {
+  const { document, open, CustomEvent } = createFluentFixture({ render() {}, unmountComponentAtNode() {} });
+  open();
+  let behind = 0;
+  document.addEventListener("keydown", () => { behind++; });
+  document.dispatchEvent(new CustomEvent("keydown", { key: "Escape", isComposing: true }));
+  document.dispatchEvent(new CustomEvent("keydown", { key: "Escape", keyCode: 229 }));
+  assert.equal(document.getElementById(fluentOverlayId).classList.contains("is-closing"), false);
+  document.dispatchEvent(new CustomEvent("keydown", { key: "Escape", isComposing: false, keyCode: 27 }));
+  assert.equal(document.getElementById(fluentOverlayId).classList.contains("is-closing"), true);
+  assert.equal(behind, 0, "nothing behind the dialog reacts to these presses");
+});
+
 test("a fluent dialog aborts local work as closing starts, before the animation unmounts it", () => {
   let signal;
   let inFlight = true;

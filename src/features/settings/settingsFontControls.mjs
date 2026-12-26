@@ -1,4 +1,5 @@
 import { renderSettingsControlRow } from "./settingsSectionShell.mjs";
+import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
 import { GOOGLE_FONTS } from "../../core/lyricsFontCatalog.mjs";
 import { commitSettingsControlValue } from "./settingsControlCommit.mjs";
 import { SETTINGS_TEXT_DRAFT_ATTRIBUTE, useSettingsTextDraft } from "./settingsTextDraft.mjs";
@@ -44,7 +45,7 @@ export function createSettingsFontControls({ react, translate, getSettingsText, 
           draft.finish(event, finish);
         },
         onKeyDown: (event) => {
-          if (event.key === "Enter") {
+          if (event.key === "Enter" && !isKeyboardShortcutComposition(event.nativeEvent ?? event)) {
             event.preventDefault();
             event.currentTarget.blur();
           }
