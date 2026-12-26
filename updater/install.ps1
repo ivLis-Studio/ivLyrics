@@ -163,6 +163,14 @@ function Write-Footer {
     Write-Host ""
 }
 
+function Exit-IvLyricsInstaller {
+    param([int]$ExitCode)
+    if ($PSCommandPath) { exit $ExitCode }
+    # "iwr ... | iex" runs in the user's own PowerShell window. exit would close it
+    # together with the messages, so the caller returns instead.
+    $global:LASTEXITCODE = $ExitCode
+}
+
 function Get-CurrentVersion {
     param([string]$AppDir)
     $versionFile = Join-Path $AppDir "version.txt"
@@ -1132,7 +1140,7 @@ else {
 Write-Step 2 7 "Checking Spicetify installation..." "running"
 
 if (-not (Test-SpicetifyInstalled)) {
-    if (-not $networkAvailable) { exit 1 }
+    if (-not $networkAvailable) { Exit-IvLyricsInstaller 1; return }
     Write-SubStep "Spicetify is not installed!" "warning"
     Write-Host ""
     Write-Colored "  Spicetify is required to use ivLyrics." $Colors.Warning
@@ -1170,7 +1178,8 @@ if (-not (Test-SpicetifyInstalled)) {
                 Write-SubStep "Spicetify installation may require a terminal restart." "warning"
                 Write-Colored "  Please restart PowerShell and run this script again." $Colors.Warning
                 Write-Host ""
-                exit 1
+                Exit-IvLyricsInstaller 1
+                return
             }
         }
         catch {
@@ -1179,7 +1188,8 @@ if (-not (Test-SpicetifyInstalled)) {
             Write-Colored "  Please install manually:" $Colors.White
             Write-Colored "    iwr -useb https://raw.githubusercontent.com/spicetify/cli/main/install.ps1 | iex" $Colors.Primary
             Write-Host ""
-            exit 1
+            Exit-IvLyricsInstaller 1
+            return
         }
         finally {
             Remove-IvLyricsInstallerTemporaryPath -Path $spicetifyInstallerPath
@@ -1189,7 +1199,8 @@ if (-not (Test-SpicetifyInstalled)) {
         Write-Host ""
         Write-Colored "  Installation cancelled. Spicetify is required." $Colors.Muted
         Write-Host ""
-        exit 1
+        Exit-IvLyricsInstaller 1
+        return
     }
 }
 else {
@@ -1207,7 +1218,8 @@ try {
 catch {
     Write-SubStep "Could not locate the active config with 'spicetify -c'." "error"
     Write-SubStep $_.Exception.Message "error"
-    exit 1
+    Exit-IvLyricsInstaller 1
+    return
 }
 
 $lock = $null
@@ -1233,7 +1245,7 @@ try {
         Complete-IvLyricsInstallRecovery -Stage $stage -AppDir $appDir -Restart
         Write-SubStep "Recovered interrupted ivLyrics installation" "success"
     }
-    if (-not $networkAvailable) { exit 1 }
+    if (-not $networkAvailable) { Exit-IvLyricsInstaller 1; return }
     Install-IvLyricsDxcRuntime -ConfigPath $activeConfigPath
     $currentVersion = Get-CurrentVersion $appDir
     $isUpdate = -not [string]::IsNullOrWhiteSpace($currentVersion)
@@ -1254,7 +1266,8 @@ try {
     if (-not $Force -and $installedVersion -match $RELEASE_VERSION_PATTERN -and
         (Test-IvLyricsVersionIsNewer -InstalledVersion $installedVersion -ReleaseVersion $latestVersion)) {
         Write-SubStep "Installed version $installedVersion is newer than the available release $latestVersion." "info"
-        exit 0
+        Exit-IvLyricsInstaller 0
+        return
     }
 
     if (-not $Force -and $installedVersion -eq $latestVersion -and
@@ -1271,7 +1284,8 @@ try {
         if (-not (Register-IvLyricsUpdaterProtocol -AppDir $appDir)) {
             throw "Updater registration could not be repaired."
         }
-        exit 0
+        Exit-IvLyricsInstaller 0
+        return
     }
 
     # Step 6: Download and validate the package before touching the installation.
@@ -1284,7 +1298,8 @@ try {
 }
 catch {
     Write-SubStep $_.Exception.Message "error"
-    exit 1
+    Exit-IvLyricsInstaller 1
+    return
 }
 finally {
     if ($null -ne $lock) { $lock.Dispose() }

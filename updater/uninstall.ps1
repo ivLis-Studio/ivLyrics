@@ -670,10 +670,12 @@ function Remove-IvLyricsInstallation {
         Write-Step 1 1 "Removing updater protocol..." "running"
         if (-not (Unregister-IvLyricsUpdaterProtocol)) {
             Write-Colored "  Cleanup was incomplete. The recovery state was preserved." $Colors.Error
-            exit 1
+            $script:ExitCode = 1
+            return
         }
         Write-NotInstalled
-        exit 0
+        $script:ExitCode = 0
+        return
     }
 
     # Get current version
@@ -691,7 +693,8 @@ function Remove-IvLyricsInstallation {
         Write-Host ""
         Write-Colored "  Uninstallation cancelled." $Colors.Muted
         Write-Host ""
-        exit 0
+        $script:ExitCode = 0
+        return
     }
 
     # Step 1: Close Spotify
@@ -771,7 +774,8 @@ function Remove-IvLyricsInstallation {
     if ($updaterCleanupFailed) {
         Write-Colored "  ivLyrics files were removed, but updater path cleanup was incomplete." $Colors.Error
         Write-Colored "  Recovery state was preserved in: $APP_DIRECTORY_STATE_PATH" $Colors.Warning
-        exit 1
+        $script:ExitCode = 1
+        return
     }
     Write-Complete
 }
@@ -781,16 +785,24 @@ Clear-Host
 Write-Logo
 $script:InstallDirectories = @(Get-IvLyricsInstallDirectories)
 $locks = @()
+$script:ExitCode = $null
 try {
     $locks = @(Lock-IvLyricsInstallDirectories)
     Remove-IvLyricsInstallation
 }
 catch {
     Write-SubStep $_.Exception.Message "error"
-    exit 1
+    $script:ExitCode = 1
 }
 finally {
     foreach ($lock in $locks) { $lock.Dispose() }
+}
+if ($null -ne $script:ExitCode) {
+    if ($PSCommandPath) { exit $script:ExitCode }
+    # "iwr ... | iex" runs in the user's own PowerShell window. exit would close it
+    # together with the messages.
+    $global:LASTEXITCODE = $script:ExitCode
+    return
 }
 
 # Ask about Spicetify removal

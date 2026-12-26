@@ -79,3 +79,28 @@ test('Windows installation and removal validate or restore the active profile', 
     assert.match(result.stdout, /PASS removal retains installation after version-mismatch/);
     assert.match(result.stdout, /PASS removal rejects an active installation and can be retried/);
 });
+test('the one-line install and uninstall commands leave the PowerShell window open', { skip: !canRun }, context => {
+    const root = mkdtempSync(join(tmpdir(), 'ivlyrics-windows-one-line-'));
+    context.after(() => rmSync(root, { recursive: true, force: true }));
+    writeFileSync(join(root, 'config-xpui.ini'), '');
+    // Nothing is installed, the network is down and the registry is out of reach.
+    const fakes = [
+        'function Invoke-WebRequest { throw "offline" }',
+        'function spicetify { $global:LASTEXITCODE = 0; Join-Path $env:TEMP "config-xpui.ini" }',
+        'function Test-Path { [CmdletBinding()] param([string]$LiteralPath, [string]$PathType)',
+        'if ($LiteralPath -notlike "HKCU:*") { Microsoft.PowerShell.Management\\Test-Path @PSBoundParameters } }',
+        'function Clear-Host {}',
+    ].join('\n');
+    for (const [script, message, status] of [
+        ['install.ps1', /No network connection/, 1],
+        ['uninstall.ps1', /ivLyrics is not installed/, 0],
+    ]) {
+        const path = fileURLToPath(new URL('../updater/' + script, import.meta.url)).replaceAll("'", "''");
+        const result = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command',
+            `${fakes}\nGet-Content -LiteralPath '${path}' -Raw | Invoke-Expression\nWrite-Output "window open after $LASTEXITCODE"`],
+        { encoding: 'utf8', timeout: 60_000, env: { ...shellEnv, TEMP: root, TMP: root, LOCALAPPDATA: root, APPDATA: root } });
+        assert.ifError(result.error);
+        assert.match(result.stdout, message);
+        assert.match(result.stdout, new RegExp('window open after ' + status), script + result.stdout + result.stderr);
+    }
+});
