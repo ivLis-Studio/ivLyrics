@@ -35,6 +35,11 @@ notify_failure_on_exit() {
     local status=$?
     if [[ "$status" -ne 0 ]]; then
         notify_macos "Update failed. Check updater.log."
+        # On Linux the desktop entry opens a terminal that closes with this script.
+        if [[ "$OS_NAME" == Linux && -t 0 && -t 1 ]]; then
+            printf '\nThe ivLyrics update failed.%s\nPress Enter to close this window. ' "${LOG_PATH:+ Details: $LOG_PATH}"
+            read -r || true
+        fi
     fi
 }
 

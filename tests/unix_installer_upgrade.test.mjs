@@ -1316,6 +1316,37 @@ test('a Unix protocol update stops when its registered profile config is gone', 
     assert.equal(environment, null);
 });
 
+test('a failed update keeps the Linux terminal window open until the user has read it', { skip: !canRunUninstall }, context => {
+    const root = mkdtempSync(join(tmpdir(), 'ivlyrics-unix-terminal-'));
+    context.after(() => rmSync(root, { recursive: true, force: true }));
+    writeFileSync(join(root, 'updater.sh'), 'uname() { printf "Linux\\n"; }\n' +
+        readFileSync(new URL('../updater/unix/ivlyrics-updater.sh', import.meta.url), 'utf8'));
+    const result = spawnSync('python3', ['-c', `
+import os, pty, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv('/bin/bash', ['/bin/bash', sys.argv[1], 'https://example.test/'])
+output, waited = b'', False
+while True:
+    try:
+        data = os.read(fd, 65536)
+    except OSError:
+        data = b''
+    if not data:
+        break
+    output += data
+    if b'Press Enter' in output and not waited:
+        time.sleep(0.3)
+        waited = os.waitpid(pid, os.WNOHANG)[0] == 0
+        os.write(fd, b'\\n')
+status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+print(output.decode(), 'waited' if waited else 'closed', status)
+`, join(root, 'updater.sh')], { encoding: 'utf8', timeout: 15000, env: { ...process.env, HOME: root, XDG_STATE_HOME: join(root, 'state') } });
+    assert.ifError(result.error);
+    assert.match(result.stdout, /The ivLyrics update failed\. Details: .*updater\.log/, result.stdout + result.stderr);
+    assert.match(result.stdout, /waited 1/);
+});
+
 test('the Unix updater rejects an unsupported URI without invoking the installer', { skip: !canRun }, context => {
     const { result, environment } = runUnixProtocolFixture(context, false, 'https://example.test/');
     assert.equal(result.status, 1, result.stdout + result.stderr);
