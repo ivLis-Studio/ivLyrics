@@ -11,7 +11,8 @@ const VERSION_URLS = [
 ];
 const VERSION_REQUEST_TIMEOUT_MS = 8000;
 const VERSION_PATTERN = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
-const dismissalKey = version => `ivLyrics:update-dismissed:${version}`;
+const DISMISSAL_PREFIX = "ivLyrics:update-dismissed:";
+const dismissalKey = version => DISMISSAL_PREFIX + version;
 
 async function fetchVersionText(host, url) {
   const controller = new host.AbortController();
@@ -69,9 +70,12 @@ export function createAppUpdateMethods({ host, t, getStorage }) {
   const dismissedThisSession = new Set();
 
   function wasDismissed(version) {
-    if (dismissedThisSession.has(version)) return true;
+    // A mirror that lags behind can still offer a release from before the dismissed one.
+    const isDismissedBy = dismissed => VERSION_PATTERN.test(dismissed) && compareDottedVersions(dismissed, version) >= 0;
+    if ([...dismissedThisSession].some(isDismissedBy)) return true;
     try {
-      return !!getStorage().getItem(dismissalKey(version));
+      return !!getStorage().getItem(dismissalKey(version)) || Object.keys(host.localStorage ?? {})
+        .some(key => key.startsWith(DISMISSAL_PREFIX) && isDismissedBy(key.slice(DISMISSAL_PREFIX.length)));
     } catch {
       return false;
     }

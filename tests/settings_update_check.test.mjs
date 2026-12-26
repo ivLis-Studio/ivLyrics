@@ -281,6 +281,35 @@ test('a failed dismissal write still closes the dialog for this session', async 
   assert.equal(host.ivLyrics_updateInfo, null);
 });
 
+test('a lagging mirror does not bring back an older release after the newest one was dismissed', async () => {
+  let answers = { 'raw.githubusercontent.com': '7.2.3' };
+  const start = localStorage => {
+    const { updates, host } = updateService(async url => {
+      const version = answers[new URL(url).hostname];
+      if (!version) throw new TypeError('Failed to fetch');
+      return { ok: true, text: async () => version };
+    }, () => ({ getItem: key => localStorage[key] ?? null, setItem: (key, value) => { localStorage[key] = value; } }));
+    host.localStorage = localStorage;
+    return { updates, host };
+  };
+  const storage = {};
+  const first = start(storage);
+  await first.updates.showUpdateNotificationIfAvailable();
+  assert.equal(first.host.ivLyrics_updateInfo.latestVersion, '7.2.3');
+  first.updates.dismissUpdate('7.2.3');
+
+  answers = { 'cdn.jsdelivr.net': '7.2.2' };
+  await first.updates.showUpdateNotificationIfAvailable();
+  assert.equal(first.host.ivLyrics_updateInfo, null);
+  const restarted = start(storage);
+  assert.equal((await restarted.updates.showUpdateNotificationIfAvailable()).latestVersion, '7.2.2');
+  assert.equal(restarted.host.ivLyrics_updateInfo, undefined);
+
+  answers = { 'raw.githubusercontent.com': '7.2.4' };
+  await restarted.updates.showUpdateNotificationIfAvailable();
+  assert.equal(restarted.host.ivLyrics_updateInfo.latestVersion, '7.2.4');
+});
+
 test('route remounts wait for the same startup update check until it settles', async () => {
   const callbacks = [];
   const events = [];
