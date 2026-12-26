@@ -223,8 +223,11 @@ export const createStage = (react, {
 				setFonts((current) => ({ key: needsKey, epoch: current.epoch + 1 }));
 			});
 			const fontSet = document?.fonts;
-			const late = () => {
-				if (cancelled) return;
+			// Other text loads faces too (a translation in a font of its own arrives piece by piece):
+			// only the edit's own faces change how it is set.
+			const own = new Set(["Pretendard Variable", "Pretendard", ...[...needs.values()].map(({ spec }) => spec.load.family)]);
+			const late = (event) => {
+				if (cancelled || event?.fontfaces?.every((face) => !own.has(String(face.family).replace(/^["']|["']$/g, "")))) return;
 				measureRef.current = motionType?.createMeasurer?.(document) || null;
 				setFonts((current) => (current.key === needsKey ? { key: needsKey, epoch: current.epoch + 1 } : current));
 			};
