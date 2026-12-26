@@ -1,7 +1,7 @@
 const YOUTUBE_ID_PATTERNS = [
-  /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
-  /youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/,
-  /youtube\.com\/v\/([a-zA-Z0-9_-]{11})/,
+  // The video is not always the first parameter (?app=desktop&v=…, ?list=…&v=…).
+  /youtube\.com\/watch\?(?:[^#\s]*&)?v=([a-zA-Z0-9_-]{11})/,
+  /(?:youtu\.be|youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v))\/([a-zA-Z0-9_-]{11})/,
 ];
 
 /**

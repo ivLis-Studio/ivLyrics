@@ -5,7 +5,7 @@ import { createCommunityVideoSubmissionForm } from "../src/features/video/commun
 import { createCommunityVideoService } from "../src/features/video/communityVideoService.mjs";
 import { createCommunityVideoList, normalizeCommunityVideoList } from "../src/features/video/communityVideoList.mjs";
 import { createCommunityVideoSelectionRequest } from "../src/features/video/communityVideoSelection.mjs";
-import { createYouTubeVideoMetadata } from "../src/features/video/youtubeVideoMetadata.mjs";
+import { createYouTubeVideoMetadata, extractYouTubeVideoId } from "../src/features/video/youtubeVideoMetadata.mjs";
 
 test("a list refresh keeps votes and deletions that completed after it started", async () => {
   const entries = [{ id: 1, userVote: null }, { id: 2, userVote: null }];
@@ -262,4 +262,19 @@ test("the preview of the video form follows the start time while it is typed", (
   const started = submitStartTime => elements(Form({ form: { submitStartTime, submitSkipSegments: [], formPreviewVideoId: firstId } }))
     .find(({ type }) => type === SimpleVideoPreview).props.startTime;
   assert.deepEqual(["", "1", "12", "12,", "12,5", "12.5", ".", "-", "abc"].map(started), [0, 1, 12, 12, 12.5, 12.5, 0, 0, 0]);
+});
+
+test("every address YouTube gives a video is accepted", () => {
+  const id = "dQw4w9WgXcQ";
+  for (const address of [
+    id, "https://www.youtube.com/watch?v=" + id, "https://www.youtube.com/watch?v=" + id + "&t=42s", "youtu.be/" + id,
+    "https://youtu.be/" + id + "?si=share", "https://m.youtube.com/watch?app=desktop&v=" + id,
+    "https://www.youtube.com/watch?list=PL123&index=2&v=" + id + "&t=1", "https://music.youtube.com/watch?v=" + id + "&list=RD1",
+    "https://www.youtube.com/shorts/" + id, "https://www.youtube.com/live/" + id + "?feature=share", "https://www.youtube.com/v/" + id,
+    "https://www.youtube.com/embed/" + id, "https://www.youtube-nocookie.com/embed/" + id,
+  ]) assert.equal(extractYouTubeVideoId(address), id, address);
+  for (const address of [
+    "", null, "https://www.youtube.com/", "https://www.youtube.com/playlist?list=PL12345678901", "https://www.youtube.com/watch?v=short",
+    "https://www.youtube.com/@channel/videos", "https://example.com/watch?v=" + id, "https://www.youtube.com/watch?list=PL1#v=" + id,
+  ]) assert.equal(extractYouTubeVideoId(address), null, address);
 });
