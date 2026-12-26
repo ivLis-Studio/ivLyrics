@@ -41,14 +41,24 @@ export function createUpdateBanner({ react, host, document, readSetting, transla
       const modal = modalRef.current;
       if (!modal) return undefined;
 
+      // Settings and other ivLyrics dialogs open above this one. While one of them
+      // covers it, the keyboard belongs to the dialog that the user can see.
+      const isCovered = () => {
+        const { left, top, width, height } = modal.getBoundingClientRect();
+        const front = document.elementFromPoint(left + width / 2, top + height / 2);
+        return front !== null && !modal.contains(front);
+      };
+
       const handleKeydown = (event) => {
+        if ((event.key !== "Escape" && event.key !== "Tab") || isCovered()) return;
         if (event.key === "Escape") {
           event.preventDefault();
           onDismissRef.current?.();
           return;
         }
 
-        if (event.key !== "Tab") return;
+        // The dialog above can have closed and left the focus on the page.
+        if (!modal.contains(document.activeElement)) modal.focus();
         // The dialog itself takes the initial focus, so Tab cycles from it too.
         cycleDialogTabFocus(event, document.activeElement, getNotificationFocusableElements(modal), {
           fallback: modal, containerEdge: modal,
@@ -56,13 +66,17 @@ export function createUpdateBanner({ react, host, document, readSetting, transla
       };
 
       document.addEventListener("keydown", handleKeydown);
-      const focusFrame = host.requestAnimationFrame(() => modal.focus());
+      const focusFrame = host.requestAnimationFrame(() => {
+        if (!isCovered()) modal.focus();
+      });
 
       return () => {
         host.cancelAnimationFrame(focusFrame);
         document.removeEventListener("keydown", handleKeydown);
         const previouslyFocused = previouslyFocusedRef.current;
-        if (previouslyFocused instanceof host.HTMLElement && document.contains(previouslyFocused)) {
+        const focused = document.activeElement;
+        const focusIsFree = !focused || focused === document.body || modal.contains(focused);
+        if (focusIsFree && previouslyFocused instanceof host.HTMLElement && document.contains(previouslyFocused)) {
           previouslyFocused.focus();
         }
       };
