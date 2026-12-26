@@ -187,6 +187,28 @@ test("the lyric clock reads 200 ms ahead only while pronunciation first is shown
 	assert.equal(api.getLeadMs(), 0, "pronunciation is not shown first");
 });
 
+test("choosing a lyric line plays the place where this song has it", () => {
+	const pages = readFileSync(new URL("../src/lyrics/Pages.js", import.meta.url), "utf8");
+	assert.match(pages, /seek: position => Spicetify\.Player\.seek\(lyricsViewClock\.getTrackPosition\(position\)\)/);
+	let position = 0;
+	const clock = createLyricsViewClock({
+		getSafePlayerProgress: () => position, getSnapshot: () => ({ position, isPlaying: false }),
+		getDelay: () => 0, getPronunciationLead: () => 200, readGlobalOffset: () => 0,
+	});
+	for (const offset of [0, 1300, -2500]) {
+		clock.updateOffsets(offset, 0);
+		position = clock.getTrackPosition(12_000);
+		assert.equal(position, 12_000 - offset);
+		assert.equal(clock.getDiscretePosition(offset, 0), 12_200, "the line is current, with the usual lead");
+	}
+	// The offset for all songs stands for a late sound output. The first
+	// syllable is still played, and the line follows when it is heard.
+	clock.updateOffsets(0, -300);
+	assert.equal(clock.getTrackPosition(12_000), 12_000);
+	clock.updateOffsets(1300, 0);
+	for (const early of [0, 900, 1300, 1301]) assert.equal(clock.getTrackPosition(early), 0, "Spotify reads 1 as the end of the song");
+});
+
 test("the page and panel clocks add the lead outside the sync offsets", () => {
 	const pages = readFileSync(new URL("../src/lyrics/Pages.js", import.meta.url), "utf8");
 	const panel = readFileSync(new URL("../src/lyrics/createNowPlayingLyricsView.mjs", import.meta.url), "utf8");

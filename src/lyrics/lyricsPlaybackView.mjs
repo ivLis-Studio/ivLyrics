@@ -37,6 +37,15 @@ export function createLyricsViewClock({
             return getFrameAlignedPlayerPosition(frameTime) + getDelay() + trackOffset + globalOffset + getPronunciationLead();
         },
 
+        // Where a lyric time is heard in the current song. The offset for all
+        // songs only makes up for this device's sound output, so it stays out
+        // and playback starts with the first syllable.
+        getTrackPosition(lyricTime) {
+            const position = lyricTime - getDelay() - trackOffset;
+            // Spotify reads values up to 1 as a share of the song.
+            return position > 1 ? position : 0;
+        },
+
         updateOffsets(track, global) {
             trackOffset = track;
             globalOffset = global;

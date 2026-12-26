@@ -407,7 +407,7 @@ export function createLyricsRenderer({
 		prefersReducedLyricsMotion,
 		supportsScale: () => typeof CSS !== "undefined" && CSS.supports?.("scale", "1"),
 		clearPlaybackCorrection: () => getPagePlaybackPosition(window)?.clearSafePlayerProgressCorrection?.(),
-		seek: position => Spicetify.Player.seek(position),
+		seek: position => Spicetify.Player.seek(lyricsViewClock.getTrackPosition(position)),
 		copy: text => Spicetify.Platform.ClipboardAPI.copy(text),
 		notifySuccess: key => getToast().success(I18n.t(key)),
 		notifyError: key => getToast().error(I18n.t(key)),
