@@ -5,6 +5,7 @@ import { DATABASE_BACKUP_RECEIPT_KEY } from "#ivlyrics/core/indexedDbBackupRecei
 import { createIndexedDbBackupJournal } from "#ivlyrics/core/indexedDbBackupJournal.mjs";
 import { createSettingsStorage } from "#ivlyrics/core/createSettingsStorage.mjs";
 import { createSelectedVideoStore } from "#ivlyrics/features/video/selectedVideoStore.mjs";
+import { createStudyRepository } from "#ivlyrics/features/learning/studyRepository.mjs";
 import { runIdbTransaction } from "#ivlyrics/core/indexedDbTransaction.mjs";
 import {
   createTrackSyncOffsetStore, migrateTrackSyncOffsets, TRACK_SYNC_IMPORT_RECEIPT_KEY,
@@ -215,6 +216,33 @@ test("legacy backup opens the current cache layout, includes overrides, and reta
   assert.equal(exported.ivLyricsCache.metadata[0].value.data.title, "Original");
   assert.equal(exported["ivLyrics-provider-db"]["track-lyrics-provider-overrides"][0].value, "lrclib");
   assert.equal((await h.video.getSelectedVideo(track)).youtubeVideoId, "fixture-video");
+});
+
+test("a backup moves lessons, quiz answers and saved words, and an older file leaves them alone", async () => {
+  const pack = { cacheKey: "lesson", trackId: "fixture", trackUri: track, updatedAt: 5, lines: [], quizRevision: "r1",
+    quiz: [{ id: "q", question: "First?", choices: ["A", "B"], answerIndex: 1 }] };
+  const word = { id: "word", expression: "例", trackId: "fixture" };
+  const answers = { 0: { choiceIndex: 1, correct: true } };
+  const rows = { studyPacks: [{ key: "lesson", value: pack }], wordbook: [{ key: "word", value: word }],
+    progress: [{ key: "lesson", value: { cacheKey: "lesson", trackId: "fixture", quizRevision: "r1", answers } }] };
+  const old = fixture();
+  await old.backup.importAllDBs({ ...cache("Original"), ivLyricsLearningMode: rows });
+  const file = JSON.parse(JSON.stringify(await old.backup.exportAllDBs()));
+
+  const h = fixture();
+  await h.backup.importAllDBs(file);
+  const study = createStudyRepository(() => h.indexedDB);
+  const session = await study.readStudySession("lesson");
+  assert.deepEqual([session.pack.quiz[0].question, session.answers], ["First?", answers]);
+  assert.deepEqual(await study.dbGetAll("wordbook"), [word]);
+  assert.deepEqual((await study.dbGetAll("studyPacks")).map(({ cacheKey }) => cacheKey), ["lesson"], "no receipt of the import stays behind");
+
+  const { ivLyricsLearningMode, ...olderFile } = file;
+  await h.backup.importAllDBs(olderFile);
+  assert.deepEqual(await study.dbGetAll("wordbook"), [word]);
+  await assert.rejects(h.backup.importAllDBs({ ...olderFile, ivLyricsLearningMode: { wordbook: [{ key: "a", value: { id: "b" } }] } }),
+    /Invalid record key for ivLyricsLearningMode\/wordbook/);
+  assert.deepEqual(await study.dbGetAll("wordbook"), [word]);
 });
 
 test("a version-one video store created by the old backup manager can save and retime selections", async () => {

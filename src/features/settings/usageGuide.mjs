@@ -853,7 +853,7 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
     access: ["[[menu.settings]] › [[tabs.advanced]]"],
     steps: [
       "[[settingsAdvanced.exportImport.export.label]] saves your settings to a file; [[settingsAdvanced.exportImport.import.label]] loads one and reloads ivLyrics.",
-      "[[settingsAdvanced.dbExportImport.export.label]] and [[settingsAdvanced.dbExportImport.import.label]] do the same for stored data: lyrics and translation cache, chosen videos and per-song choices.",
+      "[[settingsAdvanced.dbExportImport.export.label]] and [[settingsAdvanced.dbExportImport.import.label]] do the same for stored data: lyrics and translation cache, chosen videos, per-song choices, and lessons and saved words of the AI learning mode.",
       "[[settingsAdvanced.settingsPresets.title]]: name a preset, click [[settingsAdvanced.settingsPresets.saveCurrent]], and [[settingsAdvanced.settingsPresets.apply]] it later.",
       "[[settingsAdvanced.cloudSync.title]] (signed-in monthly supporters): [[settingsAdvanced.cloudSync.upload]] on one PC, then [[settingsAdvanced.cloudSync.refresh]] and [[settingsAdvanced.cloudSync.download]] on the other.",
       "[[settingsAdvanced.resetSettings.reset.label]] › [[settingsAdvanced.resetSettings.reset.button]] restores every setting to its default after a confirmation.",

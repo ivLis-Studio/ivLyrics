@@ -1,10 +1,33 @@
-import { awaitIdbRequest, runIdbTransaction } from "../../core/indexedDbTransaction.mjs";
+import { awaitIdbRequest, openIdbDatabase, runIdbTransaction } from "../../core/indexedDbTransaction.mjs";
 import { hashValue } from "./studyIdentity.mjs";
 import { prepareStudyPackForDisplay } from "./studyPack.mjs";
 
 const DB_NAME = "ivLyricsLearningMode";
 const DB_VERSION = 1;
 const SESSION_STORES = ["studyPacks", "progress"];
+// A restore keeps its receipt in the first store. The receipt has an "id" of
+// its own, which is the key of "wordbook", so that store cannot be first.
+export const STUDY_DATABASE = Object.freeze({ name: DB_NAME, stores: Object.freeze(["studyPacks", "progress", "wordbook"]) });
+
+function createStudyStores(db) {
+    if (!db.objectStoreNames.contains("studyPacks")) {
+        const store = db.createObjectStore("studyPacks", { keyPath: "cacheKey" });
+        store.createIndex("trackId", "trackId", { unique: false });
+        store.createIndex("updatedAt", "updatedAt", { unique: false });
+    }
+    if (!db.objectStoreNames.contains("wordbook")) {
+        const store = db.createObjectStore("wordbook", { keyPath: "id" });
+        store.createIndex("trackId", "trackId", { unique: false });
+        store.createIndex("expression", "expression", { unique: false });
+    }
+    if (!db.objectStoreNames.contains("progress")) {
+        const store = db.createObjectStore("progress", { keyPath: "cacheKey" });
+        store.createIndex("trackId", "trackId", { unique: false });
+        store.createIndex("updatedAt", "updatedAt", { unique: false });
+    }
+}
+
+export const openStudyDatabase = indexedDB => openIdbDatabase(indexedDB, DB_NAME, DB_VERSION, createStudyStores);
 
 function quizRevisionOf(pack) {
     if (pack.quizRevision) return pack.quizRevision;
@@ -36,24 +59,7 @@ export function createStudyRepository(getIndexedDB) {
         const opening = new Promise((resolve, reject) => {
             const request = getIndexedDB().open(DB_NAME, DB_VERSION);
 
-            request.onupgradeneeded = () => {
-                const db = request.result;
-                if (!db.objectStoreNames.contains("studyPacks")) {
-                    const store = db.createObjectStore("studyPacks", { keyPath: "cacheKey" });
-                    store.createIndex("trackId", "trackId", { unique: false });
-                    store.createIndex("updatedAt", "updatedAt", { unique: false });
-                }
-                if (!db.objectStoreNames.contains("wordbook")) {
-                    const store = db.createObjectStore("wordbook", { keyPath: "id" });
-                    store.createIndex("trackId", "trackId", { unique: false });
-                    store.createIndex("expression", "expression", { unique: false });
-                }
-                if (!db.objectStoreNames.contains("progress")) {
-                    const store = db.createObjectStore("progress", { keyPath: "cacheKey" });
-                    store.createIndex("trackId", "trackId", { unique: false });
-                    store.createIndex("updatedAt", "updatedAt", { unique: false });
-                }
-            };
+            request.onupgradeneeded = () => createStudyStores(request.result);
 
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);

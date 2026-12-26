@@ -11,6 +11,7 @@ import { recoverBackupStores, replaceBackupStores, rollbackBackupReceipt, scanBa
 import { clearBackupReceipt, DATABASE_BACKUP_RECEIPT_KEY, readBackupReceipt } from "./indexedDbBackupReceipt.mjs";
 import { createIndexedDbBackupJournal } from "./indexedDbBackupJournal.mjs";
 import { redactLyricsCacheDataForPersistence } from "../lyrics/lyricsCachePrivacy.mjs";
+import { STUDY_DATABASE, openStudyDatabase } from "../features/learning/studyRepository.mjs";
 import { SELECTED_VIDEO_DATABASE, openSelectedVideoDatabase } from "../features/video/selectedVideoStore.mjs";
 import {
   isPrivateTrackSyncOffsetKey, normalizeTrackSyncOffsets, readLegacyTrackSyncOffsets,
@@ -31,6 +32,7 @@ const DATABASES = [
     name: SELECTED_VIDEO_DATABASE.name, stores: [SELECTED_VIDEO_DATABASE.storeName],
     open: openSelectedVideoDatabase,
   },
+  { name: STUDY_DATABASE.name, stores: STUDY_DATABASE.stores, open: openStudyDatabase },
 ];
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
