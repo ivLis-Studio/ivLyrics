@@ -23,7 +23,20 @@ export const collectSyncCreatorLineTimes = (line) => {
 	return times;
 };
 
-export function shiftSyncCreatorGlobalTiming(prev, deltaMs) {
+// The whole song moves together, so its earliest mark limits an earlier shift.
+export function boundSyncCreatorGlobalOffset(data, deltaMs) {
+	if (deltaMs >= 0) return deltaMs;
+	let firstTime = Infinity;
+	for (const line of data?.lines || []) {
+		for (const time of collectSyncCreatorLineTimes(line)) firstTime = Math.min(firstTime, time);
+	}
+	if (!Number.isFinite(firstTime)) return deltaMs;
+	return Math.max(deltaMs, -Math.max(0, Math.round(firstTime * 1000))) || 0;
+}
+
+export function shiftSyncCreatorGlobalTiming(prev, requestedDeltaMs) {
+	const deltaMs = boundSyncCreatorGlobalOffset(prev, requestedDeltaMs);
+	if (!deltaMs) return prev;
 	const deltaSec = deltaMs / 1000;
 	const shiftHeldEnd = (target) => (isFiniteSyncCreatorTime(target?.lastCharEnd)
 		? { lastCharEnd: Math.round((target.lastCharEnd + deltaSec) * 1000) / 1000 }

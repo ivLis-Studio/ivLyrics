@@ -1,5 +1,6 @@
 import {
-	readSyncCreatorOffsetPart, shiftSyncCreatorGlobalTiming, shiftSyncCreatorSelectedTiming, shiftSyncCreatorLineTiming,
+	boundSyncCreatorGlobalOffset, readSyncCreatorOffsetPart,
+	shiftSyncCreatorGlobalTiming, shiftSyncCreatorSelectedTiming, shiftSyncCreatorLineTiming,
 } from './syncCreatorOffsetTiming.mjs';
 import { isFiniteSyncCreatorTime } from './timingGranularity.mjs';
 
@@ -14,10 +15,12 @@ export function useSyncCreatorOffsetActions({
 
 	const adjustGlobalOffset = useCallback((deltaMs) => {
 		if (!canStartOperation()) return;
+		const appliedMs = boundSyncCreatorGlobalOffset(syncData, deltaMs);
+		if (!appliedMs) return;
 		claimSessionForLocalEditing();
-		setSyncData(prev => shiftSyncCreatorGlobalTiming(prev, deltaMs));
-		setGlobalOffset(prev => prev + deltaMs);
-	}, [canStartOperation, claimSessionForLocalEditing, setSyncData, setGlobalOffset]);
+		setSyncData(prev => shiftSyncCreatorGlobalTiming(prev, appliedMs));
+		setGlobalOffset(prev => prev + appliedMs);
+	}, [canStartOperation, claimSessionForLocalEditing, syncData, setSyncData, setGlobalOffset]);
 
 	const adjustCurrentLineOffset = useCallback((deltaMs) => {
 		if (!canStartOperation()) return;

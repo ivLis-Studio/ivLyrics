@@ -11,9 +11,16 @@ export function buildSyncCreatorScoreSnapshot(data, {
 	));
 	const expanded = attachSelectedLrclibSource(raw);
 	if (!expanded) return null;
-	return compactSyncCreatorSyncData({
-		...expanded, ...(trackDurationMs > 0 ? { trackDurationMs } : {})
-	}, lyricsFullTextChars, lyricsLanguage || undefined);
+	try {
+		return compactSyncCreatorSyncData({
+			...expanded, ...(trackDurationMs > 0 ? { trackDurationMs } : {})
+		}, lyricsFullTextChars, lyricsLanguage || undefined);
+	} catch (error) {
+		// Work credit is optional. The editor stays open for a state that the
+		// v6 format cannot hold.
+		console.warn('[SyncDataCreator] The current state has no work snapshot:', error);
+		return null;
+	}
 }
 
 export function repairSyncCreatorScoreSnapshot(data, {

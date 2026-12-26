@@ -1,5 +1,6 @@
 import {
 	countSyncCreatorRangeChars, decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity,
+	roundSyncCreatorTime,
 } from './timingGranularity.mjs';
 import {
 	areSyncCreatorParallelRangesEqual, getSyncCreatorConcurrentParallelParts, preserveSyncCreatorParallelTimingRuns,
@@ -11,6 +12,35 @@ import {
 	splitSyncCreatorHiddenDelimitedParallelParts,
 } from './syncCreatorVocalRanges.mjs';
 import { createSyncCreatorVocalTemplates } from './syncCreatorVocalTemplates.mjs';
+
+// The editor and the v6 format work in milliseconds. Older documents can be finer.
+function decodeTimingMarks(target, expectedLength) {
+	const decoded = decodeSyncCreatorCompactTiming(target, expectedLength);
+	if (!decoded || typeof decoded !== 'object') return decoded;
+	const round = time => (isFiniteSyncCreatorTime(time) ? roundSyncCreatorTime(time) : time);
+	if (Array.isArray(decoded.chars)) decoded.chars = decoded.chars.map(round);
+	if (decoded.lastCharEnd !== undefined) decoded.lastCharEnd = round(decoded.lastCharEnd);
+	return decoded;
+}
+
+// Saved rows cover separate stretches of the lyrics in order. An older editor
+// could keep a source row next to the merged row that contains it. The row that
+// starts later keeps its own timing, and the other one keeps what is left.
+function separateSyncRows(lines, sliceSyncCreatorLineTiming) {
+	const isRow = line => Number.isInteger(line?.start) && Number.isInteger(line?.end) && line.end >= line.start;
+	if (!lines.every(isRow)) return lines;
+	const byStart = (left, right) => left.start - right.start || right.end - left.end;
+	const ordered = lines.every((line, index) => index === 0 || byStart(lines[index - 1], line) <= 0)
+		? lines : [...lines].sort(byStart);
+	if (ordered.every((line, index) => index === 0 || line.start > ordered[index - 1].end)) return ordered;
+	return ordered.reduce((rows, line) => [
+		...rows.flatMap(row => (row.end < line.start || row.start > line.end ? [row] : [
+			row.start < line.start ? sliceSyncCreatorLineTiming(row, row.start, line.start - 1, { keepParallel: true }) : null,
+			row.end > line.end ? sliceSyncCreatorLineTiming(row, line.end + 1, row.end, { keepParallel: true }) : null,
+		].filter(Boolean))),
+		line,
+	].sort(byStart), []);
+}
 
 function clipVocalDisplayRange(range, lineStart, charCount) {
 	const start = Math.max(lineStart, Number(range?.start));
@@ -93,7 +123,7 @@ export function createSyncCreatorVocalLayout({
 	getCodec, getSyncCreatorWordRanges, editingVersion,
 	normalizeSyncCreatorSpeaker, normalizeSyncCreatorKind, sanitizeSyncCreatorSpeakerColor,
 	sanitizeSyncCreatorSpeakerFallback, normalizeSyncCreatorStyleRanges,
-	resolveSyncCreatorParallelTemplateParts, projectSyncCreatorUnitLayout,
+	resolveSyncCreatorParallelTemplateParts, projectSyncCreatorUnitLayout, sliceSyncCreatorLineTiming,
 }) {
 	const sanitizeSpeakerInPlace = (target) => {
 		const sourceSpeaker = target.speaker;
@@ -128,17 +158,17 @@ export function createSyncCreatorVocalLayout({
 		if (data?.version === 6) data = getCodec().decode(data);
 		if (!data || !Array.isArray(data.lines)) return data;
 		let migratedParallelRanges = false;
-		const lines = data.lines.map((line) => {
+		const lines = separateSyncRows(data.lines.map((line) => {
 			const lineStart = Number(line?.start);
 			const lineEnd = Number(line?.end);
 			const expectedLineLength = Number.isInteger(lineStart) && Number.isInteger(lineEnd) && lineEnd >= lineStart
 				? lineEnd - lineStart + 1
 				: 0;
-			const nextLine = decodeSyncCreatorCompactTiming(line, expectedLineLength);
+			const nextLine = decodeTimingMarks(line, expectedLineLength);
 			if (nextLine.parallel && Array.isArray(nextLine.parallel.parts)) {
 				nextLine.parallel = {
 					...nextLine.parallel,
-					parts: nextLine.parallel.parts.map(part => decodeSyncCreatorCompactTiming(
+					parts: nextLine.parallel.parts.map(part => decodeTimingMarks(
 						part,
 						countSyncCreatorRangeChars(part?.ranges)
 					))
@@ -165,7 +195,7 @@ export function createSyncCreatorVocalLayout({
 				delete nextLine.styleRanges;
 			}
 			return repairSyncCreatorLineCharsFromParallel(nextLine);
-		});
+		}), sliceSyncCreatorLineTiming);
 		const hasParallelLines = lines.some(line => Array.isArray(line?.parallel?.parts) && line.parallel.parts.length > 1);
 		const hasInlineStyleRanges = lines.some(line => Array.isArray(line?.styleRanges) && line.styleRanges.length > 0);
 		const version = Number(data.version);

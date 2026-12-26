@@ -257,7 +257,7 @@ export function createSyncDataCreator({
 		getCodec: readSyncCreatorCodec, getSyncCreatorWordRanges, editingVersion: SYNC_CREATOR_SYNC_DATA_VERSION,
 		normalizeSyncCreatorSpeaker, normalizeSyncCreatorKind, sanitizeSyncCreatorSpeakerColor,
 		sanitizeSyncCreatorSpeakerFallback, normalizeSyncCreatorStyleRanges,
-		resolveSyncCreatorParallelTemplateParts, projectSyncCreatorUnitLayout,
+		resolveSyncCreatorParallelTemplateParts, projectSyncCreatorUnitLayout, sliceSyncCreatorLineTiming,
 	});
 
 	const {
