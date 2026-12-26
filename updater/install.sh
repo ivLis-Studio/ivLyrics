@@ -494,7 +494,9 @@ set_ivlyrics_registration() {
 
 apply_spicetify() {
     local log_file="$INSTALL_LOCK/apply.log"
-    spicetify apply 2>&1 | tee "$log_file"
+    # On Linux this starts Spotify, which would keep the installer guard locked
+    # for as long as it runs if it inherited the descriptor.
+    spicetify apply 8>&- 2>&1 | tee "$log_file"
     local -a pipeline_status=("${PIPESTATUS[@]}")
     # Spicetify can skip a custom app and still report success.
     [ "${pipeline_status[0]}" -eq 0 ] && [ "${pipeline_status[1]}" -eq 0 ] &&
@@ -647,10 +649,8 @@ INSTALL_TRANSACTION="$INSTALL_LOCK/transaction"
 FINAL_APP_DIR="$TARGET_DIR/$FINAL_APP_NAME"
 lock_installer_guard
 guard_status=$?
-if [ "$guard_status" -ne 0 ] && [ "$guard_status" -ne 2 ]; then
-    print_substep "Another installation or removal may be in progress at $INSTALL_LOCK." "error"
-    exit 1
-fi
+# A running installer also has the lock directory. A guard without one is held by
+# a Spotify that an earlier installer started, and mkdir is enough to take over.
 if ! mkdir -- "$INSTALL_LOCK"; then
     if [ "$guard_status" -ne 0 ] || [ -L "$INSTALL_LOCK" ] || [ ! -f "$INSTALL_LOCK/installer-v1" ]; then
         print_substep "Another installation or removal may be in progress at $INSTALL_LOCK." "error"
@@ -883,6 +883,7 @@ fi
 
 previous_custom_apps=$(read_spicetify_apps) || exit 1
 close_spotify || exit 1
+[ "$guard_status" -eq 0 ] || lock_installer_guard
 
 begin_installation "$previous_custom_apps" "$EXTRACTED_DIR" || exit 1
 if app_path_exists "$FINAL_APP_DIR"; then

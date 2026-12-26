@@ -179,6 +179,11 @@ case "$*" in
             printf 'success  Refreshed custom apps\n'
             exit 0
         fi
+        if [ "$IVL_TEST_SPOTIFY_STAYS_OPEN" = true ]; then
+            # Like exec.Command(...).Start() in the Spicetify CLI on Linux.
+            /bin/sleep 60 </dev/null >/dev/null 2>&1 &
+            printf '%s\n' "$!" > "$IVL_TEST_ROOT/spotify-pid"
+        fi
         printf 'error  Custom app "other" not found\n' >&2
         [ "$version" != "$IVL_TEST_APPLY_FAIL" ]
         ;;
@@ -907,6 +912,37 @@ select(undef, undef, undef, 0.15);
         assert.equal(result.status, 0, result.stdout + result.stderr);
         assert.equal(readFileSync(join(fx.app, 'version.txt'), 'utf8').trim(), latest);
     });
+
+test('the Spotify that Spicetify starts does not keep the Unix installer locked', { skip: !canHoldInstallerGuard }, context => {
+    const fx = installerFixture(context);
+    const installed = fx.run([], { IVL_TEST_SPOTIFY_STAYS_OPEN: 'true' });
+    const spotify = Number(readFileSync(join(fx.root, 'spotify-pid'), 'utf8'));
+    context.after(() => process.kill(spotify, 'SIGKILL'));
+    assert.equal(installed.status, 0, installed.stdout + installed.stderr);
+    const guard = spawnSync('perl', ['-e', 'use Fcntl qw(LOCK_EX LOCK_NB); open my $guard, ">>", $ARGV[0] or exit 2; exit(flock($guard, LOCK_EX | LOCK_NB) ? 0 : 1)',
+        join(fx.apps, '.ivLyrics-install.guard')]);
+    assert.equal(guard.status, 0, 'the running Spotify holds the installer guard');
+    const repeated = fx.run(['--force']);
+    assert.equal(repeated.status, 0, repeated.stdout + repeated.stderr);
+});
+
+test('a guard inherited by the running Spotify does not stop a Unix upgrade', { skip: !canHoldInstallerGuard }, async context => {
+    const fx = installerFixture(context);
+    const holder = spawn('perl', ['-e', String.raw`
+use Fcntl qw(LOCK_EX);
+open my $guard, ">>", $ARGV[0] or die "Cannot open guard: $!";
+flock($guard, LOCK_EX) or die "Cannot acquire guard: $!";
+$| = 1;
+print "locked\n";
+sleep 60;
+`, join(fx.apps, '.ivLyrics-install.guard')], { stdio: ['ignore', 'pipe', 'inherit'] });
+    context.after(() => holder.kill('SIGKILL'));
+    await once(holder.stdout, 'data');
+    const result = fx.run();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(readFileSync(join(fx.app, 'version.txt'), 'utf8').trim(), latest);
+    assert.equal(existsSync(join(fx.apps, '.ivLyrics-install.lock')), false);
+});
 
 for (const installedVersion of [previous, null]) {
     test(`a killed Unix ${installedVersion ? 'upgrade' : 'first install'} is recovered on the next launch while offline`,
