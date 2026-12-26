@@ -36,7 +36,7 @@ export function startYouTubeBackgroundPlayer({
             captionDisableTimers.push(timer);
         });
     };
-    const failPlayerLifecycle = (error) => {
+    const failPlayerLifecycle = (error, code) => {
         if (!isActive() || (ownedPlayer && playerRef.current !== ownedPlayer)) return;
         playerLifecycleFailed = true;
         clearTimers();
@@ -47,7 +47,7 @@ export function startYouTubeBackgroundPlayer({
         setIsPlayerReady(false);
         youtubeHoldStateRef.current.isHolding = false;
         youtubeHoldStateRef.current.primePending = false;
-        showError();
+        showError(code);
     };
     const markPlayerReady = (player) => {
         if (!isActive() || !player
@@ -111,7 +111,7 @@ export function startYouTubeBackgroundPlayer({
                         event.target.playVideo();
                     },
                     onError: (event) => {
-                        failPlayerLifecycle(new Error(`YouTube player error: ${event?.data ?? "unknown"}`));
+                        failPlayerLifecycle(new Error(`YouTube player error: ${event?.data ?? "unknown"}`), event?.data);
                     },
                     onStateChange: (event) => {
                         if (!isActive() || (ownedPlayer && ownedPlayer !== event?.target)) return;

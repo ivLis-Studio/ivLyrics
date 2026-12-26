@@ -1,9 +1,14 @@
 import { getCommunityVideoSelectionInfo } from "./communityVideoSelection.mjs";
 import { VideoMatch } from "./VideoMatch.js";
 
+// YouTube's codes for a removed or private video (100) and for one that may not
+// be shown on other pages (101, 150). They stay that way for every play.
+const REFUSED_VIDEO_CODES = new Set([100, 101, 150]);
+
 export function createVideoMatchSession({ normalizeIsrc }) {
-    // Videos rejected for a track during this session (found to be another song
-    // once their length was known), so a reload picks a different candidate.
+    // Videos rejected for a track during this session (refused by YouTube, or
+    // found to be another song once their length was known), so a reload picks
+    // a different candidate.
     const videoMatchRejections = new Map();
     const VIDEO_MATCH_REJECTION_LIMIT = 200;
     const getRejectedVideoIds = (trackUri) => videoMatchRejections.get(trackUri) || null;
@@ -17,6 +22,11 @@ export function createVideoMatchSession({ normalizeIsrc }) {
         if (videoMatchRejections.size > VIDEO_MATCH_REJECTION_LIMIT) {
             videoMatchRejections.delete(videoMatchRejections.keys().next().value);
         }
+    };
+    const rejectRefusedVideo = (trackUri, videoId, errorCode) => {
+        if (!REFUSED_VIDEO_CODES.has(errorCode)) return false;
+        rejectVideoForTrack(trackUri, videoId);
+        return true;
     };
 
     const describeVideoForMatch = (videoInfo, durationSeconds = 0) => ({
@@ -35,7 +45,7 @@ export function createVideoMatchSession({ normalizeIsrc }) {
         rejectedIds: getRejectedVideoIds(trackUri),
     });
 
-    return { isRejectedVideoForTrack, rejectVideoForTrack, describeVideoForMatch, pickVideoForTrack };
+    return { isRejectedVideoForTrack, rejectVideoForTrack, rejectRefusedVideo, describeVideoForMatch, pickVideoForTrack };
 }
 
 // Server pick first, then the community alternatives it returned.

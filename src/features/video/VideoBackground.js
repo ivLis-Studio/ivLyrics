@@ -336,7 +336,15 @@ export function createVideoBackground({
                 setIsPlayerReady, reportVideoBackgroundStatus: reportPlaybackStatus, settleYouTubeHoldPrime,
                 isCurrent: isPlaybackSourceCurrent,
                 readStartSeconds: () => planFirstVideoLoad(readFrame(), getVideoDriftState()),
-                showError: () => showPlaybackError(I18n.t("videoBackground.error")),
+                showError: code => {
+                    // The answer that named this video often holds another one.
+                    if (currentSelection?.kind === "auto" && isPlaybackSourceCurrent()
+                        && matchSession.rejectRefusedVideo(trackUri, videoInfo.youtubeVideoId, code)) {
+                        setVideoLoadRevision(revision => revision + 1);
+                        return;
+                    }
+                    showPlaybackError(I18n.t("videoBackground.error"));
+                },
             });
         }, [useHelper, videoInfo, readFrame, reportPlaybackStatus, showPlaybackError]);
 

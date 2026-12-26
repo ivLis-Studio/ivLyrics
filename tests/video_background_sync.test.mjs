@@ -609,7 +609,7 @@ test("a post-readiness YouTube error destroys its player and ignores late readin
         youtubeHoldStateRef: { current: { isHolding: false, primePending: false } },
         setIsPlayerReady: value => calls.push(["ready", value]),
         reportVideoBackgroundStatus: phase => calls.push(phase),
-        showError: () => calls.push("error"),
+        showError: code => calls.push(["error", code]),
         settleYouTubeHoldPrime() {},
         schedule(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
         cancel: id => timers.delete(id),
@@ -621,7 +621,7 @@ test("a post-readiness YouTube error destroys its player and ignores late readin
     stop();
     assert.equal(playerRef.current, null);
     assert.equal(timers.size, 0);
-    assert.deepEqual(calls, [["ready", true], "complete", "mute", "play", "destroy", ["ready", false], "error"]);
+    assert.deepEqual(calls, [["ready", true], "complete", "mute", "play", "destroy", ["ready", false], ["error", 150]]);
 });
 
 test("a hidden YouTube background waits for a visible readiness deadline and releases it on ready", () => {
