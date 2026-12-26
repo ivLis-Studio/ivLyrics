@@ -7,6 +7,8 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
     const readTrackUri = () => spotify.Player?.data?.item?.uri || "";
     const readLibrary = () => spotify.Platform?.LibraryAPI;
     const pendingLibraryWrites = new Map();
+    // Unmuting returns here: the last volume that was left set, without the steps on the way to zero.
+    let audibleVolume = 0.5;
 
     const ProgressBar = createFullscreenProgressBar({
         react, getPlayer: () => spotify.Player, getPlaybackPosition, getDocument, timers,
@@ -67,6 +69,7 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
             let lastVolume = -1;
             const updateVolume = () => {
                 const currentVolume = spotify.Player.getVolume?.() ?? 1;
+                if (currentVolume > 0 && volumeChangeTimeoutRef.current === null) audibleVolume = currentVolume;
                 if (currentVolume !== lastVolume) {
                     lastVolume = currentVolume;
                     setVolume(currentVolume);
@@ -152,11 +155,11 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
 
         const toggleMute = () => {
             if (isMuted || volume === 0) {
-                const newVol = 0.5;
-                spotify.Player.setVolume(newVol);
-                setVolume(newVol);
+                spotify.Player.setVolume(audibleVolume);
+                setVolume(audibleVolume);
                 setIsMuted(false);
             } else {
+                audibleVolume = volume;
                 spotify.Player.setVolume(0);
                 setVolume(0);
                 setIsMuted(true);

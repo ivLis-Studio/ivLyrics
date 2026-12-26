@@ -115,3 +115,42 @@ test("the wheel over the volume moves by distance, one step per notch of a mouse
     assert.deepEqual(calls(), [], "sideways movement changes nothing");
     assert.equal(column.scrolled, 0, "the column behind stays where it is");
 });
+
+test("unmuting returns to the volume from before", () => {
+    const { button, calls, drag, wait, wheel, player } = mountControls({ volume: 0.1 });
+    button("mute").props.onClick();
+    button("unmute").props.onClick();
+    assert.deepEqual(calls(), [0, 10]);
+
+    // Dragged to zero: the steps on the way there do not count.
+    for (const step of [0.08, 0.05, 0.01, 0]) drag(step);
+    wait(3000);
+    button("unmute").props.onClick();
+    assert.equal(calls().at(-1), 10);
+
+    drag(0.7);
+    button("mute").props.onClick();
+    button("unmute").props.onClick();
+    assert.equal(calls().at(-1), 70);
+    wait(1500);
+    for (let notch = 0; notch < 14; notch += 1) wheel(100, 300);
+    assert.equal(player.volume < 0.01, true);
+    player.volume = 0;
+    wait(1500);
+    button("unmute").props.onClick();
+    assert.equal(calls().at(-1), 70);
+
+    // Muted in Spotify's own bar.
+    player.volume = 0.3;
+    wait(1500);
+    player.volume = 0;
+    wait(500);
+    button("unmute").props.onClick();
+    assert.equal(calls().at(-1), 30);
+});
+
+test("unmuting picks half when no volume is known", () => {
+    const { button, calls } = mountControls({ volume: 0 });
+    button("unmute").props.onClick();
+    assert.deepEqual(calls(), [50]);
+});
