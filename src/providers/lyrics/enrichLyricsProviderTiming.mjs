@@ -2,9 +2,10 @@ import { LYRICS_TYPES, SYNC_DATA_RENDERER_VERSION, hasLyricsContent } from "./ly
 
 export function createLyricsProviderTimingEnrichment({ readLyricsService, readSyncDataService, readPseudoKaraoke }) {
     // The candidate loader owns the result passed to these three operations.
+    // Returns when the published sync was last changed, if it could be read.
     async function refreshContributorIdentity(result, providerId, info, { trackId, trackIsrc, isCurrent }) {
         const service = readSyncDataService();
-        if (!isCurrent() || !(trackId || trackIsrc) || !service?.getSyncData) return;
+        if (!isCurrent() || !(trackId || trackIsrc) || !service?.getSyncData) return null;
 
         try {
             const syncProvider = result.syncDataProvider || result.provider || providerId;
@@ -13,13 +14,15 @@ export function createLyricsProviderTimingEnrichment({ readLyricsService, readSy
                 isrc: trackIsrc,
                 forceContributorRefresh: true,
             });
-            if (!isCurrent() || !syncData) return;
+            if (!isCurrent() || !syncData) return null;
             if (Array.isArray(syncData.contributors)) result.contributors = syncData.contributors;
             result.syncType = syncData.syncType || result.syncType || 'unknown';
             result.syncPoints = Number(syncData.syncPoints ?? result.syncPoints ?? 2);
             result.syncTypeBreakdown = syncData.syncTypeBreakdown || result.syncTypeBreakdown || null;
+            return syncData.updatedAt ?? null;
         } catch (error) {
             if (isCurrent()) console.warn('[LyricsAddonManager] Failed to refresh contributor privacy metadata:', error);
+            return null;
         }
     }
 
@@ -62,6 +65,7 @@ export function createLyricsProviderTimingEnrichment({ readLyricsService, readSy
                 syncDataApplied: true,
                 syncDataProvider: syncProvider,
                 syncDataRendererVersion: SYNC_DATA_RENDERER_VERSION,
+                syncDataUpdatedAt: syncData.updatedAt ?? null,
                 syncType: syncData.syncType || 'unknown',
                 syncPoints: Number(syncData.syncPoints ?? 2),
                 syncTypeBreakdown: syncData.syncTypeBreakdown || null,

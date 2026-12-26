@@ -4,6 +4,7 @@ import { getLocalTrackUriFromCacheId, trackIdentity } from "../src/core/trackIde
 import { createLyricsProviderCandidateLoader } from "../src/providers/lyrics/loadLyricsProviderCandidate.mjs";
 import { recordMarketplaceLyricsCacheRevision } from "../src/features/marketplace/marketplaceRuntime.mjs";
 import { createPageLyricsCacheIdentity } from "../src/lyrics/pageLyricsCacheIdentity.mjs";
+import { SYNC_DATA_RENDERER_VERSION } from "../src/providers/lyrics/lyricsProviderTypes.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -272,6 +273,105 @@ test('the page keeps lyrics that were timed by the current sync renderer', async
     assert.equal(lyrics.syncDataApplied, true);
     assert.equal(isLyricsRenderCacheCurrent(lyrics), true);
     assert.equal(isLyricsRenderCacheCurrent({ ...lyrics, syncDataRendererVersion: '2026-10-16-manual-merge-groups-1' }), false);
+});
+
+function setupCorrectedSync({ cachedAt = 100, publishedAt = 200, getLyrics } = {}) {
+    const timedAt = startTime => [{ text: line.text, startTime, endTime: startTime + 2000, syllables: [{ text: line.text, startTime, endTime: startTime + 2000 }] }];
+    const contributors = [{ name: 'Anonymous', identityRedacted: true }];
+    const state = {
+        cached: { ...result(), provider: 'lrclib', uri: info.uri, karaoke: timedAt(1000), karaokeSource: 'sync-data', karaokeGranularity: 'character',
+            syncDataApplied: true, syncDataProvider: 'lrclib', syncDataRendererVersion: SYNC_DATA_RENDERER_VERSION, contributors,
+            ...(cachedAt ? { syncDataUpdatedAt: cachedAt } : {}) },
+        providerCalls: 0, syncRequests: 0, publishedAt,
+    };
+    const load = createLyricsProviderCandidateLoader({
+        readLyricsService: () => ({
+            getCachedLyrics: async () => structuredClone(state.cached),
+            cacheLyrics: async (_track, _provider, value) => { state.cached = structuredClone({ ...value, contributors }); },
+        }),
+        readSyncDataService: () => ({
+            async getSyncData() {
+                state.syncRequests++;
+                return { syncData: { version: 6 }, updatedAt: state.publishedAt, syncType: 'character', contributors: [{ name: 'Creator' }] };
+            },
+            applySyncDataToLyrics: () => state.fits === false ? null : timedAt(state.publishedAt * 10),
+        }),
+        readPseudoKaraoke: () => null,
+        normalizeProviderInstrumentalBreaks: value => ({ result: value, changed: false }),
+        readAddonDebug: () => null,
+        debug() {},
+    });
+    const provider = { id: 'lrclib', async getLyrics() {
+        state.providerCalls++;
+        return getLyrics ? getLyrics() : { ...result(), provider: 'lrclib', uri: info.uri };
+    } };
+    const context = { lyricsCacheId: 'track', trackId: 'track', trackIsrc: 'USAAA2600001', isCurrent: () => state.current !== false };
+    state.play = () => load(provider, info, context, { character: true, word: true, synced: true, unsynced: true }, () => false);
+    return state;
+}
+
+test('a corrected community sync replaces the timing of cached lyrics', async () => {
+    for (const cachedAt of [100, null]) {
+        const h = setupCorrectedSync({ cachedAt });
+        for (let play = 0; play < 2; play++) {
+            const { result: shown } = await h.play();
+            assert.equal(shown.karaoke[0].startTime, 2000);
+            assert.equal(shown.contributors[0].name, 'Creator');
+            assert.equal(h.cached.syncDataUpdatedAt, 200);
+            assert.equal(h.providerCalls, 1, 'the corrected entry is reused on the next play');
+        }
+    }
+
+    const unchanged = setupCorrectedSync({ publishedAt: 100 });
+    assert.equal((await unchanged.play()).result.karaoke[0].startTime, 1000);
+    assert.equal(unchanged.providerCalls, 0);
+    assert.equal(unchanged.syncRequests, 1);
+});
+
+test('cached timing stays when a corrected sync does not fit the current lyrics or they cannot be loaded', async () => {
+    const outdated = setupCorrectedSync();
+    outdated.fits = false;
+    const offline = setupCorrectedSync({ getLyrics: () => { throw new Error('offline'); } });
+    const missing = setupCorrectedSync({ getLyrics: () => ({ error: 'No lyrics' }) });
+    for (const h of [outdated, offline, missing]) {
+        for (let play = 0; play < 2; play++) {
+            const { result: shown } = await h.play();
+            assert.equal(shown.karaoke[0].startTime, 1000);
+            assert.equal(shown.contributors[0].name, 'Creator');
+        }
+        assert.equal(h.cached.syncDataUpdatedAt, 100);
+        assert.equal(h.providerCalls, 1, 'a session looks for the same correction once');
+    }
+});
+
+test('slow lyrics for a corrected sync do not hold back the cached timing', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const lyrics = deferred();
+    const h = setupCorrectedSync({ getLyrics: () => lyrics.promise });
+    const playing = h.play();
+    await flush();
+    assert.equal(h.providerCalls, 1);
+    t.mock.timers.tick(3000);
+    assert.equal((await playing).result.karaoke[0].startTime, 1000);
+
+    lyrics.resolve({ ...result(), provider: 'lrclib', uri: info.uri });
+    await flush();
+    assert.equal(h.cached.karaoke[0].startTime, 2000, 'the corrected timing is stored for a later start');
+});
+
+test('a correction interrupted by a song change is looked up again', async () => {
+    const lyrics = [deferred(), deferred()];
+    const h = setupCorrectedSync({ getLyrics: () => lyrics[h.providerCalls - 1].promise });
+    const skipped = h.play();
+    await flush();
+    h.current = false;
+    lyrics[0].resolve({ ...result(), provider: 'lrclib', uri: info.uri });
+    assert.equal(await skipped, null);
+    assert.equal(h.cached.syncDataUpdatedAt, 100);
+
+    h.current = true;
+    lyrics[1].resolve({ ...result(), provider: 'lrclib', uri: info.uri });
+    assert.equal((await h.play()).result.karaoke[0].startTime, 2000);
 });
 
 test('sync data from a retired lookup cannot apply timings or modify the shared provider result', async t => {

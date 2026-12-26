@@ -6,12 +6,31 @@ import { canApplyLrcRedWordTiming, normalizeLrcRedIsrc } from "./lrcRedWordTimin
 import { createLyricsProviderTimingEnrichment } from "./enrichLyricsProviderTiming.mjs";
 import { readMarketplaceLyricsCacheRevision } from "../../features/marketplace/marketplaceRuntime.mjs";
 
+const CORRECTED_TIMING_WAIT_MS = 3000;
+
 export function createLyricsProviderCandidateLoader({
     readLyricsService, readSyncDataService, readPseudoKaraoke,
     normalizeProviderInstrumentalBreaks, readAddonDebug, debug,
 }) {
     const { refreshContributorIdentity, applyRegisteredTiming, applyPseudoTiming } =
         createLyricsProviderTimingEnrichment({ readLyricsService, readSyncDataService, readPseudoKaraoke });
+
+    // Corrections that were looked up in this session, whether or not they fit.
+    const checkedCorrections = new Set();
+
+    // Cached lyrics hold the rows of the sync they were timed with, so a
+    // corrected sync needs the provider's own lines again. If these are slow,
+    // the cached timing plays now and the corrected one at a later start.
+    async function loadCorrectedTiming(load) {
+        let timer;
+        const deadline = new Promise(resolve => { timer = setTimeout(resolve, CORRECTED_TIMING_WAIT_MS, null); });
+        try {
+            const candidate = await Promise.race([load().catch(() => null), deadline]);
+            return candidate?.result.syncDataApplied ? candidate : null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
 
     // Fetches a provider result, preferring a still-valid cache entry over a
     // fresh provider.getLyrics() call. Mirrors the original try/finally: the
@@ -67,7 +86,9 @@ export function createLyricsProviderCandidateLoader({
     }
 
     return async function loadProviderCandidate(provider, info, context, typeSettings, isPseudoKaraokeResult) {
-        const { lyricsCacheId: playbackCacheId, trackId, trackIsrc, isCurrent = () => true, signal } = context;
+        const {
+            lyricsCacheId: playbackCacheId, trackId, trackIsrc, isCurrent = () => true, signal, correctsTiming = false,
+        } = context;
         // The editor must neither reuse playback-only mirror/local lyrics
         // nor replace those playback results with its official source.
         const lyricsCacheId = info?.lrclibOfficialOnly && provider.id === 'lrclib' ? null : playbackCacheId;
@@ -90,7 +111,9 @@ export function createLyricsProviderCandidateLoader({
         if (debugTiming) addonDebug.time('lyrics', `provider:${provider.id}`);
 
         const marketplaceRevision = readMarketplaceLyricsCacheRevision(provider);
-        const fetched = await resolveProviderResult(provider, info, lyricsCacheId, marketplaceRevision, debugTiming, { isCurrent, signal });
+        const fetched = await resolveProviderResult(
+            provider, info, correctsTiming ? null : lyricsCacheId, marketplaceRevision, debugTiming, { isCurrent, signal },
+        );
         if (!isCurrent()) return null;
         let result = fetched.result;
         const { cacheHit, providerFetched } = fetched;
@@ -110,8 +133,20 @@ export function createLyricsProviderCandidateLoader({
             && Array.isArray(result.contributors)
             && result.contributors.some(item => item?.identityRedacted === true);
         if (hasRedactedContributors) {
-            await refreshContributorIdentity(result, provider.id, info, timingContext);
+            const updatedAt = await refreshContributorIdentity(result, provider.id, info, timingContext);
             if (!isCurrent()) return null;
+            const correction = JSON.stringify([provider.id, lyricsCacheId, updatedAt]);
+            if (allowCharacter && updatedAt && updatedAt !== result.syncDataUpdatedAt && !checkedCorrections.has(correction)) {
+                checkedCorrections.add(correction);
+                const corrected = await loadCorrectedTiming(() => loadProviderCandidate(
+                    provider, info, { ...context, correctsTiming: true }, typeSettings, isPseudoKaraokeResult,
+                ));
+                if (!isCurrent()) {
+                    checkedCorrections.delete(correction);
+                    return null;
+                }
+                if (corrected) return corrected;
+            }
         }
 
         result = applyKaraokeGranularity(result);
@@ -200,6 +235,7 @@ export function createLyricsProviderCandidateLoader({
             && readLyricsService()?.cacheLyrics
             && !result.skipCache
             && shouldUpdateCache
+            && (!correctsTiming || result.syncDataApplied)
             && isCurrent()
         ) {
             const cachePayload = { ...result };
