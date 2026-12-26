@@ -22,6 +22,8 @@ export function createSyncCreatorPointerGestures({ document, gestureRef, suppres
 		const { clientX, clientY } = touch ?? event;
 		const index = context.getCharIndexFromPoint(clientX, clientY);
 		if (index == null || index < 0) return;
+		// The press keeps the focus where it is. A field or list would go on taking the recording keys.
+		document.activeElement?.blur?.();
 
 		if (selection) {
 			suppressContextMenuRef.current = false;

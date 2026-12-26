@@ -4,6 +4,7 @@ import { bindSyncCreatorRecordingShortcuts } from '#ivlyrics/features/sync/syncC
 import { createSyncCreatorShortcutSettings } from '#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs';
 import { renderSyncCreatorProgressPanel } from '#ivlyrics/features/sync/syncCreatorProgressPanels.mjs';
 import { useSyncCreatorDialogEscape } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
+import { renderSyncCreatorLineInspector } from '#ivlyrics/features/sync/syncCreatorStyleControls.mjs';
 import { useSyncCreatorLineActions } from '#ivlyrics/features/sync/syncCreatorLineActions.mjs';
 import { readSyncCreatorInputSeconds } from '#ivlyrics/features/sync/syncCreatorSeek.mjs';
 import { createSyncCreatorLyricDocument } from '#ivlyrics/features/sync/syncCreatorLyricText.mjs';
@@ -193,4 +194,32 @@ test('Escape closes an open dialog and leaves the editor alone', () => {
 	assert.deepEqual(closed, ['dialog']);
 	cleanup();
 	assert.equal(listeners.size, 0);
+});
+test('a press on the lyrics takes the keys back from a focused field', t => {
+	const h = createLockedEditor({ saved: [] });
+	t.after(h.dispose);
+	let blurred = 0;
+	h.context.document.activeElement = { blur: () => { blurred++; } };
+	h.pointerStart(5, { button: 0, clientX: -1, clientY: 0 });
+	h.pointerEvent('mouseup', 6, { button: 0, clientX: 0, clientY: 0 });
+	assert.equal(blurred, 1);
+});
+
+test('the list for all vocals does not keep the recording keys after a choice', () => {
+	const calls = [];
+	const createElement = (type, props, ...children) => ({ type, props, children });
+	const styles = new Proxy({}, { get: () => ({}) });
+	const vocalStyles = new Proxy({}, { get: () => () => ({}) });
+	const panel = renderSyncCreatorLineInspector({
+		react: { createElement }, i18n: { t: key => key }, styles, vocalStyles,
+		line: { trackId: 'fixture', currentLineStart: 0, currentLineMeta: { speaker: 'NORMAL', kind: 'vocal' }, lyricsLines: ['A'] },
+		selection: { mode: 'idle', currentLineStyleRanges: [], currentLineCharRefs: [], currentLineChars: ['A'] },
+		customSpeaker: { customSpeakerMetaMemoryRef: { current: new Map() } },
+		actions: { requestSongVocalSpeaker: speaker => calls.push(speaker) },
+	});
+	const find = node => (Array.isArray(node) ? node : [node]).flatMap(item => !item || typeof item !== 'object' ? []
+		: item.type === 'select' ? [item] : find(item.children ?? []));
+	const list = find(panel).at(-1);
+	list.props.onChange({ target: { value: 'DUET', blur: () => calls.push('blur') } });
+	assert.deepEqual(calls, ['DUET', 'blur']);
 });

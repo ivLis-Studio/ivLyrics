@@ -183,10 +183,14 @@ const renderBulkSpeakerControl = ({
 	react.createElement('select', {
 		style: { ...s.select, width: '100%' },
 		value: '',
-		onChange: (event) => requestSongVocalSpeaker(event.target.value, {
-			color: seedColor,
-			fallback: seedFallback
-		})
+		onChange: (event) => {
+			requestSongVocalSpeaker(event.target.value, {
+				color: seedColor,
+				fallback: seedFallback
+			});
+			// The arrow keys that record would otherwise assign another speaker to the whole song.
+			event.target.blur?.();
+		}
 	},
 		[
 			react.createElement('option', { key: 'placeholder', value: '', disabled: true }, I18n.t('syncCreator.bulkVocalPlaceholder') || 'Set speaker...'),
