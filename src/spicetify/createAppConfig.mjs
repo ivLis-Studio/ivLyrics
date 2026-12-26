@@ -376,7 +376,7 @@ export function createAppConfig({ storage, readI18n = () => undefined }) {
     // Context image setting
     "fullscreen-show-context-image": readFlag("fullscreen-show-context-image", true),
     // Info gap setting
-    "fullscreen-info-gap": readNumber("fullscreen-info-gap", 24),
+    "fullscreen-info-gap": readFiniteNumber("fullscreen-info-gap", 24, 0, 100),
     // Queue panel setting
     "fullscreen-show-queue": readFlag("fullscreen-show-queue", true),
 

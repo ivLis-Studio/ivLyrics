@@ -124,7 +124,7 @@ react.createElement(OptionList, {
               max: 50,
               step: 1,
               unit: "px",
-              defaultValue: getVisualSettings()["fullscreen-album-radius"] || 12,
+              defaultValue: getVisualSettings()["fullscreen-album-radius"] ?? 12,
             },
             {
               desc: t("settingsAdvanced.fullscreenMode.infoGap.desc"),

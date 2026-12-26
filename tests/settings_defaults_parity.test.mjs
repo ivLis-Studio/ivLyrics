@@ -129,3 +129,13 @@ test("video-stage lyric background opacity reloads numeric values including zero
     assert.equal(createAppConfig({ storage }).visual[setting], opacity, stored);
   }
 });
+
+test("the fullscreen info gap can be removed for good", () => {
+  const key = "ivLyrics:visual:fullscreen-info-gap";
+  for (const [stored, gap] of [["0", 0], ["40", 40], [null, 24], ["invalid", 24]]) {
+    const storage = {
+      get: (_key, fallback = true) => fallback, getItem: name => name === key ? stored : null, getPersisted: () => null, setItem() {},
+    };
+    assert.equal(createAppConfig({ storage }).visual["fullscreen-info-gap"], gap, stored);
+  }
+});
