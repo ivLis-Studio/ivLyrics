@@ -1,4 +1,4 @@
-import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
+import { isKeyboardShortcutComposition, isKeyForInput } from "../../core/keyboardShortcut.mjs";
 import { TRACK_SYNC_KEY_STEP_MS } from "../../core/trackSyncOffsetEdits.mjs";
 import { TRACK_SYNC_DECREASE_SHORTCUT } from "./fullscreenShortcutSettings.mjs";
 
@@ -29,10 +29,10 @@ const DIALOGS = [
     ".ivlyrics-study-panel",
 ].join(", ");
 
-function isEditableElement(element) {
+function isEditedWithKey(element, event) {
     const tag = element?.tagName?.toLowerCase();
     const role = element?.getAttribute?.("role");
-    return tag === "input" || tag === "textarea" || tag === "select"
+    return isKeyForInput(element, event) || tag === "textarea" || tag === "select"
         || element?.isContentEditable || role === "textbox" || role === "combobox"
         || !!element?.closest?.('[role="textbox"], [role="combobox"], .monaco-editor, .CodeMirror, .cm-editor');
 }
@@ -58,7 +58,7 @@ export function createFullscreenShortcutActions({
         return value === true || value === "true";
     };
     const ignoreShortcut = (event) => event.defaultPrevented || event.repeat || isKeyboardShortcutComposition(event)
-        || isEditableElement(event.composedPath?.()[0] ?? event.target) || isEditableElement(document.activeElement);
+        || isEditedWithKey(event.composedPath?.()[0] ?? event.target, event) || isEditedWithKey(document.activeElement, event);
     const isVisibleDialog = (element) => {
         if (!element) return false;
         if (typeof element.checkVisibility === "function") return element.checkVisibility({ checkVisibilityCSS: true });

@@ -67,6 +67,15 @@ export const isKeyboardShortcutComposition = event =>
   event.isComposing || event.keyCode === 229 || event.getModifierState?.("AltGraph")
     || COMPOSITION_KEYS.has(normalizeKey(event.key));
 
+const TEXTLESS_INPUTS = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
+const SLIDER_KEYS = new Set(["left", "right", "up", "down", "home", "end", "pageup", "pagedown"]);
+
+/** Whether a focused input uses this key itself. Sliders and buttons keep the focus after a click but take no text. */
+export function isKeyForInput(element, event) {
+  if (element?.tagName?.toLowerCase() !== "input") return false;
+  return !TEXTLESS_INPUTS.has(element.type) || (element.type === "range" && SLIDER_KEYS.has(normalizeKey(event.key)));
+}
+
 export function captureKeyboardShortcut(event) {
   if (!event || isKeyboardShortcutComposition(event)) return "";
   const key = event.code === "NumpadDivide" ? "numpaddivide" : normalizeKey(event.key);

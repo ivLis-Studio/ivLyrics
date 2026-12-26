@@ -412,6 +412,8 @@ test("bracket shortcuts ignore editors, composition, handled events and command 
     assert.equal(env.writes.length, 0);
     assert.equal(pressKey(env, "BracketRight").defaultPrevented, true); await flush();
     assert.equal(currentValue(pill), "5.100s");
+    assert.equal(pressKey(env, "BracketRight", { target: { tagName: "INPUT", type: "range" } }).defaultPrevented, true); await flush();
+    assert.equal(currentValue(pill), "5.200s", "a slider that kept the focus takes no brackets");
 });
 
 test("stale track/video handlers cannot write or share a replacement selection", async () => {

@@ -480,6 +480,28 @@ function trackSyncFixture({ readOffset } = {}) {
     return { ...h, uri, state, dataset, player, stored, offsets, updates, less, more };
 }
 
+test("shortcuts keep working while the volume slider has the focus", () => {
+    const h = startupFixture("/ivLyrics");
+    const page = h.window.lyricContainer = {
+        state: { isFullscreen: false },
+        toggleFullscreen() { this.state.isFullscreen = !this.state.isFullscreen; },
+        forceUpdate() {},
+    };
+    h.document.activeElement = { tagName: "INPUT", type: "range" };
+    assert.equal(h.press("F12"), true);
+    assert.equal(page.state.isFullscreen, true);
+    assert.equal(h.press("t"), true);
+    h.set("fullscreen-key", "ArrowLeft");
+    h.publish({ name: "fullscreen-key" });
+    assert.equal(h.press("ArrowLeft"), false, "the arrow keys move the slider");
+    h.document.activeElement = null;
+    assert.equal(h.press("ArrowLeft"), true);
+    for (const type of ["text", "search", "number"]) {
+        h.document.activeElement = { tagName: "INPUT", type };
+        assert.equal(h.press("t"), false, "a typed letter in a field of the type " + type);
+    }
+});
+
 const flushTrackSync = () => new Promise(resolve => setImmediate(resolve));
 
 test("track sync keys use the quick-sync offset queue in the lyrics page and fullscreen with the pill off", async () => {

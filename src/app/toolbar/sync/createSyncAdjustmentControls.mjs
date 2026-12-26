@@ -2,6 +2,7 @@ import { joinToolbarClasses } from "../createToolbarControls.mjs";
 import { formatSyncOffset, formatCommunityVideoSyncSeconds } from "./syncOffsetValues.mjs";
 import { createTrackSyncOffsetTools } from "./createTrackSyncOffsetTools.mjs";
 import { createCommunityVideoSync } from "./createCommunityVideoSync.mjs";
+import { isKeyForInput } from "#ivlyrics/core/keyboardShortcut.mjs";
 import { TRACK_SYNC_KEY_STEP_MS } from "#ivlyrics/core/trackSyncOffsetEdits.mjs";
 
 export function createSyncAdjustmentControls({
@@ -215,8 +216,8 @@ export function createSyncAdjustmentControls({
         if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
         const target = event.target;
         const tagName = target?.tagName?.toLowerCase?.();
-        if (tagName === "input" || tagName === "textarea" || tagName === "select" || target?.isContentEditable) return;
-        if (target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .monaco-editor, .CodeMirror, .cm-editor')) return;
+        if (isKeyForInput(target, event) || tagName === "textarea" || tagName === "select" || target?.isContentEditable) return;
+        if (target?.closest?.('textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .monaco-editor, .CodeMirror, .cm-editor')) return;
         const step = event.shiftKey ? VIDEO_SYNC_KEY_LARGE_STEP_MS : VIDEO_SYNC_KEY_STEP_MS;
         if (!videoStepRef.current?.(event.code === "BracketLeft" ? -step : step)) return;
         event.preventDefault();
