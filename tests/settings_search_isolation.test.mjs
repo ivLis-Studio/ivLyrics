@@ -61,7 +61,7 @@ const SettingsUiIcon = function SettingsUiIcon() {};
 const SettingsOutlineIcon = function SettingsOutlineIcon() {};
 const translate = (key) => key;
 
-function createSearch() {
+function createSearch(overrides = {}) {
   const parent = createHookRuntime();
   const navigations = [];
   const questions = [];
@@ -78,7 +78,7 @@ function createSearch() {
     getDeclaredSearchIndex: () => ({ entries: [], routing: new Map() }),
     navigateToDestination: (...destination) => navigations.push(destination),
     askAssistant: (question) => questions.push(question),
-    SettingsUiIcon, SettingsOutlineIcon,
+    SettingsUiIcon, SettingsOutlineIcon, ...overrides,
   };
   const renderParent = () => parent.render(() => useSettingsModalSearch(parent.react, options));
   renderParent();
@@ -148,6 +148,14 @@ test("a query without results is handed to the assistant and the field is cleare
   assert.equal(h.search.searchPanelOpen, false);
   assert.equal(inputOf(h.renderField()).props.value, "");
   assert.equal(h.parent.calls.setState, 0);
+});
+
+test("a question that has to wait for the running answer stays in the field", () => {
+  const h = createSearch({ askAssistant: () => false });
+  inputOf(h.renderField()).props.onChange({ target: { value: "zzzz-nothing-matches" } });
+  inputOf(h.renderField()).props.onKeyDown({ key: "Enter", preventDefault() {} });
+  assert.equal(h.search.searchQuery, "zzzz-nothing-matches");
+  assert.equal(h.search.searchPanelOpen, false);
 });
 
 test("keys that pick and accept a composed word do not use the search results", () => {

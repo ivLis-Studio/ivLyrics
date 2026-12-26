@@ -762,7 +762,9 @@ export function createSettingsPage({
       // "Ask the AI assistant" in the search results sends the query as a chat message.
       askAssistant: (question) => {
         navigateToDestination("assistant", null);
+        if (settingsAssistantSession.getState().pending) return false;
         settingsAssistantSession.send(question, readAssistantRuntime());
+        return true;
       },
       SettingsUiIcon, SettingsOutlineIcon,
     });

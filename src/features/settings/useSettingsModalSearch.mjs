@@ -106,9 +106,10 @@ export function useSettingsModalSearch(react, {
   const askAssistantAbout = askAssistant ? (query) => {
     const question = String(query || "").trim();
     if (!question) return;
-    searchState.update({ panelOpen: false, query: "", activeIndex: 0 });
+    searchState.update({ panelOpen: false });
     document?.activeElement?.blur?.();
-    askAssistant(question);
+    // A question that cannot be sent yet stays in the field.
+    if (askAssistant(question) !== false) searchState.update({ query: "", activeIndex: 0 });
   } : null;
 
   const handleSearchKeyDown = (event) => {
