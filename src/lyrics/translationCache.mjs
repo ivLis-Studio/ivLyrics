@@ -1,5 +1,9 @@
 import { getTranslationSourceCacheHash } from "./translationPresentation.mjs";
+import { matchesSameLanguageCache } from "../providers/ai/sameLanguageLyrics.mjs";
 import { normalizeLyricSourceLanguage } from "./lyricPresentationIdentity.mjs";
+import {
+  applyTranslationEdits, coversTranslationRows, getProtectedRows, matchesTranslationEditContext,
+} from "./translationEditProtection.mjs";
 
 const getTranslationOutputFromCache = (cached, isPhonetic = false) => {
   if (!cached) {
@@ -75,6 +79,8 @@ function createTranslationCache({
     provider = null,
     text,
     sourceLanguage,
+    editContext,
+    legacy = false,
     canUse = () => true,
   }) => {
     const cacheApi = getCache();
@@ -85,13 +91,30 @@ function createTranslationCache({
     try {
       const notation = isPhonetic ? getPronunciationNotation() : null;
       const sourceHash = getTranslationResultCacheHash(text, isPhonetic, notation);
-      const cached = await cacheApi.getTranslation(trackId, lang, isPhonetic, provider, sourceHash);
-      if (!canUse() || !matchesTranslationSourceLanguage(cached, sourceLanguage)
-          || !hasValidTranslationLines(cached, text, isPhonetic)) return null;
-      if (isPhonetic) {
-        rememberPronunciationSlots(trackId, text, cached, { sourceLang: cached.sourceLanguage, targetLang: lang, notation });
+      const [cached, protection] = await Promise.all([
+        cacheApi.getTranslation(trackId, lang, isPhonetic, provider, sourceHash),
+        editContext ? cacheApi.getProtectedTranslationEdits?.(trackId, lang, editContext) : null,
+      ]);
+      const edits = getProtectedRows(protection, isPhonetic);
+      const hasEdits = edits.some(Boolean);
+      if (!canUse() || (legacy && hasEdits)) return null;
+      const base = matchesTranslationSourceLanguage(cached, sourceLanguage)
+        && (isPhonetic || matchesSameLanguageCache(cached, sourceLanguage, lang))
+        && matchesTranslationEditContext(cached, legacy ? null : editContext) ? cached : null;
+      let result = base;
+      if (hasEdits) {
+        const lines = readTranslationResultLines(base, isPhonetic);
+        if (!coversTranslationRows(lines, edits)) return null;
+        result = applyTranslationEdits(base, lines, edits, isPhonetic);
+      } else if (!hasValidTranslationLines(base, text, isPhonetic)) {
+        return null;
       }
-      return cached;
+      if (isPhonetic) {
+        rememberPronunciationSlots(trackId, text, result, {
+          sourceLang: hasEdits ? sourceLanguage : base.sourceLanguage, targetLang: lang, notation,
+        });
+      }
+      return result;
     } catch (error) {
       return null;
     }

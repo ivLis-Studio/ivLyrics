@@ -1,8 +1,15 @@
 import { LRUCache } from "../core/LRUCache.mjs";
 import { getTranslationSourceCacheHash } from "./translationPresentation.mjs";
 import { LYRICS_PHONETIC_PROMPT_CACHE_VERSION, normalizeIvLyricsPronunciationNotation } from "./translationPreferences.mjs";
-import { getTranslationOutputFromCache, hasValidTranslationLines, isUserEditedTranslation, matchesTranslationSourceLanguage, readTranslationOutput } from "./translationCache.mjs";
+import {
+    getTranslationOutputFromCache, hasValidTranslationLines, isUserEditedTranslation,
+    matchesTranslationSourceLanguage, readTranslationOutput, readTranslationResultLines,
+} from "./translationCache.mjs";
 import { normalizeLyricSourceLanguage } from "./lyricPresentationIdentity.mjs";
+import {
+    applyTranslationEdits, coversTranslationRows, getProtectedRows, matchesTranslationEditContext,
+} from "./translationEditProtection.mjs";
+import { getSameLanguageCacheFields, matchesSameLanguageCache } from "../providers/ai/sameLanguageLyrics.mjs";
 import { createTranslationRequestRegistry } from "./translationRequestRegistry.mjs";
 import { isSupersededAbort } from "../providers/ai/aiRequestCancellation.mjs";
 
@@ -170,6 +177,7 @@ export function createTranslator({
             pronunciationNotation = null,
             sourceLang = null,
             pronunciationSlots = false,
+            editContext,
         }) {
             if (!text?.trim()) throw new Error("No text provided for translation");
             const id = currentTrackId(trackId);
@@ -196,11 +204,28 @@ export function createTranslator({
             const sourceLanguage = normalizeLyricSourceLanguage(resolvedSourceLang);
             const pronunciationContext = { sourceLang: sourceLanguage, targetLang: lang, notation };
 
-            // The editable disk entry has one key per track, text and output
-            // configuration. A different source language takes over that request.
+            // Requests that write the same generated entry share one owner.
+            // A different editing context or cache revision replaces that owner.
+            const diskRevision = cache.getTranslationRevision?.(id);
             return requests.run(id, type, [lang, provider || null, sourceHash], {
-                refresh: ignoreCache, streamUpdates: true, observer: { onLine, onStreamReset }, sourceLanguage,
-            }, async (isCurrent, signal, stream) => {
+                refresh: ignoreCache, streamUpdates: true, observer: { onLine, onStreamReset },
+                sourceLanguage, editContext, diskRevision,
+            }, async (ownsRequest, signal, stream) => {
+                const isCurrent = () => ownsRequest() && cache.getTranslationRevision?.(id) === diskRevision;
+                const protection = editContext ? await cache.getProtectedTranslationEdits?.(id, lang, editContext) : null;
+                if (!isCurrent()) return null;
+                const edits = getProtectedRows(protection, wantSmartPhonetic);
+                const hasEdits = edits.some(Boolean);
+                const withEdits = (record, lines) => {
+                    const result = applyTranslationEdits(record, lines, edits, wantSmartPhonetic);
+                    if (wantSmartPhonetic) getPronunciationSlots()?.remember?.(id, text, result, pronunciationContext);
+                    return result;
+                };
+                const compatible = record => matchesTranslationSourceLanguage(record, sourceLanguage)
+                    && (wantSmartPhonetic || matchesSameLanguageCache(record, sourceLanguage, lang))
+                    && matchesTranslationEditContext(record, editContext);
+                let fallbackRecord;
+                let fallbackLines;
                 if (!ignoreCache) {
                     let cached;
                     try {
@@ -209,25 +234,36 @@ export function createTranslator({
                         console.warn('[Translator] Local cache check failed:', error);
                     }
                     if (!isCurrent()) return null;
-                    if (matchesTranslationSourceLanguage(cached, sourceLanguage)
-                        && hasValidTranslationLines(cached, text, wantSmartPhonetic)) {
+                    if (hasEdits) {
+                        const base = compatible(cached) ? cached : null;
+                        const lines = readTranslationResultLines(base, wantSmartPhonetic);
+                        if (lines?.length === edits.length) {
+                            fallbackLines = lines;
+                            fallbackRecord = base;
+                        }
+                        if (coversTranslationRows(fallbackLines, edits)) return withEdits(base, fallbackLines);
+                    } else if (compatible(cached) && hasValidTranslationLines(cached, text, wantSmartPhonetic)) {
                         if (wantSmartPhonetic) getPronunciationSlots()?.remember?.(id, text, cached, pronunciationContext);
                         getApiTracker()?.logCacheHit?.(type, `${id}:${lang}:${sourceHash}`, {
                             lineCount: cached.phonetic?.length || cached.translation?.length || 0,
                         });
-                        const { sourceLanguage: _sourceLanguage, ...result } = cached;
+                        const { sourceLanguage: _sourceLanguage, sameLanguageVersion: _sameLanguageVersion, ...result } = cached;
                         return result;
                     }
                     if (cached) debug('[Translator] Ignoring incompatible translation cache entry');
                 }
 
                 const manager = managerAtStart || getAIManager();
-                if (!manager) throw noProviderError();
+                if (!manager) {
+                    if (hasEdits && !ignoreCache) return withEdits(fallbackRecord, fallbackLines);
+                    throw noProviderError();
+                }
                 const request = {
                     trackId: id, artist, title, text, lang, provider, wantSmartPhonetic, signal,
                     pronunciationNotation: notation, translationStyle: style, sourceLang: resolvedSourceLang,
-                    onLine: stream.onLine,
-                    onStreamReset: stream.onStreamReset,
+                    // Keep the current presentation until the protected result is composed.
+                    onLine: hasEdits ? null : stream.onLine,
+                    onStreamReset: hasEdits ? null : stream.onStreamReset,
                 };
                 try {
                     const slots = getPronunciationSlots();
@@ -238,24 +274,40 @@ export function createTranslator({
                     if (result && output !== getTranslationOutputFromCache(result, wantSmartPhonetic)) {
                         result = { ...result, [type]: output };
                     }
-                    if (isCurrent() && hasValidTranslationLines(result, text, wantSmartPhonetic)) {
-                        const cachedResult = { ...result, sourceLanguage };
+                    const lines = readTranslationResultLines(result, wantSmartPhonetic);
+                    const aligned = lines?.length === edits.length ? lines : null;
+                    if (isCurrent() && (hasValidTranslationLines(result, text, wantSmartPhonetic)
+                        || (hasEdits && aligned && coversTranslationRows(aligned, edits)))) {
+                        const cachedResult = {
+                            ...result, sourceLanguage,
+                            ...(!wantSmartPhonetic && getSameLanguageCacheFields(sourceLanguage, lang)),
+                        };
                         const written = await cache.setTranslation(id, lang, wantSmartPhonetic, cachedResult, provider, sourceHash, isCurrent, {
-                            preserveUserEdits: !ignoreCache,
+                            preserveUserEdits: !ignoreCache, editContext,
                         })
                             .catch(() => {});
-                        if (written === false && !ignoreCache && isCurrent()) {
+                        if (written === false && !ignoreCache && !hasEdits && isCurrent()) {
                             const edited = await cache.getTranslation(id, lang, wantSmartPhonetic, provider, sourceHash)
                                 .catch(() => null);
-                            if (isCurrent() && isUserEditedTranslation(edited) && hasValidTranslationLines(edited, text, wantSmartPhonetic)) {
+                            if (isCurrent() && isUserEditedTranslation(edited) && compatible(edited)
+                                && hasValidTranslationLines(edited, text, wantSmartPhonetic)) {
                                 result = edited;
                             }
                         }
-                        if (wantSmartPhonetic && isCurrent()) slots?.remember?.(id, text, result, pronunciationContext);
+                    }
+                    if (!isCurrent()) return null;
+                    if (hasEdits) {
+                        if (coversTranslationRows(aligned, edits)) return withEdits(result, aligned);
+                        if (ignoreCache) throw new Error("Incomplete lyric regeneration");
+                        return withEdits(fallbackRecord, fallbackLines);
+                    }
+                    if (wantSmartPhonetic && hasValidTranslationLines(result, text, wantSmartPhonetic)) {
+                        slots?.remember?.(id, text, result, pronunciationContext);
                     }
                     return result || null;
                 } catch (error) {
                     if (!isSupersededAbort(error)) console.warn('[Translator] AIAddonManager lyrics translation failed:', error);
+                    if (hasEdits && !ignoreCache && isCurrent()) return withEdits(fallbackRecord, fallbackLines);
                     throw error;
                 }
             });

@@ -103,6 +103,7 @@ export function createSyncDataSubmission({
             const failure = new Error(result?.error || result?.message
                 || translate('syncCreator.submitServerError', { status: response.status }));
             failure.status = response.status;
+            failure.code = result?.code;
             throw failure;
         }
         if (!result) throw new Error(translate('syncCreator.submitError'));

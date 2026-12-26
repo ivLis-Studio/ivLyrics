@@ -1,5 +1,6 @@
 import { getTranslationSourceCacheHash } from "./translationPresentation.mjs";
 import { isUserEditedTranslation, matchesTranslationSourceLanguage, readTranslationResultLines } from "./translationCache.mjs";
+import { matchesTranslationEditContext } from "./translationEditProtection.mjs";
 
 export function createCacheEditorReader({
   buildTranslationLineRequests, getLegacyNonSectionLyricsText, getTranslationResultCacheHash, getPronunciationSlots,
@@ -35,6 +36,7 @@ export function createCacheEditorReader({
     isPhonetic,
     sourceHash,
     sourceLanguage,
+    editContext,
     provider,
     baseLyrics,
     sourceRequests,
@@ -84,7 +86,8 @@ export function createCacheEditorReader({
         candidate.hash
       );
       if (!canRead()) return null;
-      if (!matchesTranslationSourceLanguage(record, sourceLanguage)) continue;
+      if (!matchesTranslationSourceLanguage(record, sourceLanguage)
+          || !matchesTranslationEditContext(record, editContext)) continue;
       const cacheLines = readTranslationResultLines(record, isPhonetic)?.map(line => String(line ?? ""));
       if (!cacheLines || (!isUserEditedTranslation(record) && !cacheLines.some(line => line.trim()))) {
         continue;
@@ -92,9 +95,11 @@ export function createCacheEditorReader({
 
       if (candidate.splitVocalParts) {
         if (cacheLines.length === sourceRequests.length) {
+          const slots = isPhonetic ? getCacheEditorSlots(sourceText, record, cacheLines) : [];
           return {
             lines: cacheLines,
-            slots: isPhonetic ? getCacheEditorSlots(sourceText, record, cacheLines) : [],
+            slots,
+            editorRows: record.editorRows ?? inferLegacyEdits(record, cacheLines, slots),
           };
         }
         continue;
@@ -106,7 +111,7 @@ export function createCacheEditorReader({
         sourceRequests
       );
       if (mappedLines) {
-        return { lines: mappedLines, slots: [] };
+        return { lines: mappedLines, slots: [], editorRows: inferLegacyEdits(record, mappedLines, []) };
       }
     }
 
@@ -126,6 +131,28 @@ export function createCacheEditorReader({
   }
 
   return getCacheEditorTranslation;
+}
+
+// Older edited records only distinguished the entire column from generated
+// output. Retain its non-empty values, or a deliberately cleared column.
+function inferLegacyEdits(record, lines, slots) {
+  if (!isUserEditedTranslation(record)) return [];
+  const cleared = !lines.some(line => line.trim());
+  return lines.map((line, index) => {
+    const parts = slots[index]?.parts;
+    return cleared || line.trim() || parts ? { text: line, ...(parts && { parts }) } : null;
+  });
+}
+
+export function updateCacheEditorRows(lines, baselineText, slots, baselineSlots, previousEdits) {
+  const baselineLines = baselineText.split("\n");
+  return lines.map((line, index) => {
+    const parts = slots?.lines[index] ?? null;
+    const previousParts = baselineSlots?.lines[index] ?? null;
+    return line !== baselineLines[index] || JSON.stringify(parts) !== JSON.stringify(previousParts)
+      ? { text: line, ...(parts && { parts }) }
+      : previousEdits?.[index] ?? null;
+  });
 }
 
 export function buildCacheEditorText(lines, expectedCount) {

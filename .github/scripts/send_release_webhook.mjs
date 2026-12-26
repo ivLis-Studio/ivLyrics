@@ -143,21 +143,23 @@ function getRetryDelayMs(response, payload, attempt) {
   return Math.min(30_000, Math.max(500, Math.ceil(seconds * 1000)));
 }
 
-export async function postReleaseWebhookMessage(webhookUrl, message, options = {}) {
+// Sends one create (POST) or edit (PATCH) request, retrying only rate limits and server errors,
+// and returns Discord's saved-message receipt.
+async function requestReleaseWebhookMessage(url, method, message, options) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const sleep = options.sleep || (milliseconds => new Promise(resolveSleep => setTimeout(resolveSleep, milliseconds)));
   const maxAttempts = options.maxAttempts || 4;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await fetchImpl(webhookUrl, {
-      method: 'POST',
+    const response = await fetchImpl(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(message)
     });
     if (response.ok) {
       const receipt = await response.json();
       if (!/^\d+$/.test(receipt?.id || '') || !/^\d+$/.test(receipt?.channel_id || '')) {
-        throw new Error('Discord did not return a created message receipt.');
+        throw new Error(`Discord did not return a ${method === 'POST' ? 'created' : 'edited'} message receipt.`);
       }
       return receipt;
     }
@@ -178,16 +180,35 @@ export async function postReleaseWebhookMessage(webhookUrl, message, options = {
   }
 }
 
-export async function verifyReleaseWebhookMessage(webhookUrl, receipt, message, options = {}) {
+function webhookMessageUrl(webhookUrl, messageId) {
   const url = new URL(webhookUrl);
-  url.pathname = `${url.pathname.replace(/\/$/, '')}/messages/${receipt.id}`;
+  url.pathname = `${url.pathname.replace(/\/$/, '')}/messages/${messageId}`;
   url.searchParams.delete('wait');
+  return url.toString();
+}
+
+export async function postReleaseWebhookMessage(webhookUrl, message, options = {}) {
+  return requestReleaseWebhookMessage(webhookUrl, 'POST', message, options);
+}
+
+// Rewrites a message this webhook posted earlier, keeping its place in the channel.
+// Discord does not accept a new username on edits, so the original sender name stays.
+export async function editReleaseWebhookMessage(webhookUrl, messageId, message, options = {}) {
+  if (!/^\d+$/.test(messageId || '')) throw new Error('A replaced message needs a Discord message ID.');
+  const { username, ...edit } = message;
+  const receipt = await requestReleaseWebhookMessage(webhookMessageUrl(webhookUrl, messageId), 'PATCH', edit, options);
+  if (receipt.id !== messageId) throw new Error(`Discord edited message ${receipt.id} instead of ${messageId}.`);
+  return receipt;
+}
+
+export async function verifyReleaseWebhookMessage(webhookUrl, receipt, message, options = {}) {
+  const url = webhookMessageUrl(webhookUrl, receipt.id);
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const sleep = options.sleep || (milliseconds => new Promise(resolveSleep => setTimeout(resolveSleep, milliseconds)));
   const maxAttempts = options.maxAttempts || 4;
   let saved;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await fetchImpl(url.toString());
+    const response = await fetchImpl(url);
     if (response.ok) {
       saved = await response.json();
       break;
@@ -248,12 +269,21 @@ export async function sendReleaseWebhook(env = process.env, options = {}) {
     || !/^\d+$/.test(receipt.messageId || '') || !/^\d+$/.test(receipt.channelId || ''))) {
     throw new Error('Previous notification receipts are invalid for this batch.');
   }
+  // Replacing edits the earlier announcement's messages in part order, so the corrected notes
+  // must need exactly as many messages as were posted before.
+  const replaceMessageIds = options.replaceMessageIds || [];
+  if (replaceMessageIds.length && (replaceMessageIds.length !== messages.length
+    || previousReceipts.some(receipt => receipt.messageId !== replaceMessageIds[receipt.part - 1]))) {
+    throw new Error(`Replacing this announcement needs ${messages.length} message ID(s) in part order; got ${replaceMessageIds.length}.`);
+  }
   const receipts = [];
   for (let index = 0; index < messages.length; index += 1) {
     const previous = previousByPart.get(index + 1);
     const receipt = previous
       ? { id: previous.messageId, channel_id: previous.channelId }
-      : await postReleaseWebhookMessage(webhookUrl, messages[index], options);
+      : replaceMessageIds.length
+        ? await editReleaseWebhookMessage(webhookUrl, replaceMessageIds[index], messages[index], options)
+        : await postReleaseWebhookMessage(webhookUrl, messages[index], options);
     // Record the acknowledgement before verification so partial batches can be
     // recovered without posting already accepted messages a second time.
     await options.onReceipt?.({ messageId: receipt.id, channelId: receipt.channel_id, part: index + 1, verified: false });

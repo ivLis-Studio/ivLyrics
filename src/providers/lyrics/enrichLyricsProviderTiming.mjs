@@ -52,11 +52,7 @@ export function createLyricsProviderTimingEnrichment({ readLyricsService, readSy
             if (!isCurrent() || !syncData?.syncData) return false;
 
             const baseLyrics = hasSynced ? result.synced : result.unsynced;
-            const karaoke = service.applySyncDataToLyrics(baseLyrics, syncData, {
-                durationMs: info.durationMs || info.duration_ms || info.duration,
-                trackInfo: info,
-                result,
-            });
+            const karaoke = service.applySyncDataToLyrics(baseLyrics, syncData, { result });
             if (!isCurrent() || !hasLyricsContent(karaoke)) return false;
 
             Object.assign(result, {

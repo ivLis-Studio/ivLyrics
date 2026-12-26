@@ -79,6 +79,12 @@ test('source-backed merged ranges retain the existing verified source behavior',
     assert.equal(editor.normalize(backed, ['abcdefg', ...sourceRows.slice(1)].join('\n')), null, 'fingerprint check stays active');
 });
 
+test('the editor does not shift a source-backed sync onto a matching-length suffix', () => {
+    const body = withSource(makeSync());
+    assert.equal(editor.normalize(body, sourceRows.slice(1).join('\n')), null);
+    assert.equal(editor.normalize(body, ['abcdefghi', 'qrstuvwxyz'].join('\n')), null);
+});
+
 test('playback rejects legacy LRCLIB mismatches when the provider is supplied through result options', () => {
     const result = renderer.applySyncDataToLyrics([{ text: 'AB' }], { syncData: makeSync() }, { result: { provider: 'lrclib' } });
     assert.equal(result, null);

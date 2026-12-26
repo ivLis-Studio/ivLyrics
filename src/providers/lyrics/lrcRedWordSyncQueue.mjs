@@ -4,11 +4,12 @@ import {
     parseLrcRedWordSyncResponse,
     withParsedLrcRedLyrics as withParsedLyrics,
 } from "./lrcRedWordTiming.mjs";
+import { foldLyricsResultRadicals } from "../../lyrics/lyricRadicals.mjs";
 
 const SYNC_RETRY_MS = 10 * 60 * 1000;
 
 export function createLrcRedWordSyncQueue({
-    isEnabled, getFreshLyrics, requestSync, publishWordSyncStatus, deliverUpgrade, debug,
+    isEnabled, shouldNotify, readsPaused, getFreshLyrics, requestSync, publishWordSyncStatus, deliverUpgrade, debug,
 }) {
     // One generation at a time, at most four pending recordings. Repeated
     // playback, prefetch and cache lookups share the same job and cooldown.
@@ -21,7 +22,7 @@ export function createLrcRedWordSyncQueue({
     const requestWordSync = (isrc, durationMs, checkFresh) => {
         const existing = wordSyncJobs.get(isrc);
         if (existing && (!existing.settled || Date.now() < existing.retryAt)) return existing;
-        if (pendingSyncs >= 4 || Date.now() < syncUnavailableUntil) return null;
+        if (pendingSyncs >= 4 || readsPaused() || Date.now() < syncUnavailableUntil) return null;
         wordSyncJobs.delete(isrc);
         for (const [key, job] of wordSyncJobs) {
             if (wordSyncJobs.size < 32) break;
@@ -34,16 +35,17 @@ export function createLrcRedWordSyncQueue({
         const hasCurrentDelivery = () => [...job.deliveries.values()].some(delivery => delivery.isCurrent());
         pendingSyncs++;
         job.promise = syncQueue.then(async () => {
-            if (Date.now() < syncUnavailableUntil || !hasCurrentDelivery()) return null;
+            if (readsPaused() || Date.now() < syncUnavailableUntil || !hasCurrentDelivery()) return null;
             // A persisted line-only result may predate another client's sync.
             // Read the current TTML before spending another generation on it.
             if (checkFresh) {
-                try {
-                    const current = await getFreshLyrics(isrc, durationMs);
-                    if (current.karaoke.length) return current;
-                } catch { /* A missing/invalid TTML can still be generated. */ }
+                const current = await getFreshLyrics(isrc, durationMs);
+                if (!current || ![...job.deliveries.values()].some(delivery => delivery.isCurrent()
+                    && sameLyricsLines(delivery.result, current))) return null;
+                if (current.karaoke.length) return current;
+                if (!current.synced.length) return null;
             }
-            if (!hasCurrentDelivery()) return null;
+            if (readsPaused() || !hasCurrentDelivery()) return null;
             job.phase = 'generating';
             for (const [uri, delivery] of job.deliveries) showProgress(job, uri, delivery);
             if (!hasCurrentDelivery()) return null;
@@ -65,12 +67,14 @@ export function createLrcRedWordSyncQueue({
             debug('[lrc.red Lyrics Addon] Automatic word sync unavailable', { isrc, error: error.message });
             return null;
         }).then(parsed => {
-            job.parsed = parsed;
+            // Generated timing reaches surfaces without the lyrics lookup, so
+            // it folds here once, and every delivery shares the same rows.
+            job.parsed = foldLyricsResultRadicals(parsed);
             job.settled = true;
             job.retryAt = parsed ? Date.now() + 60 * 60 * 1000
                 : job.phase === 'generating' ? Date.now() + SYNC_RETRY_MS : 0;
             pendingSyncs--;
-            return parsed;
+            return job.parsed;
         });
         syncQueue = job.promise;
         wordSyncJobs.set(isrc, job);
@@ -78,14 +82,15 @@ export function createLrcRedWordSyncQueue({
     };
 
     function showProgress(job, uri, delivery) {
-        if (!delivery.isCurrent() || delivery.notified) return;
+        if (!shouldNotify() || !delivery.isCurrent() || delivery.notified) return;
         delivery.notified = true;
         publishWordSyncStatus(job, uri, 'generating');
     }
 
     const queueWordSync = (info, result, durationMs, checkFresh = false, isRequestCurrent = () => true) => {
         const isrc = normalizeIsrc(result.lrcred?.isrc);
-        if (!isEnabled() || !isRequestCurrent() || !isrc || result.karaoke?.length || result.syncDataApplied || result.error) return;
+        if (!isEnabled() || !isRequestCurrent() || !isrc || !result.synced?.length
+            || result.karaoke?.length || result.syncDataApplied || result.error) return;
         const job = requestWordSync(isrc, durationMs, checkFresh);
         if (!job || (job.settled && !job.parsed)) return;
         const uri = info.uri;
@@ -93,6 +98,7 @@ export function createLrcRedWordSyncQueue({
         if (previous?.isCurrent() && (!previous.finished || previous.completed)) return;
         const ownsDelivery = () => job.deliveries.get(uri) === delivery;
         const delivery = {
+            result,
             finished: false,
             completed: false,
             notified: !!previous?.notified && !previous.finished,
@@ -110,9 +116,10 @@ export function createLrcRedWordSyncQueue({
                 debug('[lrc.red Lyrics Addon] Could not deliver word sync', { error: error.message });
             } finally {
                 delivery.finished = true;
+                delivery.result = null;
                 delivery.completed = completed;
                 if (ownsDelivery() && delivery.notified) {
-                    const phase = !delivery.isCurrent() ? 'cancelled' : completed ? 'complete' : 'failed';
+                    const phase = !delivery.isCurrent() || !shouldNotify() ? 'cancelled' : completed ? 'complete' : 'failed';
                     publishWordSyncStatus(job, uri, phase);
                 }
             }
@@ -121,9 +128,12 @@ export function createLrcRedWordSyncQueue({
 
     return {
         queueWordSync,
-        readWordLyrics: isrc => wordSyncJobs.get(isrc)?.parsed,
+        readWordLyrics(isrc) {
+            const job = wordSyncJobs.get(isrc);
+            return job && Date.now() < job.retryAt ? job.parsed : null;
+        },
         getWordSyncStatuses(uri) {
-            if (!isEnabled()) return [];
+            if (!isEnabled() || !shouldNotify()) return [];
             return [...wordSyncJobs.values()]
                 .filter(job => {
                     const delivery = job.deliveries.get(uri);

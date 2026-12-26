@@ -69,7 +69,7 @@ export default function initializeBingTranslateAddon(services = createBuiltinAiP
     ]);
     const PROXY_TEMPLATE_STORAGE_KEY = 'spicetify:corsProxyTemplate';
     const PROXY_CLIENT_ADDRESS_STORAGE_KEY = 'ivLyrics:ai:bing-translate:proxy-client-address';
-    const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/151.0.4129.59';
+    const USER_AGENT = 'ivLyrics-Spicetify/1';
     const RETRYABLE_STATUS_CODES = new Set([408, 500, 502, 503, 504]);
     const SUPPORTED_TARGET_LANGUAGES = new Set([
         'ar', 'bn', 'cs', 'de', 'en', 'es', 'fa', 'fr', 'hi', 'id', 'it',
@@ -90,6 +90,7 @@ export default function initializeBingTranslateAddon(services = createBuiltinAiP
 
     const transport = createWebTranslationTransport({
         name: ADDON_INFO.name,
+        getManager: services.getManager,
         fetch: (...args) => host.fetch(...args)
     });
 
@@ -240,7 +241,9 @@ export default function initializeBingTranslateAddon(services = createBuiltinAiP
             globalConfigPromise = fetchGlobalConfig()
                 .then(config => {
                     if (isTokenExpired(config)) {
-                        throw Object.assign(new Error('[Bing Translate] Translator token already expired'), { retryable: true });
+                        throw Object.assign(new Error('[Bing Translate] Translator token already expired'), {
+                            retryable: true, refreshConfig: true
+                        });
                     }
                     globalConfig = config;
                     return config;
@@ -254,32 +257,36 @@ export default function initializeBingTranslateAddon(services = createBuiltinAiP
 
     function makeRequestUrl(config) {
         config.count += 1;
+        // The page's translation path already includes the query separator.
         return `${config.origin}${TRANSLATE_PATH}`
-            + `&IG=${encodeURIComponent(config.IG)}`
+            + `IG=${encodeURIComponent(config.IG)}`
             + `&IID=${encodeURIComponent(config.IID)}`
-            + `&SFX=${config.count}`
-            + '&ref=TThis&edgepdftranslator=1';
+            + `&SFX=${config.count}`;
     }
 
     function createResponseError(response, payload) {
-        let message = `[Bing Translate] Request failed (${response.status})`;
-        let retryable = RETRYABLE_STATUS_CODES.has(response.status);
+        const code = Number(payload?.StatusCode ?? payload?.statusCode ?? 0);
+        const captcha = payload?.ShowCaptcha || payload?.showCaptcha;
+        const status = response.ok && code >= 400 ? code : response.status;
+        if (response.ok && !captcha && status < 400) return null;
+        let message = `[Bing Translate] Request failed (${status})`;
+        let retryable = RETRYABLE_STATUS_CODES.has(status);
         let refreshConfig = false;
 
-        if (payload?.ShowCaptcha) {
+        if (captcha) {
             message = '[Bing Translate] Bing requested a captcha. Please try again later.';
             retryable = false;
-        } else if (response.status === 429) {
+        } else if (status === 429 || code === 429) {
             message = '[Bing Translate] Translation limit exceeded. Please try again later.';
             retryable = false;
-        } else if (response.status === 401 || payload?.StatusCode === 401) {
+        } else if (response.status === 401 || code === 401 || code === 403) {
             message = '[Bing Translate] Translator token was rejected';
             retryable = true;
             refreshConfig = true;
         }
 
         const error = new Error(message);
-        error.status = response.status;
+        error.status = status;
         error.retryable = retryable;
         error.refreshConfig = refreshConfig;
         return error;
@@ -315,16 +322,15 @@ export default function initializeBingTranslateAddon(services = createBuiltinAiP
                 payload = JSON.parse(responseText);
             } catch {
                 if (response.ok) {
-                    throw Object.assign(new Error('[Bing Translate] Invalid translation response'), { retryable: true });
+                    throw new Error('[Bing Translate] Invalid translation response');
                 }
             }
 
-            if (!response.ok || payload?.ShowCaptcha || payload?.StatusCode === 401) {
-                throw createResponseError(response, payload);
-            }
+            const responseError = createResponseError(response, payload);
+            if (responseError) throw responseError;
 
             const translatedText = payload?.[0]?.translations?.[0]?.text;
-            if (typeof translatedText !== 'string') {
+            if (typeof translatedText !== 'string' || !translatedText.trim()) {
                 throw new Error('[Bing Translate] Invalid translation response format');
             }
             return translatedText.replace(/\r\n?/g, '\n');
@@ -346,6 +352,9 @@ export default function initializeBingTranslateAddon(services = createBuiltinAiP
 
     registerAiAddon(createWebTranslationAddon({
         info: ADDON_INFO, requestTranslation, normalizeLanguage: normalizeTargetLanguage,
-        maxCharacters: 2800, debug
+        // Bing rejects longer texts with HTTP 400.
+        maxCharacters: 1000,
+        // It answers with an empty body after about 10 seconds. 40 Japanese lines take over 8.
+        maxLines: 25, debug
     }));
 }

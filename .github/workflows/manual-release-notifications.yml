@@ -10,6 +10,7 @@ on:
         options:
           - latest-all
           - pc-range
+          - single
         default: latest-all
       after_tag:
         description: "For pc-range: last announced PC tag, excluded (for example v6.6.21)"
@@ -17,6 +18,23 @@ on:
         type: string
       through_tag:
         description: "For pc-range: last PC tag to announce, included (blank uses latest)"
+        required: false
+        type: string
+      platform:
+        description: "For single: platform whose release to announce"
+        required: false
+        type: choice
+        options:
+          - pc
+          - android
+          - ios
+        default: pc
+      tag:
+        description: "For single: stable release tag (blank uses the latest release)"
+        required: false
+        type: string
+      replace_message_ids:
+        description: "For single: IDs of this webhook's earlier messages for the release, in part order, to edit in place"
         required: false
         type: string
       resume_run_id:
@@ -51,6 +69,9 @@ jobs:
           RELEASE_SET: ${{ inputs.release_set }}
           RELEASE_AFTER_TAG: ${{ inputs.after_tag }}
           RELEASE_THROUGH_TAG: ${{ inputs.through_tag }}
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_REPLACE_MESSAGE_IDS: ${{ inputs.replace_message_ids }}
           RELEASE_NOTIFICATION_DIR: ${{ runner.temp }}/release-notifications
         run: node .github/scripts/prepare_release_notifications.mjs prepare
 

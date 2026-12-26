@@ -54,16 +54,20 @@ const SVG_FILTER_UNITS = Object.freeze({ x: "-0.1", y: "-0.3", width: "1.2", hei
 let engineSerial = 0;
 
 /**
- * Outlines drawn round each word's shape: the text filled, widened and
- * hollowed by an SVG filter (half the width outside the letters, half
- * inside, like the stroke it replaces). A text stroke also traces every
- * contour inside the letters where a variable face's parts overlap (Hangul
- * in Pretendard, Han in Noto Sans TC), which reads as a broken wireframe.
- * The desktop app only (ivLyricsMotionConfig.shapedOutlines): each outline
- * is drawn once into its own layer, which the phones' WebViews are spared.
+ * Builds SVG rings by widening and hollowing the filled glyphs. Using the
+ * glyphs' alpha avoids tracing their overlapping inner contours.
+ * The child holds the ring while its parent moves and fades. Large static
+ * copies can use a CSS text mask where supported. Setting shapedOutlines
+ * to false falls back to the text stroke.
  */
 export const createOutlines = (document, defs, shapedOutlines) => {
 	if (!defs || shapedOutlines === false || typeof document?.createElementNS !== "function") return () => "";
+	// WebKit rasterises large SVG morphology layers again while the camera zooms or blurs, so
+	// the WKWebView host (its webkit.messageHandlers bridge) draws large static outlines with
+	// the text mask in motion-lyrics.css. Chromium accepts that CSS too, but its rings don't
+	// stall, so Spicetify and the Android WebView keep the exact SVG rings.
+	const webkitBridge = document.defaultView?.webkit?.messageHandlers?.ivLyricsMotion;
+	if (typeof webkitBridge?.postMessage === "function") defs.parentElement?.classList.add("has-text-outline-mask");
 	engineSerial += 1;
 	const prefix = "ivlyrics-motion-ring-" + engineSerial + "-";
 	const filters = new Map();
@@ -89,16 +93,25 @@ export const createOutlines = (document, defs, shapedOutlines) => {
 	};
 };
 
-/** Sets an outline's text: shaped by the filter when there is one, else stroked (style.css). */
-export const setOutlineText = (document, element, text, filter) => {
-	if (!filter) {
-		element.textContent = text;
-		return;
-	}
+/**
+ * Where an outlined element's content goes: a child the filter hollows
+ * (its colour is the outline's, style.css), or without a filter the element
+ * itself, which style.css strokes.
+ */
+export const outlineHolder = (document, element, filter) => {
+	if (!filter) return element;
 	element.classList.add("is-shaped");
 	const shape = document.createElement("span");
 	shape.className = "ivlyrics-motion-shape";
-	shape.style.filter = filter;
-	shape.textContent = text;
+	// A variable, so style.css can add to the filter (the neon accent's glow).
+	shape.style.setProperty("--iv-motion-ring", filter);
 	element.appendChild(shape);
+	return shape;
+};
+
+/** Sets an outline's text (see outlineHolder); returns the node to write later text into. */
+export const setOutlineText = (document, element, text, filter) => {
+	const holder = outlineHolder(document, element, filter);
+	holder.textContent = text;
+	return holder;
 };

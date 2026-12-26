@@ -83,7 +83,7 @@ export function createLrclibCandidateSearch({
         };
     }
 
-    async function searchCandidates(info, { signal } = {}) {
+    async function searchCandidates(info, { signal, matchSourceVariant } = {}) {
         const request = signal ? (url, options, timeout) => {
             signal.throwIfAborted();
             return fetchWithTimeout(url, { ...options, signal }, timeout);
@@ -113,11 +113,11 @@ export function createLrclibCandidateSearch({
                 if (!getSyncDataLrclibId(syncDataSource)) return null;
 
                 try {
-                    const directCandidate = decorateDirectCandidate(
-                        await fetchLrclibCandidateById(syncDataSource, headers, { request }),
-                        syncDataSource,
-                        trackDurationSec
-                    );
+                    const record = await fetchLrclibCandidateById(syncDataSource, headers, { request });
+                    const variant = matchSourceVariant?.(record, syncDataSource);
+                    if (matchSourceVariant && !variant) return null;
+                    const directCandidate = decorateDirectCandidate(record, syncDataSource, trackDurationSec);
+                    if (variant) directCandidate.preferredLyricsSource = variant;
                     cachedSourceDirectPreviewCandidate = buildDirectPreviewCandidate(directCandidate);
                 } catch (e) {
                     signal?.throwIfAborted();
@@ -147,8 +147,12 @@ export function createLrclibCandidateSearch({
             if (sourceDirectPreviewCandidate) {
                 return buildSourceDirectSearchResult(sourceDirectPreviewCandidate);
             }
+            // In the editor, a stale published ID or line shape must not
+            // outrank the current track's metadata.
+            const rankingSource = matchSourceVariant ? null : syncDataSource;
+            const rankingLineCounts = matchSourceVariant ? null : syncDataLineCharCounts;
             const runSearchFlow = createLrclibSearchFlowRunner({
-                headers, searchSettings, trackDurationSec, syncDataLineCharCounts, syncDataSource, request,
+                headers, searchSettings, trackDurationSec, syncDataLineCharCounts: rankingLineCounts, syncDataSource: rankingSource, request,
             });
 
             const primaryMetadata = {
@@ -169,7 +173,9 @@ export function createLrclibCandidateSearch({
                 };
             }
 
-            const { body, selectedFlow, selectedSource, englishSearchFlow, englishMetadata, englishSearchError } = await selectLrclibCandidate({ primarySearchFlow, runSearchFlow, syncDataLineCharCounts, syncDataSource, info });
+            const { body, selectedFlow, selectedSource, englishSearchFlow, englishMetadata, englishSearchError } = await selectLrclibCandidate({
+                primarySearchFlow, runSearchFlow, syncDataLineCharCounts: rankingLineCounts, syncDataSource: rankingSource, info,
+            });
             signal?.throwIfAborted();
 
             if (!body && getSyncDataLrclibId(syncDataSource)) {

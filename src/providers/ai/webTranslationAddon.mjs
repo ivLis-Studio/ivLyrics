@@ -1,8 +1,15 @@
 import { throwIfAiRequestAborted } from "./aiRequestCancellation.mjs";
 
-const PROTECTED_LYRIC_LINE = /^\s*(?:♪+|\[[^\]\r\n]+\]|\([^()\r\n]+\))\s*$/u;
+const PROTECTED_LYRIC_LINE = /^\s*(?:♪+|\[[^\]\r\n]+\])\s*$/u;
 const VOCAL_SEPARATOR = " / ";
-const MAX_CHUNK_LINES = 40;
+
+function unwrapVocal(value) {
+    const match = value.match(/^\s*\(([^()]*)\)\s*$/u) ?? value.match(/^\s*（([^（）]*)）\s*$/u);
+    if (!match) return { prefix: "", text: value, suffix: "" };
+    const text = match[1].trim();
+    const start = value.indexOf(text);
+    return { prefix: value.slice(0, start), text, suffix: value.slice(start + text.length) };
+}
 
 function splitResponseLines(text, count) {
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
@@ -11,11 +18,19 @@ function splitResponseLines(text, count) {
     return null;
 }
 
-function* chunkLyrics(rows, maxCharacters) {
+// Separates lines written only in Latin letters from the rest, for services that
+// detect one language per request and leave the lines in another one untranslated,
+// such as the English lines of a Korean song.
+function groupRowsByScript(rows) {
+    const hasOtherScript = row => /(?!\p{Script=Latin})\p{L}/u.test(row.text);
+    return [rows.filter(row => !hasOtherScript(row)), rows.filter(hasOtherScript)];
+}
+
+function* chunkLyrics(rows, maxCharacters, maxLines) {
     let chunk = [];
     let characters = 0;
     for (const row of rows) {
-        if (chunk.length && (chunk.length >= MAX_CHUNK_LINES || characters + row.text.length + 1 > maxCharacters)) {
+        if (chunk.length && (chunk.length >= maxLines || characters + row.text.length + 1 > maxCharacters)) {
             yield chunk;
             chunk = [];
             characters = 0;
@@ -31,7 +46,9 @@ export function normalizeWebTranslationLanguage(language, aliases) {
     return Object.hasOwn(aliases, normalized) ? aliases[normalized] : normalized.split("-")[0] || "en";
 }
 
-export function createWebTranslationAddon({ info, requestTranslation, normalizeLanguage, maxCharacters, debug }) {
+export function createWebTranslationAddon({
+    info, requestTranslation, normalizeLanguage, maxCharacters, maxLines = 40, separateScripts = false, debug,
+}) {
     const { id, name, version } = info;
     const error = message => new Error(`[${name}] ${message}`);
     const lineAlignmentError = () => error("Could not preserve lyric line alignment");
@@ -62,9 +79,12 @@ export function createWebTranslationAddon({ info, requestTranslation, normalizeL
     async function translateAligned(lines, language, signal) {
         if (lines.length === 1) return [await translateLine(lines[0], language, signal)];
 
-        const text = await requestTranslation(lines.join("\n"), language, signal);
-        const translated = splitResponseLines(text, lines.length);
-        if (translated?.every(line => line.trim())) return translated;
+        const source = lines.join("\n");
+        if (source.length <= maxCharacters) {
+            const text = await requestTranslation(source, language, signal);
+            const translated = splitResponseLines(text, lines.length);
+            if (translated?.every(line => line.trim())) return translated;
+        }
 
         // A provider can merge paragraphs even when every input line has text.
         // Bisect the group instead of assigning a shifted result to any line.
@@ -74,45 +94,50 @@ export function createWebTranslationAddon({ info, requestTranslation, normalizeL
         return [...first, ...second];
     }
 
-    async function repairVocalParts(source, translated, language, signal) {
-        const parts = source.split(VOCAL_SEPARATOR);
-        if (parts.length === 1 || parts.length === translated.split(VOCAL_SEPARATOR).length) return translated;
-
-        const repaired = [];
-        for (const part of parts) repaired.push(await translateLine(part, language, signal));
-        return repaired.join(VOCAL_SEPARATOR);
-    }
-
     async function translateLyrics({ text, lang, wantSmartPhonetic, onLine, signal }) {
         if (wantSmartPhonetic) throw error("Pronunciation generation is not supported");
         if (!text?.trim()) throw error("No text provided");
 
         const language = normalizeLanguage(lang);
         const rows = [];
-        const translation = text.replace(/\r\n?/g, "\n").split("\n").map((line, index) => {
-            if (!line.trim()) return "";
-            if (PROTECTED_LYRIC_LINE.test(line)) return line;
-            rows.push({ index, text: line });
-            return null;
+        // Keep vocal separators and parentheses out of the translation service.
+        // A line can span two batches, so publish only after all its parts arrive.
+        const lines = text.replace(/\r\n?/g, "\n").split("\n").map(line => {
+            const outer = unwrapVocal(line.trim() ? line : "");
+            const vocals = PROTECTED_LYRIC_LINE.test(outer.text) ? [outer.text] : outer.text.split(VOCAL_SEPARATOR);
+            const parts = vocals.map(value => {
+                const part = unwrapVocal(value);
+                if (PROTECTED_LYRIC_LINE.test(part.text) || !/[\p{L}\p{N}]/u.test(part.text)) {
+                    part.result = value;
+                } else {
+                    rows.push(part);
+                }
+                return part;
+            });
+            return { ...outer, parts };
         });
-        let published = 0;
+        const translation = [];
         function publishAvailableLines() {
             throwIfAiRequestAborted(signal);
-            if (typeof onLine !== "function") return;
-            while (published < translation.length && translation[published] !== null) {
-                onLine(published, translation[published], { provider: id, final: true });
-                published++;
+            while (translation.length < lines.length) {
+                const { prefix, parts, suffix } = lines[translation.length];
+                if (parts.some(part => part.result === undefined)) break;
+                const value = prefix + parts.map(part => part.result).join(VOCAL_SEPARATOR) + suffix;
+                translation.push(value);
+                if (typeof onLine === "function") onLine(translation.length - 1, value, { provider: id, final: true });
             }
         }
         publishAvailableLines();
 
-        for (const chunk of chunkLyrics(rows, maxCharacters)) {
+        const groups = separateScripts ? groupRowsByScript(rows) : [rows];
+        const chunks = groups.flatMap(group => [...chunkLyrics(group, maxCharacters, maxLines)]);
+        for (const chunk of chunks) {
             const aligned = await translateAligned(chunk.map(row => row.text), language, signal);
             for (let offset = 0; offset < chunk.length; offset++) {
-                const { index, text: source } = chunk[offset];
-                translation[index] = await repairVocalParts(source, aligned[offset], language, signal);
-                publishAvailableLines();
+                const part = chunk[offset];
+                part.result = part.prefix + aligned[offset] + part.suffix;
             }
+            publishAvailableLines();
         }
         return { translation };
     }
@@ -121,21 +146,16 @@ export function createWebTranslationAddon({ info, requestTranslation, normalizeL
         if (!title?.trim() || !artist?.trim()) throw error("Title and artist are required");
         const originals = [title.trim(), artist.trim()];
         const language = normalizeLanguage(lang);
-        const source = originals.join("\n");
-        const combined = source.length <= maxCharacters
-            ? splitResponseLines(await requestTranslation(source, language, signal), originals.length)
-            : null;
-        const fields = combined || await Promise.all(originals.map(field => field.length <= maxCharacters
-            ? requestTranslation(field, language, signal)
-            : translateLine(field, language, signal)));
+        const fields = await translateAligned(originals, language, signal);
         return {
-            translated: { title: fields[0]?.trim() || originals[0], artist: fields[1]?.trim() || originals[1] },
+            translated: { title: fields[0].trim(), artist: fields[1].trim() },
             romanized: { title: originals[0], artist: originals[1] },
         };
     }
 
     return {
         ...info,
+        translatesPlainText: true,
         supports: {
             translate: true, pronunciation: false, metadata: true, tmi: false, lyricsStudy: false,
             characterPronunciation: false, culturalAnnotations: false,

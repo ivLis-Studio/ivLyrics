@@ -9,7 +9,7 @@ const URI_A = 'spotify:track:AAAAAAAAAAAAAAAAAAAAAA', URI_B = 'spotify:track:BBB
 const track = { uri: URI_B, title: 'Requested Song', artist: 'Fixture Artist', durationMs: 200000 };
 const hit = (isrc = ISRC_B, overrides = {}) => ({ isrc, title: track.title, artist: track.artist, duration: 200, ...overrides });
 
-function createProvider({ playerItem, resolveIsrc, tracks = {}, hits = [], search, lrcOnly = false } = {}) {
+function createProvider({ playerItem, resolveIsrc, tracks = {}, hits = [], search, lrcOnly = false, plain } = {}) {
     let addon;
     const requests = [], resolutions = [], parsedLrc = [];
     const parsed = { karaoke: [], synced: [{ startTime: 1000, text: 'Fixture lyric' }] };
@@ -23,7 +23,7 @@ function createProvider({ playerItem, resolveIsrc, tracks = {}, hits = [], searc
             return resolveIsrc(id, info);
         } } : {},
         ivLyricsLyricsParser: {
-            parseTtmlLyrics: () => parsed,
+            parseTtmlLyrics: () => plain ? { synced: null, karaoke: null, unsynced: plain } : parsed,
             parseLrcLyrics: lrc => { parsedLrc.push(lrc); return parsed; },
         },
     };
@@ -145,6 +145,19 @@ test('featured-artist spelling differences still match the same lead artist', as
     const h = createProvider({ hits: [hit(ISRC_B, { artist: 'Fixture Artist feat. Guest' })] });
     const result = await h.addon.getLyrics(track);
     assert.equal(result.lrcred?.isrc, ISRC_B);
+});
+
+test('plain TTML is usable without advertising line sync or falling back to LRC', async () => {
+    const plain = [{ text: 'First' }, { text: 'Second' }];
+    const h = createProvider({ hits: [hit()], plain });
+    const result = await h.addon.getLyrics(track);
+    assert.equal(result.error, null);
+    assert.equal(result.karaoke, null);
+    assert.equal(result.synced, null);
+    assert.deepEqual(result.unsynced, plain);
+    assert.equal(result.lrcred.syncType, 'none');
+    assert.equal(result.lrcred.lines, 2);
+    assert.ok(!h.requests.some(url => url.pathname.endsWith('.lrc')));
 });
 
 test('LRC-only matches still produce line lyrics without leaking enhanced timing tags', async () => {

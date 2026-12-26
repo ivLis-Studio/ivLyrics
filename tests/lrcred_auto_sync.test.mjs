@@ -3,6 +3,7 @@ import { bundleInitializer } from "./fixtures/initializer-bundle.mjs";
 import { createLyricsProviderCandidateLoader } from "#ivlyrics/providers/lyrics/loadLyricsProviderCandidate.mjs";
 import { LYRICS_TYPES, SYNC_DATA_RENDERER_VERSION } from "#ivlyrics/providers/lyrics/lyricsProviderTypes.mjs";
 import { readPageLyricsSource, writePageLyricsSource } from "#ivlyrics/lyrics/pageLyricsSourceCache.mjs";
+import { foldLyricsResultRadicals } from "#ivlyrics/lyrics/lyricRadicals.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -100,7 +101,7 @@ function createProvider({ word = false, hold = false, holdBody = false, holdFres
         throw new Error(`Unexpected request: ${url}`);
     };
     const context = vm.createContext({
-        window, fetch, AbortController, Spicetify: { Player: player, showNotification: text => notices.push(text) }, console: { warn() {} },
+        window, fetch, AbortController, Date, Spicetify: { Player: player, showNotification: text => notices.push(text) }, console: { warn() {} },
         setTimeout: (fn, delay) => { const id = ++timerId; timers.set(id, { fn, delay }); return id; },
         clearTimeout: id => timers.delete(id),
     });
@@ -116,6 +117,36 @@ function createProvider({ word = false, hold = false, holdBody = false, holdFres
         },
         posts: () => requests.filter(request => request.init.method === 'POST'),
         runTimers: delay => { for (const [id, timer] of [...timers]) if (timer.delay === delay) { timers.delete(id); timer.fn(); } },
+    });
+}
+
+for (const cached of [false, true]) {
+    test(`manager reads the provider cache and current TTML once (cached ${cached})`, async () => {
+        const h = createProvider();
+        const { window, addon, requests } = h;
+        if (cached) {
+            h.cache.set(CACHE_ID, await addon.getLyrics(info));
+            requests.length = 0;
+        }
+        let reads = 0;
+        const read = window.LyricsService.getCachedLyrics;
+        window.LyricsService.getCachedLyrics = async (...args) => { reads++; return read(...args); };
+        delete window.LyricsAddonManager;
+        vm.runInNewContext(bundleInitializer(new URL('../src/providers/lyrics/LyricsAddonManager.js', import.meta.url)), {
+            window, console: { warn() {}, log() {}, info() {}, error() {} },
+            Spicetify: { LocalStorage: { get: () => null, set() {} }, Player: h.player }, setTimeout, clearTimeout,
+        });
+        const manager = window.LyricsAddonManager;
+        manager.register(addon);
+        const result = await manager.getLyrics(info);
+        await flush();
+        assert.equal(result.provider, 'lrcred');
+        assert.equal(reads, 1);
+        assert.equal(requests.filter(({ url }) => url.pathname.endsWith('.json')).length, cached ? 0 : 1);
+        const ttml = requests.filter(({ url }) => url.pathname.endsWith('.ttml'));
+        assert.equal(ttml.length, 1);
+        assert.equal(ttml[0].init.cache, 'no-store');
+        assert.equal(h.posts().length, 1);
     });
 }
 
@@ -254,7 +285,11 @@ test('a new revision can adopt an ongoing word-sync response without starting an
 
 test('disabling word sync during the fresh TTML check prevents the queued POST', async () => {
     const h = createProvider({ holdFresh: true });
-    await h.lookup(info); await flush();
+    h.enabled = false;
+    const base = await h.addon.getLyrics(info);
+    h.enabled = true;
+    h.addon.requestWordSync(info, base, { fromCache: true });
+    await flush();
     assert.equal(h.pendingFresh.length, 1);
     h.enabled = false;
     h.pendingFresh[0].resolve(); await flush();
@@ -387,6 +422,17 @@ test('generation without a mounted page upgrades the visible snapshot and retain
     assert.deepEqual(h.statuses.map(status => status.phase), ['generating', 'complete']);
 });
 
+test('disabled karaoke display silently warms timing without a failure notice', async () => {
+    const h = createProvider({ hold: true });
+    h.window.Spicetify = { LocalStorage: { get: key => key === 'ivLyrics:visual:karaoke-mode-enabled' ? 'false' : null } };
+    await h.lookup(info); await flush();
+    assert.equal(h.addon.getWordSyncStatuses(info.uri).length, 0);
+    h.gates[0].resolve(); await flush();
+    assert.equal(h.cache.get(CACHE_ID).lrcred.syncType, 'word');
+    assert.equal(h.refreshes.length, 0);
+    assert.deepEqual(h.statuses, []);
+});
+
 test('generation respects the saved karaoke preference before the lyrics page has loaded', async () => {
     const h = createProvider({ hold: true });
     const result = await h.lookup(info); await flush();
@@ -401,6 +447,7 @@ test('generation respects the saved karaoke preference before the lyrics page ha
     assert.strictEqual(snapshot.displayLyrics, result.synced);
     assert.equal(snapshot.timingUpgradeApplied, false);
     assert.equal(snapshot.lyricsType, 'synced');
+    assert.deepEqual(h.statuses.map(({ phase }) => phase), ['generating', 'cancelled']);
 });
 
 for (const phase of ['initial load', 'React commit']) {
@@ -478,11 +525,27 @@ test('cached line lyrics check fresh TTML and reuse timing generated by another 
     h.window.ivLyricsLyricsParser.parseTtmlLyrics = () => parsed('word');
     h.enabled = true;
     await h.addon.prepareLyricsLookup(info);
-    h.addon.requestWordSync(info, result);
+    h.addon.requestWordSync(info, result, { fromCache: true });
     await flush();
     assert.equal(h.posts().length, 0);
     assert.equal(h.writes[0].value.lrcred.syncType, 'word');
 });
+
+for (const [kind, fresh] of [
+    ['plain', { unsynced: [{ text: 'Fixture lyric' }] }],
+    ['different lyrics', { synced: [{ startTime: 1000, text: 'Other words' }] }],
+]) {
+    test(`cached lines cannot trigger generation when fresh TTML contains ${kind}`, async () => {
+        const h = createProvider();
+        const base = await h.addon.getLyrics(info);
+        h.window.ivLyricsLyricsParser.parseTtmlLyrics = () => fresh;
+        h.addon.requestWordSync(info, base, { fromCache: true });
+        await flush();
+        assert.equal(h.posts().length, 0);
+        assert.equal(h.writes.length, 0);
+        assert.deepEqual(h.statuses, []);
+    });
+}
 
 test('a late initial cache write is corrected before the next cached lookup', async () => {
     const h = createProvider();
@@ -492,6 +555,19 @@ test('a late initial cache write is corrected before the next cached lookup', as
     await h.addon.prepareLyricsLookup(info);
     assert.equal(h.cache.get('AAAAAAAAAAAAAAAAAAAAAA').lrcred.syncType, 'word');
     assert.equal(h.posts().length, 1);
+});
+
+test('expired generation cannot silently repair a cache or override a new read', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+    const h = createProvider();
+    const base = await h.lookup(info);
+    await flush();
+    assert.equal(h.cache.get(CACHE_ID).lrcred.syncType, 'word');
+    t.mock.timers.tick(60 * 60 * 1000);
+    h.cache.set(CACHE_ID, base);
+    await h.addon.prepareLyricsLookup(info);
+    assert.strictEqual(h.cache.get(CACHE_ID), base);
+    assert.equal((await h.addon.getLyrics(info)).lrcred.syncType, 'line');
 });
 
 test('cache repair checks the latest record before applying prepared timing', async () => {
@@ -564,6 +640,17 @@ test('LRC-only results also trigger the word timing upgrade', async () => {
     assert.equal(result.lrcred.syncType, 'line');
     assert.equal(h.posts().length, 1);
     assert.equal(h.writes[0].value.lrcred.syncType, 'word');
+});
+
+test('rechecking an LRC-only cache requires actual line timing before generation', async () => {
+    const h = createProvider({ lrcOnly: true });
+    const base = await h.addon.getLyrics(info);
+    h.window.ivLyricsLyricsParser.parseLrcLyrics = () => ({ unsynced: [{ text: 'Fixture lyric' }] });
+    h.addon.requestWordSync(info, base, { fromCache: true });
+    await flush();
+    assert.equal(h.requests.at(-1).url.pathname, `/s/${ISRC}.lrc`);
+    assert.equal(h.posts().length, 0);
+    assert.deepEqual(h.statuses, []);
 });
 
 test('disabling word lyrics disables automatic generation', async () => {
@@ -700,6 +787,24 @@ test('unspaced Japanese words retain the original text', async () => {
     }] } } });
     await h.lookup(info); await flush();
     assert.equal(h.writes[0].value.karaoke[0].syllables.map(word => word.text).join(''), 'テスト歌詞');
+});
+
+test('word timing for lyrics with a radical reaches the folded rows every surface shows', async () => {
+    const h = createProvider({ hold: true, text: '還る切符が\u2F9Cりない' });
+    const result = await h.lookup(info); await flush();
+    // The lyrics lookup publishes these rows with the radical folded.
+    const shown = foldLyricsResultRadicals(result);
+    let snapshot = { trackUri: info.uri, provider: 'lrcred', rawResult: shown, displayLyrics: shown.synced,
+        lyricsType: 'synced', revision: 1 };
+    h.window.LyricsService.getLyricsSnapshot = () => snapshot;
+    h.window.LyricsService.publishLyricsSnapshot = value => { snapshot = value; };
+    delete h.window.lyricContainer;
+    h.gates[0].resolve(); await flush();
+    assert.equal(snapshot.timingUpgradeApplied, true);
+    assert.equal(snapshot.displayLyrics[0].syllables.map(word => word.text).join('|'), '還る切符が足りない');
+    assert.equal(snapshot.rawResult.karaoke[0].text, '還る切符が足りない');
+    assert.equal(h.writes[0].value.karaokeSource, 'lrcred', 'the provider cache keeps the timing');
+    assert.deepEqual(h.statuses.map(status => status.phase), ['generating', 'complete']);
 });
 
 for (const [name, response] of [

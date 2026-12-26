@@ -54,7 +54,7 @@ export default function initializeGoogleTranslateAddon(services = createBuiltinA
         0xd8f8, 0x57b4, 0xd52b, 0xc674, 0x10b0, 0x4ce0, 0x8632,
         0xd38c, 0x69d8, 0x6107, 0x8d63, 0xc100
     ]);
-    const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+    const RETRYABLE_STATUS_CODES = new Set([408, 500, 502, 503, 504]);
     const TARGET_LANGUAGE_MAP = Object.freeze({
         'zh-cn': 'zh-CN',
         'zh-tw': 'zh-TW'
@@ -62,6 +62,7 @@ export default function initializeGoogleTranslateAddon(services = createBuiltinA
 
     const transport = createWebTranslationTransport({
         name: ADDON_INFO.name,
+        getManager: services.getManager,
         fetch: (...args) => host.fetch(...args)
     });
 
@@ -77,16 +78,21 @@ export default function initializeGoogleTranslateAddon(services = createBuiltinA
     }
 
     function parseTranslatedText(payload) {
-        if (!Array.isArray(payload?.[0])) {
+        if (!Array.isArray(payload) || !Array.isArray(payload[0])) {
             throw new Error('[Google Translate] Invalid response format');
         }
 
         const translatedText = payload[0]
-            .map(segment => Array.isArray(segment) ? String(segment[0] ?? '') : '')
+            .map(segment => {
+                if (!Array.isArray(segment) || typeof segment[0] !== 'string' || !segment[0]) {
+                    throw new Error('[Google Translate] Invalid translation segment');
+                }
+                return segment[0];
+            })
             .join('')
             .replace(/\r\n?/g, '\n');
 
-        if (!translatedText && payload[0].length > 0) {
+        if (!translatedText.trim()) {
             throw new Error('[Google Translate] Empty translation response');
         }
         return translatedText;
@@ -106,6 +112,6 @@ export default function initializeGoogleTranslateAddon(services = createBuiltinA
 
     registerAiAddon(createWebTranslationAddon({
         info: ADDON_INFO, requestTranslation, normalizeLanguage: normalizeTargetLanguage,
-        maxCharacters: 3500, debug
+        maxCharacters: 3500, separateScripts: true, debug
     }));
 }

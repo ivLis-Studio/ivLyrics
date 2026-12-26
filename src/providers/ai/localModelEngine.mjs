@@ -1,12 +1,60 @@
 const WLLAMA_VERSION = '3.8.1';
 const WLLAMA_CDN = `https://cdn.jsdelivr.net/npm/@wllama/wllama@${WLLAMA_VERSION}`;
 const LOAD_PARAMS = Object.freeze({ n_ctx: 4096, n_batch: 512, n_ubatch: 512, n_parallel: 1, jinja: true, ctx_shift: false });
+const GPU_LOAD_TIMEOUT = 35_000;
+const CPU_LOAD_TIMEOUT = 45_000;
+const GPU_MEMORY_ERROR = /out of memory|\boom\b|could not allocate|allocation failed|failed to allocate|(?:buffer|binding) size.{0,80}(?:limit|exceed)/i;
+const GPU_COMPILER_ERROR = /\b(?:dxcompiler|dxil)\.dll\b[^\n]*(?:windows error|not found|missing|failed|could not|cannot|unable)|(?:failed|could not|cannot|unable) to (?:open|load|find)[^\n]*\b(?:dxcompiler|dxil)\.dll\b/i;
+
+// Serialized into wllama's worker, so this body must be independent of the page bundle.
+function configureWorkerAdapter(preferHighPerformance, compilerErrorPattern) {
+    const gpu = globalThis.navigator?.gpu;
+    if (!gpu) return;
+    if (compilerErrorPattern && globalThis.GPUAdapter) {
+        const pattern = new RegExp(compilerErrorPattern, 'i');
+        const diagnostics = {
+            report(error) {
+                const message = error?.message || '';
+                if (pattern.test(message)) globalThis.postMessage({ verb: 'console.error', args: [message] });
+            },
+        };
+        // Browser GPU errors can bypass the native logs that wllama forwards.
+        const { requestDevice } = GPUAdapter.prototype;
+        GPUAdapter.prototype.requestDevice = async function (...args) {
+            try {
+                const device = await requestDevice.apply(this, args);
+                device.addEventListener('uncapturederror', (event) => diagnostics.report(event.error));
+                void device.lost.then(diagnostics.report);
+                return device;
+            } catch (error) {
+                diagnostics.report(error);
+                throw error;
+            }
+        };
+    }
+    const request = gpu.requestAdapter.bind(gpu);
+    Object.defineProperty(gpu, 'requestAdapter', {
+        async value(options) {
+            const requests = preferHighPerformance ? [{ ...options, powerPreference: 'high-performance' }, options] : [options];
+            for (const requested of requests) {
+                const adapter = await request(requested).catch(() => null);
+                if (adapter?.features.has('shader-f16') && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) return adapter;
+            }
+            globalThis.postMessage({ verb: 'console.warn', args: ['WebGPU: no hardware adapter with shader-f16.'] });
+            return null;
+        }
+    });
+}
 
 export function createLocalModelEngine({
-    host: window, getQualityTier, getModelUrl, qualityTiers, getDevicePreference,
+    host = window, getQualityTier, getModelUrl, qualityTiers, getDevicePreference,
     t, localError, friendlyError, cancelledError, rawText, logDetail, onUnload,
 }) {
-    const state = { phase: 'unknown', loadedBytes: 0, totalBytes: 0, device: null, error: null, downloadedTiers: [] };
+    const isWindows = /^win/i.test(navigator.userAgentData?.platform || navigator.platform || '')
+        || /\bWindows NT\b/i.test(navigator.userAgent || '');
+    const compilerError = (message) => isWindows && GPU_COMPILER_ERROR.test(message);
+    const noDevice = { device: null, offload: null, cpuReason: null };
+    const state = { phase: 'unknown', loadedBytes: 0, totalBytes: 0, ...noDevice, error: null, downloadedTiers: [] };
     const listeners = new Set();
     // Every phase change bumps the version, so a slower status check never
     // overwrites newer work. A soft update is only a guess the check may correct.
@@ -35,10 +83,11 @@ export function createLocalModelEngine({
     let loadPromise = null;
     // The download in progress ({ url, controller, promise }); there is never more than one.
     let activeDownload = null;
-    let webGpuAvailable = null;
+    const workerDiagnostics = new WeakMap();
+    const workerSources = new Map();
 
-    const importModule = (url) => (typeof window.__ivLyricsLocalModelImport === 'function'
-        ? window.__ivLyricsLocalModelImport(url)
+    const importModule = (url) => (typeof host.__ivLyricsLocalModelImport === 'function'
+        ? host.__ivLyricsLocalModelImport(url)
         : import(url));
 
     function loadWllamaModule() {
@@ -59,15 +108,39 @@ export function createLocalModelEngine({
         const { Wllama } = await loadWllamaModule();
         if (!engine) {
             try {
-                engine = new Wllama({ default: `${WLLAMA_CDN}/src/wasm/wllama.wasm` }, {
-                    suppressNativeLog: true,
-                    logger: {
-                        debug() {},
-                        log() {},
-                        warn: (...args) => console.warn('[Local AI]', ...args),
-                        error: (...args) => console.error('[Local AI]', ...args)
+                const diagnostics = {
+                    gpuRequested: false, offload: null, noAdapter: false,
+                    deviceError: false, memoryError: false, compilerError: false, fault: null, reject: null, retired: false,
+                };
+                const readLog = (...args) => {
+                    const line = args.map(rawText).join(' ');
+                    const layers = line.match(/\boffloaded (\d+)\/(\d+) layers to GPU\b/i);
+                    if (layers) diagnostics.offload = { layers: Number(layers[1]), total: Number(layers[2]) };
+                    if (/no hardware adapter with shader-f16|failed to get an adapter|requestAdapter returned null|navigator\.gpu is not available/i.test(line)) {
+                        diagnostics.noAdapter = true;
                     }
+                    if (/ggml_webgpu: Failed to get a device|shader-f16.{0,80}(?:unsupported|not supported)/i.test(line)) {
+                        diagnostics.deviceError = true;
+                    }
+                    const memoryError = GPU_MEMORY_ERROR.test(line);
+                    const missingCompiler = diagnostics.gpuRequested && compilerError(line);
+                    if (memoryError) diagnostics.memoryError = true;
+                    if (missingCompiler) diagnostics.compilerError = true;
+                    if (diagnostics.gpuRequested && (layers || /webgpu|adapter_info/i.test(line) || memoryError || missingCompiler)) {
+                        logDetail('Backend', line);
+                    }
+                    // wllama 3.8.1 logs worker errors and device loss without always rejecting the pending RPC.
+                    if (missingCompiler || args[0]?.type === 'error' || /ggml_webgpu: Device lost!/i.test(line)) {
+                        diagnostics.fault ||= Object.assign(new Error(line || 'Local AI worker stopped responding'), { name: 'RuntimeError' });
+                        diagnostics.reject?.(diagnostics.fault);
+                    }
+                };
+                engine = new Wllama({ default: `${WLLAMA_CDN}/src/wasm/wllama.wasm` }, {
+                    // The load result has no backend field. llama.cpp's INFO log reports actual offloaded layers.
+                    suppressNativeLog: false,
+                    logger: { debug: readLog, log: readLog, warn: readLog, error: readLog },
                 });
+                workerDiagnostics.set(engine, diagnostics);
             } catch (error) {
                 throw friendlyError(error, 'engine');
             }
@@ -109,7 +182,7 @@ export function createLocalModelEngine({
                 totalBytes: tier.size,
                 downloadedTiers,
                 error: null,
-                ...(loaded ? {} : { device: null })
+                ...(loaded ? {} : noDevice)
             });
         } catch (error) {
             const failure = friendlyError(error, 'cache');
@@ -118,18 +191,59 @@ export function createLocalModelEngine({
         return { ...state };
     }
 
-    async function hasWebGpu() {
-        if (webGpuAvailable !== null) return webGpuAvailable;
+    async function configureGpuWorker(instance, diagnostics, preferAdapter) {
         try {
-            webGpuAvailable = Boolean(await navigator.gpu?.requestAdapter?.({ powerPreference: 'high-performance' }));
-        } catch {
-            webGpuAvailable = false;
+            const resources = instance.getWorkerResources();
+            const source = resources.jsPath ?? `${WLLAMA_CDN}/src/wasm/wllama.js`;
+            if (typeof source === 'string' && !workerSources.has(source)) {
+                workerSources.set(source, fetch(source).then((response) => {
+                    if (!response.ok) throw new Error(`Worker script request failed (HTTP ${response.status})`);
+                    return response.text();
+                }).catch((error) => {
+                    workerSources.delete(source);
+                    throw error;
+                }));
+            }
+            const code = typeof source === 'string' ? await workerSources.get(source) : source.code;
+            if (diagnostics.retired) return;
+            // Apply to the same Emscripten script as wllama's selected WASM, including its compatibility build.
+            const pattern = JSON.stringify(isWindows ? GPU_COMPILER_ERROR.source : '');
+            instance.getWorkerResources = () => ({ ...resources, jsPath: { code: `(${configureWorkerAdapter})(${preferAdapter}, ${pattern});\n${code}` } });
+        } catch (error) {
+            // The bundled worker can still try the host's default adapter.
+            logDetail('Could not configure WebGPU adapter preference', error);
         }
-        return webGpuAvailable;
+    }
+
+    async function watchWorker(instance, run, timeout = 0) {
+        const diagnostics = workerDiagnostics.get(instance);
+        if (diagnostics.fault) throw diagnostics.fault;
+        let timer;
+        const fault = new Promise((_, reject) => {
+            diagnostics.reject = reject;
+            if (timeout) timer = setTimeout(() => reject(Object.assign(new Error('Local AI model load timed out'), { name: 'TimeoutError' })), timeout);
+        });
+        try {
+            return await Promise.race([fault, Promise.resolve().then(run)]);
+        } finally {
+            clearTimeout(timer);
+            diagnostics.reject = null;
+        }
+    }
+
+    async function loadModel(instance, model, params, timeout, preferAdapter = false) {
+        const diagnostics = workerDiagnostics.get(instance);
+        diagnostics.gpuRequested = params.n_gpu_layers > 0;
+        await watchWorker(instance, async () => {
+            if (diagnostics.gpuRequested) await configureGpuWorker(instance, diagnostics, preferAdapter);
+            if (diagnostics.retired) return;
+            await instance.loadModel(model, { ...LOAD_PARAMS, ...params });
+        }, timeout);
     }
 
     async function exitEngine(instance) {
         if (!instance) return;
+        workerDiagnostics.get(instance).retired = true;
         let timer = null;
         try {
             await Promise.race([
@@ -152,11 +266,11 @@ export function createLocalModelEngine({
         await exitEngine(instance);
         if (!engine && statusVersion === version && (state.phase === 'ready' || state.phase === 'loading')) {
             // After a quality change the pending status check knows better.
-            setState({ phase: 'downloaded', device: null }, { soft: true });
+            setState({ phase: 'downloaded', ...noDevice }, { soft: true });
         }
     }
 
-    function ensureLoaded() {
+    function ensureLoaded(fallbackReason = null) {
         const url = getModelUrl();
         if (engine?.isModelLoaded?.() && loadedModelUrl === url) return Promise.resolve(engine);
         if (activeDownload || state.phase === 'downloading') {
@@ -168,29 +282,25 @@ export function createLocalModelEngine({
             if (engine?.isModelLoaded?.()) await unloadModel();
             const model = await findCachedModel(url);
             if (!isValidModel(model)) {
-                setState({ phase: 'missing', device: null });
+                setState({ phase: 'missing', ...noDevice });
                 throw localError('notReady', t('notReady', 'The local model is not ready yet. Download it first in Settings > AI Providers > Local AI.'));
             }
-            setState({ phase: 'loading', error: null });
-            const useGpu = getDevicePreference() === 'auto' && await hasWebGpu();
-            let usedGpu = useGpu;
-            try {
-                await (await getEngine()).loadModel(model, { ...LOAD_PARAMS, n_gpu_layers: useGpu ? 99999 : 0 });
-            } catch (error) {
-                if (!useGpu) throw error;
-                // A WebGPU failure on this adapter still leaves the slower CPU path.
-                console.warn('[Local AI] WebGPU load failed; retrying on the CPU:', rawText(error));
-                const failed = engine;
-                engine = null;
-                await exitEngine(failed);
-                await (await getEngine()).loadModel(model, { ...LOAD_PARAMS, n_gpu_layers: 0 });
-                usedGpu = false;
+            setState({ phase: 'loading', ...noDevice, error: null });
+            let cpuReason = fallbackReason;
+            let offload = null;
+            if (getDevicePreference() === 'auto' && !cpuReason) {
+                if (typeof navigator.gpu?.requestAdapter !== 'function') {
+                    cpuReason = 'gpuUnavailable';
+                } else {
+                    ({ offload, cpuReason } = await loadOnGpu(model));
+                }
             }
+            if (!offload) await loadModel(await getEngine(), model, { n_gpu_layers: 0 }, CPU_LOAD_TIMEOUT);
             if (!engine.getChatTemplate?.()) {
                 throw new Error('[Local AI] The model has no chat template.');
             }
             loadedModelUrl = url;
-            setState({ phase: 'ready', device: usedGpu ? 'WebGPU' : 'CPU', error: null });
+            setState({ phase: 'ready', device: offload ? 'WebGPU' : 'CPU', offload, cpuReason, error: null });
             return engine;
         })().catch(async (error) => {
             const failure = friendlyError(error, 'load');
@@ -199,12 +309,70 @@ export function createLocalModelEngine({
             engine = null;
             loadedModelUrl = null;
             await exitEngine(failed);
-            if (!keepPhase) setState({ phase: 'error', device: null, error: failure.message });
+            if (!keepPhase) setState({ phase: 'error', ...noDevice, error: failure.message });
             throw failure;
         }).finally(() => {
             loadPromise = null;
         });
         return loadPromise;
+    }
+
+    async function loadOnGpu(model) {
+        const deadline = Date.now() + GPU_LOAD_TIMEOUT;
+        let cpuReason = 'gpuLoadFailed';
+        let params = { n_gpu_layers: 99999 };
+        let preferAdapter = true;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const instance = await getEngine();
+            const diagnostics = workerDiagnostics.get(instance);
+            let retry = false;
+            try {
+                await loadModel(instance, model, params, Math.max(1, deadline - Date.now()), preferAdapter);
+                if (diagnostics.offload?.layers > 0) return { offload: diagnostics.offload, cpuReason: null };
+                cpuReason = diagnostics.noAdapter ? 'gpuUnavailable' : 'gpuNoOffload';
+                logDetail('WebGPU did not offload model layers', 'Switching to the CPU');
+            } catch (error) {
+                cpuReason = diagnostics.noAdapter ? 'gpuUnavailable' : 'gpuLoadFailed';
+                if (diagnostics.compilerError || compilerError(rawText(error))) {
+                    cpuReason = 'gpuCompilerMissing';
+                } else if (!diagnostics.noAdapter && attempt === 0) {
+                    if (diagnostics.memoryError || GPU_MEMORY_ERROR.test(rawText(error))) {
+                        params = { n_gpu_layers: 12, n_batch: 128, n_ubatch: 128 };
+                        retry = true;
+                    } else if (diagnostics.deviceError) {
+                        preferAdapter = false;
+                        retry = true;
+                    }
+                }
+                logDetail('WebGPU load failed', error);
+            }
+            engine = null;
+            await exitEngine(instance);
+            if (!retry || Date.now() >= deadline) break;
+        }
+        return { offload: null, cpuReason };
+    }
+
+    async function runWithModel(run, assertActive) {
+        let instance = await ensureLoaded();
+        assertActive();
+        try {
+            return await watchWorker(instance, () => run(instance));
+        } catch (error) {
+            const diagnostics = workerDiagnostics.get(instance);
+            const missingCompiler = diagnostics.compilerError || compilerError(rawText(error));
+            const gpuFailure = diagnostics.fault || (error?.name !== 'AbortError' && (
+                /^(?:Wllama)?RuntimeError$/.test(error?.name) || /webgpu|\bgpu\b|device (?:was )?lost/i.test(rawText(error))
+                || missingCompiler || GPU_MEMORY_ERROR.test(rawText(error))
+            ));
+            if (!diagnostics.offload?.layers || !gpuFailure) throw error;
+            logDetail('WebGPU inference failed', error);
+            await unloadModel();
+            assertActive();
+            instance = await ensureLoaded(missingCompiler ? 'gpuCompilerMissing' : 'gpuRuntimeFailed');
+            assertActive();
+            return watchWorker(instance, () => run(instance));
+        }
     }
 
     // Deleting by URL also removes a file whose download never finished; the
@@ -308,13 +476,13 @@ export function createLocalModelEngine({
             }
         }
         setState({
-            phase: 'missing', loadedBytes: 0, device: null, error: null,
+            phase: 'missing', loadedBytes: 0, ...noDevice, error: null,
             downloadedTiers: state.downloadedTiers.filter((id) => id !== tier.id)
         });
     }
 
     return {
-        ensureLoaded, unloadModel, downloadModel, cancelDownload, removeModel, refreshStatus,
+        runWithModel, unloadModel, downloadModel, cancelDownload, removeModel, refreshStatus,
         getSnapshot: () => ({ ...state }), subscribe, setState,
         isModelLoaded: () => engine?.isModelLoaded?.(),
     };

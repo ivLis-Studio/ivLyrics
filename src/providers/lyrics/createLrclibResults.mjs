@@ -7,7 +7,8 @@ import {
     LRCLIB_ARTIST_MATCH_THRESHOLD, LRCLIB_DURATION_TOLERANCE_SEC,
     LRCLIB_FALLBACK_TITLE_MATCH_THRESHOLD,
 } from "./createLrclibSearch.mjs";
-import { parseLyricsfileKaraoke } from "./lrclibLyricsfile.mjs";
+import { parseLyricsfile } from "./lrclibLyricsfile.mjs";
+import { restoreLrclibRows } from "./lrclibWhitespace.mjs";
 
 function parsePlainLyrics(plainLyrics) {
     if (!plainLyrics || typeof plainLyrics !== 'string') return null;
@@ -37,8 +38,9 @@ function parseLRC(lrc) {
             const startTime = Math.floor((minutes * 60 + seconds + fraction) * 1000);
             const text = match[4].trim();
 
-            synced.push({ startTime, text });
-            unsynced.push({ text });
+            const row = { startTime, text };
+            synced.push(row);
+            unsynced.push(row);
         } else if (line.trim() && !line.startsWith('[')) {
             unsynced.push({ text: line.trim() });
         }
@@ -49,25 +51,6 @@ function parseLRC(lrc) {
 
 export function createLrclibResults({ matcher, parseTrackMetadata, debug }) {
     const { getTitleScore, getBestArtistScore, splitArtists, hasExactDurationMatch } = matcher;
-
-    function applyLyricsfileKaraokeToResult(result, candidate) {
-        if (!result || !candidate?.lyricsfile) return false;
-
-        const fallbackDurationMs = Number.isFinite(Number(candidate.duration))
-            ? Math.max(0, Math.round(Number(candidate.duration) * 1000))
-            : 0;
-        const karaoke = parseLyricsfileKaraoke(candidate.lyricsfile, fallbackDurationMs, error => {
-            debug(`[LR-DEBUG] Ignoring invalid Lyricsfile: ${error?.message || error}`);
-        });
-        if (!Array.isArray(karaoke) || karaoke.length === 0) return false;
-
-        // Lyricsfile은 karaoke 표현만 보강합니다. 기존 sync-data의 줄 매칭 기준인
-        // syncedLyrics/plainLyrics 결과를 이 데이터로 교체하면 안 됩니다.
-        result.karaoke = karaoke;
-        result.karaokeSource = 'lrclib-lyricsfile';
-        result.karaokeGranularity = 'word';
-        return true;
-    }
 
     function applyCandidateLyricsToResult(result, candidate) {
         if (!result || !candidate) return false;
@@ -87,25 +70,33 @@ export function createLrclibResults({ matcher, parseTrackMetadata, debug }) {
             return true;
         }
 
-        if (candidate.preferredLyricsSource === 'plain' && candidate.plainLyrics) {
-            result.unsynced = parsePlainLyrics(candidate.plainLyrics);
-        }
-        else if (candidate.syncedLyrics) {
+        const fallbackDurationMs = Number.isFinite(Number(candidate.duration))
+            ? Math.max(0, Math.round(Number(candidate.duration) * 1000))
+            : 0;
+        const lyricsfile = candidate.lyricsfile && parseLyricsfile(candidate.lyricsfile, fallbackDurationMs, error => {
+            debug(`[LR-DEBUG] Ignoring invalid Lyricsfile: ${error?.message || error}`);
+        });
+        const plainRows = parsePlainLyrics(candidate.plainLyrics);
+
+        if (candidate.preferredLyricsSource === 'plain' && plainRows) {
+            result.unsynced = plainRows;
+        } else if (candidate.syncedLyrics) {
             const parsed = parseLRC(candidate.syncedLyrics);
-            result.synced = parsed.synced;
+            result.synced = restoreLrclibRows(parsed.synced, plainRows || [], lyricsfile?.lines);
             if (!result.unsynced) {
-                result.unsynced = parsed.unsynced;
+                // Untimed rows share the timed rows' repair, without their start times.
+                result.unsynced = restoreLrclibRows(parsed.unsynced, plainRows || [], lyricsfile?.lines)
+                    .map(({ startTime, ...row }) => row);
             }
-        }
-        else if (candidate.plainLyrics) {
-            result.unsynced = parsePlainLyrics(candidate.plainLyrics);
-        }
-
-        if (!result.synced && candidate.plainLyrics && !result.unsynced) {
-            result.unsynced = parsePlainLyrics(candidate.plainLyrics);
+        } else {
+            result.unsynced = plainRows;
         }
 
-        applyLyricsfileKaraokeToResult(result, candidate);
+        if (lyricsfile?.karaoke?.length) {
+            result.karaoke = lyricsfile.karaoke;
+            result.karaokeSource = 'lrclib-lyricsfile';
+            result.karaokeGranularity = 'word';
+        }
 
         return !!(result.karaoke || result.synced || result.unsynced);
     }

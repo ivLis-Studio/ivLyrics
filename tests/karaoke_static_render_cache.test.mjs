@@ -127,7 +127,12 @@ const createHarness = (source = currentSource, options = {}) => {
     if (Array.isArray(node)) return node.map((child, index) => resolve(child, `${path}/${index}`));
     if (!node || typeof node !== 'object') return node;
     if (typeof node.tag === 'function') return renderComponent(node.tag, node.props, `${path}/component`);
-    return { ...node, children: resolve(node.children, `${path}/${node.props.key ?? node.tag}`) };
+    const children = resolve(node.children, `${path}/${node.props.key ?? node.tag}`);
+    // React flattens the fragment emitted by a voice into its measured parent.
+    if (node.props['data-karaoke-vocal-row-index'] !== undefined && children[0]?.tag === 'fragment') {
+      return { ...node, children: [...children[0].children, ...children.slice(1)] };
+    }
+    return { ...node, children };
   };
   const renderComponent = (component, props, path) => {
     const state = states.get(path) || { hooks: [] };

@@ -180,7 +180,7 @@ jobs:
     needs: [build, windows-validation, macos-validation]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write
     env:
@@ -213,7 +213,13 @@ jobs:
           AI_MODEL: ${{ secrets.AI_MODEL }}
           AI_TIMEOUT_SECONDS: "300"
           RELEASE_NOTES_REQUIRE_AI: "true"
-        run: python3 .github/scripts/generate_release_notes.py
+          RELEASE_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        shell: bash
+        run: |
+          # Use the workflow revision even when rebuilding an older tag.
+          generator="$RUNNER_TEMP/generate_release_notes.py"
+          git show "$RELEASE_WORKFLOW_SHA:.github/scripts/generate_release_notes.py" > "$generator"
+          python3 "$generator"
 
       - name: Publish tested archive
         id: publish

@@ -506,7 +506,6 @@ export function createSyncDataService({
      */
     const { applySyncDataToLyrics, convertKaraokeToSynced } = createSyncDataRenderer({
         getCodec,
-        getPlayer,
         debug,
     });
 

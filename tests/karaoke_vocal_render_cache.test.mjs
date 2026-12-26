@@ -22,7 +22,22 @@ const slice = (source, startMarker, endMarker) => {
 // anchor and presentation contracts in this shallow harness.
 const normalize = (tree) => JSON.parse(JSON.stringify(tree, (key, value) => {
 	if (key === "position" || key === "globalCharOffset" || key === "activeGlobalCharIndex") return undefined;
-	if (value?.props?.className === "lyrics-vocal-main") return value.children[0];
+	if (value?.props?.["data-karaoke-vocal-row-index"] !== undefined) {
+		const [child, ...supplements] = value.children;
+		if (child.props.isVocalRow) {
+			const { isVocalRow, phonetic, vocalPhoneticUnits, ...props } = child.props;
+			// The voice now receives the subtitle as data. Compare it to the
+			// baseline's sibling element in this shallow timing harness.
+			assert.equal(vocalPhoneticUnits, null);
+			return { ...value, children: [{ ...child, props }, phonetic, ...supplements] };
+		}
+		const [pronunciation, ...translations] = supplements;
+		return {
+			...value,
+			children: [child.props?.className === "lyrics-vocal-main" ? child.children[0] : child,
+				pronunciation ? pronunciation.children[0] : pronunciation, ...translations],
+		};
+	}
 	if (key === "className" && typeof value === "string") return value.split(" ").filter(name => name !== "lyrics-line-vocals").join(" ");
 	return value;
 }));
@@ -246,22 +261,6 @@ test("phonetic, translation and cultural annotations remain live while timed row
 	const result = current.render(line, 1400, props);
 	assert.equal(childLines(result)[0], prior);
 	assert.deepEqual(normalize(result), normalize(baseline.render(line, 1400, props)));
-});
-
-
-test("each vocal keeps a single presentation wrapper inside its measured anchor", () => {
- const tree = createRenderer().render(makeLine(), 2200);
- assert.match(tree.props.className, /lyrics-karaoke-stack/);
- const rows = rowChildren(tree);
- assert.equal(rows.length, 4);
- for (const row of rows) {
-  const wrapper = row.children[0];
-  assert.equal(wrapper.props.className, "lyrics-vocal-main");
-  assert.equal(wrapper.children.length, 1);
-  assert.ok(wrapper.children[0].props.line);
-  assert.equal(wrapper.props.style, undefined, "no per-frame presentation styles");
-  assert.equal(wrapper.props["data-karaoke-vocal-row-index"], undefined);
- }
 });
 
 

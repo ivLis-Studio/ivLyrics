@@ -47,7 +47,7 @@ test('Windows installation and removal validate or restore the active profile', 
         '-Uninstaller', fileURLToPath(new URL('../updater/uninstall.ps1', import.meta.url)),
         '-CompleteZip', complete, '-BrokenZip', broken, '-MirrorZip', mirror,
         ...(builtVersion ? ['-Version', builtVersion] : []),
-    ], { encoding: 'utf8', timeout: 90_000, env: shellEnv });
+    ], { encoding: 'utf8', timeout: 120_000, env: shellEnv });
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /PASS administrator-only Windows sessions run Spicetify with --bypass-admin/);
@@ -56,6 +56,10 @@ test('Windows installation and removal validate or restore the active profile', 
     assert.match(result.stdout, /PASS offline recovery of an interrupted first install/);
     assert.match(result.stdout, /PASS offline recovery of an interrupted upgrade/);
     assert.match(result.stdout, /PASS clean install and version check/);
+    assert.match(result.stdout, /PASS DXC checksum failure and same-version repair/);
+    assert.match(result.stdout, /Microsoft Store Spotify is protected.*spotify\.com/);
+    assert.match(result.stdout, /PASS DXC architecture selection and Microsoft Store guidance/);
+    assert.match(result.stdout, /PASS DXC uninstall preserves third-party DLLs/);
     assert.match(result.stdout, /PASS a lagging release leaves the newer installation intact/);
     assert.match(result.stdout, /PASS forced reinstall uses the verified proxy archive/);
     assert.match(result.stdout, /PASS registered updater retains the selected profile and state paths/);

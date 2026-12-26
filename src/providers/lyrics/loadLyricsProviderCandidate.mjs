@@ -26,10 +26,13 @@ export function createLyricsProviderCandidateLoader({
         try {
             // A file-backed provider restores its source identity before cache
             // comparison, so a previous online result cannot hide a local DB.
-            await provider.prepareLyricsLookup?.(info);
+            const prepared = await provider.prepareLyricsLookup?.(info);
             if (isCurrent() && lyricsCacheId && readLyricsService()?.getCachedLyrics) {
                 try {
-                    const cached = await readLyricsService().getCachedLyrics(lyricsCacheId, provider.id);
+                    // Cache repair may have already read this exact key, including a miss.
+                    const cached = prepared?.cacheId === lyricsCacheId && Object.hasOwn(prepared, 'cachedLyrics')
+                        ? prepared.cachedLyrics
+                        : await readLyricsService().getCachedLyrics(lyricsCacheId, provider.id);
                     const isProviderCacheCurrent = cached && (!provider.cacheVersion || cached.cacheVersion === provider.cacheVersion)
                         && (cached.marketplaceLyricsRevision ?? null) === marketplaceRevision;
                     const isSyncDataRendererCurrent = !cached?.syncDataApplied
@@ -228,6 +231,7 @@ export function createLyricsProviderCandidateLoader({
 
         return {
             provider,
+            cacheHit,
             result: finalResult,
             hasKaraoke,
             hasCharacterKaraoke,

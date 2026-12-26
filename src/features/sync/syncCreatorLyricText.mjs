@@ -17,6 +17,12 @@ const getSyncCreatorFlatLyricsCharsFromText = text => (
 	getSyncCreatorFlatLyricsCharsFromLines(String(text || '').normalize('NFC').split('\n'))
 );
 
+// A row's sourceText is the provider's own text, which sync offsets and
+// fingerprints index. Its shown text can add spaces or fold radicals.
+const getSyncCreatorRowSourceText = line => (
+	typeof line?.sourceText === 'string' && line.sourceText.trim() ? line.sourceText : null
+);
+
 const detectSyncCreatorParallelVocalHints = (text) => {
 	const normalized = normalizeSyncCreatorStandaloneParentheticalLines(text);
 	if (!normalized.trim()) return false;
@@ -131,6 +137,7 @@ export {
     resolveSyncCreatorLyricsLanguage,
     detectSyncCreatorParallelVocalHints,
     getSyncCreatorFlatLyricsCharsFromText,
+    getSyncCreatorRowSourceText,
     normalizeSyncCreatorStandaloneParentheticalLines,
     stripSyncCreatorStandaloneParentheticalCharRange,
 };

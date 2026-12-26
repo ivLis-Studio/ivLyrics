@@ -177,6 +177,32 @@ test('release notes use a public baseline and include changes from an unpublishe
     }
 });
 
+test('release notes retry rejected replies and transient HTTP errors', { skip: !canRun }, () => {
+    const result = spawnSync('python3', ['-m', 'unittest', 'discover', '-s', '.github/scripts', '-p', 'test_release_notes.py'], {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+        encoding: 'utf8',
+        timeout: 20_000,
+    });
+    succeeded(result);
+});
+
+test('a draft with fallback statistics needs fresh AI notes before publication', { skip: !canRun }, context => {
+    const fx = fixture(context);
+    writeFileSync(fx.notesPath, '# Old fallback\n\nChanged 1 files with +1/-1 lines. Main scope: `version.txt`.\n');
+    fx.writeMetadata(fx.env.RELEASE_SHA);
+    failed(fx.run('publish', { IVL_CORRUPT_UPLOADED_ZIP: 'true' }), /archive does not match the tested ZIP/);
+    assert.equal(fx.releaseInfo().isDraft, true);
+    const out = join(fx.root, 'regenerated-notes');
+    const result = fx.execute('python3', [generateNotes], {
+        RELEASE_NOTES_REUSE_PUBLISHED: 'true', RELEASE_NOTES_REQUIRE_AI: 'true', RELEASE_NOTES_DIR: out,
+    });
+    failed(result, /Saved draft has fallback release notes/);
+    assert.match(result.stderr, /RELEASE_NOTES_REQUIRE_AI/);
+    assert.equal(existsSync(out), false);
+    assert.equal(fx.releaseInfo().isDraft, true);
+});
+
 test('an interrupted draft can resume with its saved notes without contacting the release-note provider', { skip: !canRun }, context => {
     const fx = fixture(context);
     failed(fx.run('publish', { IVL_CORRUPT_UPLOADED_ZIP: 'true' }), /archive does not match the tested ZIP/);
@@ -200,6 +226,9 @@ test('an interrupted draft can resume with its saved notes without contacting th
 test('the publish job checks for existing notes even when it reuses the original build outputs', () => {
     const publishJob = releaseWorkflow.slice(releaseWorkflow.indexOf('\n  publish:'));
     assert.match(publishJob, /^\s+RELEASE_NOTES_REUSE_PUBLISHED: "true"$/m);
+    assert.match(publishJob, /^\s+RELEASE_NOTES_REQUIRE_AI: "true"$/m);
+    assert.match(publishJob, /git show "\$RELEASE_WORKFLOW_SHA:\.github\/scripts\/generate_release_notes\.py"/);
+    assert.ok(publishJob.indexOf('Prepare release notes') < publishJob.indexOf('Publish tested archive'));
 });
 
 test('only a missing release allows a recovery attempt to generate new notes', { skip: !canRun }, context => {

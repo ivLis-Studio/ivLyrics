@@ -51,7 +51,7 @@ import {
 export default function initializeLrcRedLyricsAddon() {
 
     const API_BASE = 'https://lrc.red';
-    const CACHE_VERSION = '2026-11-11-lrcred-auto-sync-2';
+    const CACHE_VERSION = '2026-12-16-lrcred-ttml-3';
     const ATTRIBUTION = 'Lyrics from lrc.red (https://lrc.red).';
     const REQUEST_TIMEOUT_MS = 15000;
     const SYNC_TIMEOUT_MS = 75000;
@@ -108,7 +108,9 @@ export default function initializeLrcRedLyricsAddon() {
     // Helpers
     // ================================================================================
 
-    const fetchWithTimeout = async (url, { signal, ...init } = {}, timeoutMs = REQUEST_TIMEOUT_MS, read = response => response) => {
+    // Consume the body while both the deadline and the track's abort listener
+    // are still active. Fetch resolves as soon as the headers arrive.
+    const fetchWithTimeout = async (url, { signal, ...init }, timeoutMs, read) => {
         signal?.throwIfAborted();
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -130,6 +132,10 @@ export default function initializeLrcRedLyricsAddon() {
                 },
             });
             return await read(response);
+        } catch (error) {
+            // Body readers can surface a generic network error on abort.
+            controller.signal.throwIfAborted();
+            throw error;
         } finally {
             clearTimeout(timeoutId);
             signal?.removeEventListener?.('abort', abort);
@@ -211,34 +217,32 @@ export default function initializeLrcRedLyricsAddon() {
     // lrc.red API
     // ================================================================================
 
-    const searchTracks = async (query, signal) => {
-        const url = `https://lrc.red/search.json?q=${encodeURIComponent(query)}`;
-        const response = await fetchWithTimeout(url, { signal });
-        if (!response.ok) throw new Error(`Search failed (${response.status})`);
-        return response.json();
+    let readRetryAt = 0;
+    const readsPaused = () => Date.now() < readRetryAt;
+    const stopLookup = error => readsPaused() || error?.name === 'AbortError' || error?.name === 'TimeoutError';
+    const readResource = async (path, signal, format, fresh = false) => {
+        if (readsPaused()) throw new Error('lrc.red temporarily unavailable');
+        return fetchWithTimeout(API_BASE + path, fresh ? { cache: 'no-store', signal } : { signal },
+            REQUEST_TIMEOUT_MS, response => {
+                if (response.status === 429 || response.status === 503) {
+                    const header = response.headers?.get?.('Retry-After')?.trim();
+                    const now = Date.now();
+                    const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+                    readRetryAt = Math.max(readRetryAt, now + (Number.isFinite(delay) && delay > 0 ? delay : 30000));
+                }
+                if (!response.ok) {
+                    response.body?.cancel?.()?.catch?.(() => {});
+                    throw new Error(`lrc.red request failed (${response.status})`);
+                }
+                return format === 'json' ? response.json() : response.text();
+            });
     };
-
-    const getTrackByIsrc = async (isrc, signal) => {
-        const url = `https://lrc.red/s/${encodeURIComponent(isrc)}.json`;
-        const response = await fetchWithTimeout(url, { signal });
-        if (!response.ok) throw new Error(`Track lookup failed (${response.status})`);
-        return response.json();
-    };
-
-    const getTtmlLyrics = async (isrc, fresh = false, signal) => {
-        const url = `https://lrc.red/s/${encodeURIComponent(isrc)}.ttml${fresh ? `?t=${Date.now()}` : ''}`;
-        return fetchWithTimeout(url, fresh ? { cache: 'no-store', signal } : { signal }, REQUEST_TIMEOUT_MS, async response => {
-            if (!response.ok) throw new Error(`TTML fetch failed (${response.status})`);
-            return response.text();
-        });
-    };
-
-    const getLrcLyrics = async (isrc, signal) => {
-        const url = `https://lrc.red/s/${encodeURIComponent(isrc)}.lrc`;
-        const response = await fetchWithTimeout(url, { signal });
-        if (!response.ok) throw new Error(`LRC fetch failed (${response.status})`);
-        return response.text();
-    };
+    const searchTracks = (query, signal) => readResource(`/search.json?q=${encodeURIComponent(query)}`, signal, 'json');
+    const getTrackByIsrc = (isrc, signal) => readResource(`/s/${encodeURIComponent(isrc)}.json`, signal, 'json');
+    const getTtmlLyrics = (isrc, fresh, signal) => readResource(
+        `/s/${encodeURIComponent(isrc)}.ttml${fresh ? `?t=${Date.now()}` : ''}`, signal, 'text', fresh
+    );
+    const getLrcLyrics = (isrc, fresh, signal) => readResource(`/s/${encodeURIComponent(isrc)}.lrc`, signal, 'text', fresh);
 
     // ================================================================================
     // Lyrics parsers (shared with the Unison addon)
@@ -275,6 +279,26 @@ export default function initializeLrcRedLyricsAddon() {
             ? parsed.unsynced
             : synced.map(line => ({ text: line.text }));
         return { karaoke, synced, unsynced };
+    };
+
+    // Use the same validation and LRC fallback for initial reads and cached
+    // lines. Only an actual timed response can authorize a generation.
+    const readLyrics = async (isrc, durationMs, fresh, signal) => {
+        try {
+            const ttml = await getTtmlLyrics(isrc, fresh, signal);
+            const parsed = normalizeParsedLyrics(parseTtmlLyrics(ttml, durationMs));
+            if (parsed.karaoke.length || parsed.synced.length || parsed.unsynced.length) return parsed;
+        } catch (error) {
+            if (stopLookup(error)) throw error;
+            writeRuntimeDebug(window, '[lrc.red Lyrics Addon] TTML failed, trying LRC', { isrc, error: error.message });
+        }
+        try {
+            const lrc = await getLrcLyrics(isrc, fresh, signal);
+            return normalizeParsedLyrics(parseLrcLyrics(stripEnhancedLrcTags(lrc), durationMs));
+        } catch (error) {
+            if (stopLookup(error)) throw error;
+            return null;
+        }
     };
 
     const wordSyncEnabled = () => {
@@ -318,9 +342,9 @@ export default function initializeLrcRedLyricsAddon() {
 
     const wordSync = createLrcRedWordSyncQueue({
         isEnabled: wordSyncEnabled,
-        getFreshLyrics: async (isrc, durationMs) => (
-            normalizeParsedLyrics(parseTtmlLyrics(await getTtmlLyrics(isrc, true), durationMs))
-        ),
+        shouldNotify: isKaraokeEnabled,
+        readsPaused,
+        getFreshLyrics: (isrc, durationMs) => readLyrics(isrc, durationMs, true),
         requestSync: (isrc, read) => fetchWithTimeout(
             `${API_BASE}/s/${encodeURIComponent(isrc)}/sync`,
             { method: 'POST' }, SYNC_TIMEOUT_MS, read,
@@ -343,9 +367,9 @@ export default function initializeLrcRedLyricsAddon() {
 
         // Only the manager may authorize generation after every enabled
         // provider has failed to supply real karaoke lyrics.
-        requestWordSync(info, result, { isCurrent = () => true } = {}) {
+        requestWordSync(info, result, { isCurrent = () => true, fromCache = false } = {}) {
             const cacheIsCurrent = captureCacheRevision(info.uri);
-            wordSync.queueWordSync(info, result, normalizeDurationSeconds(info) * 1000, true,
+            wordSync.queueWordSync(info, result, normalizeDurationSeconds(info) * 1000, fromCache,
                 () => isCurrent() && cacheIsCurrent());
         },
 
@@ -358,13 +382,17 @@ export default function initializeLrcRedLyricsAddon() {
             const service = getRuntimeService("LyricsService", window);
             const cacheIsCurrent = captureCacheRevision(info.uri);
             const cached = await service?.getCachedLyrics?.(cacheId, 'lrcred');
-            if (!cacheIsCurrent() || !cached || cached.cacheVersion !== CACHE_VERSION) return;
+            if (!cacheIsCurrent()) return;
+            const prepared = { cacheId, cachedLyrics: cached };
+            if (!cached || cached.cacheVersion !== CACHE_VERSION) return prepared;
             const isrc = normalizeIsrc(cached.lrcred?.isrc);
             const ready = wordSync.readWordLyrics(isrc);
             const canRestore = result => result?.provider === 'lrcred' && result.cacheVersion === CACHE_VERSION && !result.error
                 && !result.karaoke?.length && !result.syncDataApplied
                 && normalizeIsrc(result.lrcred?.isrc) === isrc && sameLyricsLines(result, ready);
-            if (!ready || !canRestore(cached)) return;
+            if (!ready || !canRestore(cached)) return prepared;
+            // A repair can race a community edit. Let the loader read the
+            // winning record after this transaction, never the old snapshot.
             await service.updateCachedLyrics?.(cacheId, 'lrcred', current => (
                 cacheIsCurrent() && wordSyncEnabled() && canRestore(current)
                     ? { ...withParsedLyrics(current, ready), karaokeGranularity: 'word' } : null
@@ -393,6 +421,7 @@ export default function initializeLrcRedLyricsAddon() {
                 return result;
             }
 
+            if (readsPaused()) return { ...result, error: 'lrc.red temporarily unavailable' };
             const durationSeconds = normalizeDurationSeconds(info);
 
             try {
@@ -420,6 +449,7 @@ export default function initializeLrcRedLyricsAddon() {
                             writeRuntimeDebug(window, '[lrc.red Lyrics Addon] ISRC match', { isrc: resolvedIsrc });
                         }
                     } catch (isrcError) {
+                        if (stopLookup(isrcError)) throw isrcError;
                         writeRuntimeDebug(window, '[lrc.red Lyrics Addon] ISRC lookup failed, falling back to search', {
                             isrc: resolvedIsrc,
                             error: isrcError.message,
@@ -431,7 +461,10 @@ export default function initializeLrcRedLyricsAddon() {
                     let scoreHit;
                     for (const query of buildSearchQueries(title, artist)) {
                         if (signal?.aborted) break;
-                        const data = await searchTracks(query, signal).catch(() => null);
+                        const data = await searchTracks(query, signal).catch(error => {
+                            if (stopLookup(error)) throw error;
+                            return null;
+                        });
                         if (signal?.aborted) break;
                         const hits = data?.hits;
                         if (!Array.isArray(hits) || !hits.length) continue;
@@ -469,22 +502,8 @@ export default function initializeLrcRedLyricsAddon() {
                     duration: bestHit.duration,
                 });
 
-                let parsed;
-                try {
-                    parsed = normalizeParsedLyrics(parseTtmlLyrics(await getTtmlLyrics(isrc, false, signal), durationSeconds * 1000));
-                    if (!parsed.karaoke.length && !parsed.synced.length && !parsed.unsynced.length) throw new Error('Empty TTML');
-                } catch (ttmlError) {
-                    writeRuntimeDebug(window, '[lrc.red Lyrics Addon] TTML failed, trying LRC', { isrc, error: ttmlError.message });
-                    try {
-                        const lrc = await getLrcLyrics(isrc, signal);
-                        parsed = normalizeParsedLyrics(
-                            parseLrcLyrics(stripEnhancedLrcTags(lrc), durationSeconds * 1000)
-                        );
-                    } catch (lrcError) {
-                        result.error = 'No lyrics';
-                        return result;
-                    }
-                }
+                let parsed = await readLyrics(isrc, durationSeconds * 1000, wordSyncEnabled(), signal);
+                if (!parsed) return { ...result, error: 'No lyrics' };
 
                 const ready = wordSync.readWordLyrics(isrc);
                 if (ready && sameLyricsLines(parsed, ready)) parsed = ready;
@@ -507,6 +526,7 @@ export default function initializeLrcRedLyricsAddon() {
                 });
                 return finalResult;
             } catch (error) {
+                if (signal?.aborted) return { ...result, error: 'No lyrics' };
                 const timedOut = error?.name === 'AbortError';
                 result.error = timedOut ? 'Request timed out' : (error?.message || 'Request error');
                 console.warn('[lrc.red Lyrics Addon] Failed to load lyrics:', error);

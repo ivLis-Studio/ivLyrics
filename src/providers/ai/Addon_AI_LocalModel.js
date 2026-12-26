@@ -263,7 +263,7 @@ export default function initializeLocalModelAddon(services = createBuiltinAiProv
     // ============================================
 
     const {
-        ensureLoaded, unloadModel, downloadModel, cancelDownload, removeModel, isModelLoaded,
+        runWithModel, unloadModel, downloadModel, cancelDownload, removeModel, isModelLoaded,
         getSnapshot, refreshStatus, subscribe, setState,
     } = createLocalModelEngine({
         host: window, getQualityTier, getModelUrl, qualityTiers: QUALITY_TIERS, getDevicePreference,
@@ -421,10 +421,8 @@ export default function initializeLocalModelAddon(services = createBuiltinAiProv
             job.assertActive();
             if (job.failure) throw job.failure;
             try {
-                const instance = await ensureLoaded();
-                job.assertActive();
-                return await translateBlock(instance, block, language, job.signal,
-                    job.kind === 'test' ? (performance) => { job.performance = performance; } : null);
+                return await runWithModel((instance) => translateBlock(instance, block, language, job.signal,
+                    job.kind === 'test' ? (performance) => { job.performance = performance; } : null), job.assertActive);
             } catch (error) {
                 // Cancellation keeps the engine unless a runtime failure also occurred.
                 if (needsFreshEngine(error)) await unloadModel();
@@ -478,6 +476,7 @@ export default function initializeLocalModelAddon(services = createBuiltinAiProv
 
     const addon = {
         ...ADDON_INFO,
+        translatesPlainText: true,
 
         async init() {
             debug(`[Local AI] Initialized (v${ADDON_INFO.version})`);

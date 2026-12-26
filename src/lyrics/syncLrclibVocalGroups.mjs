@@ -1,7 +1,10 @@
+import { getSyncDataDisplayChars } from "./lyricsWhitespace.mjs";
+
 // Sync-data keeps monotonic timing targets on the wire, even when the user
 // rejoins targets whose times overlap. Those targets are not display rows.
 // Decode them separately, then join only the explicit source-text groups.
-function buildLrclibSyncDataParallelParts(line, fullTextChars, buildPart) {
+// sourceGaps holds whitespace shown after a source index (see lyricsWhitespace).
+function buildLrclibSyncDataParallelParts(line, fullTextChars, buildPart, sourceGaps = []) {
     const points = line?.parallel?.manualSplitPoints;
     const parts = line?.parallel?.parts;
     const start = Number(line?.start);
@@ -19,6 +22,9 @@ function buildLrclibSyncDataParallelParts(line, fullTextChars, buildPart) {
             .filter(point => Number.isInteger(point) && point > start && point <= end),
         end + 1,
     ])].sort((left, right) => left - right);
+    const groupOf = index => boundaries.findIndex((boundary, boundaryIndex) => (
+        index >= boundary && index < boundaries[boundaryIndex + 1]
+    ));
     const overlaps = (left, right) => left.some(a => right.some(b => a.start <= b.end && b.start <= a.end));
     const groups = new Map();
     const independent = [];
@@ -50,22 +56,26 @@ function buildLrclibSyncDataParallelParts(line, fullTextChars, buildPart) {
         let lastIndex = range.end;
         while (firstIndex <= lastIndex && /\s/u.test(fullTextChars[firstIndex] || '')) firstIndex++;
         while (lastIndex >= firstIndex && /\s/u.test(fullTextChars[lastIndex] || '')) lastIndex--;
-        if (rendered.text !== fullTextChars.slice(firstIndex, lastIndex + 1).join('')) return null;
+        // The rendered text includes shown gaps. Walk it beside the source index
+        // of each of its characters.
+        const displayChars = getSyncDataDisplayChars(fullTextChars, sourceGaps, firstIndex, lastIndex);
+        if (rendered.text !== displayChars.map(char => char.text).join('')) return null;
         const fragmentsByGroup = new Map();
-        let absoluteIndex = firstIndex;
+        let displayIndex = 0;
         // Clip text after decoding the complete timing target. Re-decoding
         // a clipped target would recalculate its last glyph's end time.
         for (const syllable of rendered.syllables) {
             for (const char of Array.from(syllable.text || '')) {
-                const groupIndex = boundaries.findIndex((boundary, index) => (
-                    absoluteIndex >= boundary && absoluteIndex < boundaries[index + 1]
-                ));
+                const { index: absoluteIndex, gap } = displayChars[displayIndex++];
+                const groupIndex = groupOf(absoluteIndex);
+                // A gap before another group would end this vocal part with whitespace.
+                if (gap && groupOf(absoluteIndex + 1) !== groupIndex) continue;
                 let fragment = fragmentsByGroup.get(groupIndex);
                 if (!fragment) {
                     fragment = { ranges: [{ start: absoluteIndex, end: absoluteIndex }], part: { ...rendered, text: '', syllables: [] } };
                     fragmentsByGroup.set(groupIndex, fragment);
                 }
-                fragment.ranges[0].end = absoluteIndex++;
+                fragment.ranges[0].end = absoluteIndex;
                 fragment.part.text += char;
                 const previous = fragment.part.syllables[fragment.part.syllables.length - 1];
                 if (previous?.source === syllable) previous.value.text += char;
@@ -88,10 +98,11 @@ function buildLrclibSyncDataParallelParts(line, fullTextChars, buildPart) {
         for (const fragment of fragments) {
             const source = fragment.part;
             const fragmentStart = fragment.ranges[0].start;
-            if (previousEnd !== null && fragmentStart > previousEnd + 1) {
+            if (previousEnd !== null) {
                 // Hidden separators stay hidden; whitespace still separates
                 // joined words without consuming or moving any sung mark.
-                const gap = fullTextChars.slice(previousEnd + 1, fragmentStart).filter(char => /\s/u.test(char)).join('');
+                const gap = getSyncDataDisplayChars(fullTextChars, sourceGaps, previousEnd, fragmentStart)
+                    .slice(1, -1).map(char => char.text).filter(char => /\s/u.test(char)).join('');
                 if (gap) {
                     const time = source.syllables[0]?.startTime ?? source.startTime;
                     syllables.push({ text: gap, startTime: time, endTime: time });

@@ -113,12 +113,24 @@
   opacity: var(--lg, 0.3);
 }
 
-/* Outlines drawn round the letters' shape by an SVG filter (MotionLyrics.js,
-   createOutlines; desktop): the text is filled and the filter hollows it, so
-   contours that overlap inside a letter draw no lines. A waiting line's
-   outline is drawn once into a layer of its own; only its opacity changes. */
+/* Outlines drawn round the letters' shape by an SVG filter (motionDomEffects.mjs,
+   createOutlines and outlineHolder): the text is filled in the outline's colour
+   inside a child the filter hollows, so contours that overlap inside a letter
+   draw no lines. The child has no stroke or shadow of its own (they would be
+   hollowed too); movement and fading belong to its parent. The colour is
+   opaque and its alpha (--iv-motion-ring-alpha) applies after the filter: a
+   see-through fill would leave the letters' insides partly filled. */
+.ivlyrics-motion-shape {
+  filter: var(--iv-motion-ring);
+  opacity: var(--iv-motion-ring-alpha, 1);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
+/* A waiting line's outline is drawn once into a layer of its own; only its opacity changes. */
 .ivlyrics-motion-ghost.is-shaped {
-  color: rgba(255, 255, 255, 0.92);
+  color: #fff;
+  --iv-motion-ring-alpha: 0.92;
   -webkit-text-stroke: 0;
   will-change: opacity;
   backface-visibility: hidden;
@@ -234,6 +246,19 @@
   color: transparent;
   -webkit-text-stroke: max(1.5px, 0.045em) var(--iv-motion-accent, #ff5ca0);
   text-shadow: none;
+}
+
+/* The hollow accents drawn by the filter (outlineHolder): the letters are filled inside the outline's child.
+   The word throbs, flies and fades as a layer of its own, so the outline is drawn once. */
+.accent-outline .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped,
+.accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped {
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  will-change: transform, opacity;
+}
+
+.accent-outline .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped {
+  color: var(--iv-motion-accent, #ff5ca0);
 }
 
 /* Neon: white letters in a glow of the accent colour (the engine throbs them with the beat). */
@@ -367,6 +392,12 @@
   transform: translate(calc(var(--b, 0) * var(--k, 1) * 0.085em), calc(var(--b, 0) * var(--k, 1) * 0.11em));
 }
 
+.ivlyrics-motion-trail.is-shaped {
+  color: var(--iv-motion-accent, #ff5ca0);
+  -webkit-text-stroke: 0;
+  will-change: transform, opacity;
+}
+
 /* Spectrum: the copies are filled, in the accent colours and white, fanned out behind the word. */
 .accent-spectrum .ivlyrics-motion-trail {
   -webkit-text-stroke: 0;
@@ -396,6 +427,19 @@
     0 0 0.08em var(--iv-motion-accent, #ff5ca0),
     0 0 0.28em var(--iv-motion-accent, #ff5ca0),
     0 0 0.7em color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 70%, transparent);
+}
+
+/* Drawn by the filter, the tube glows from the outline itself (the same glow as the stroke's shadows). */
+.accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped {
+  color: color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 45%, #fff);
+}
+
+.accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped > .ivlyrics-motion-shape {
+  filter:
+    var(--iv-motion-ring)
+    drop-shadow(0 0 0.08em var(--iv-motion-accent, #ff5ca0))
+    drop-shadow(0 0 0.28em var(--iv-motion-accent, #ff5ca0))
+    drop-shadow(0 0 0.7em color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 70%, transparent));
 }
 
 /* Chrome: polished metal letters with a light sweeping across them (painted through the letters like the gradient). */
@@ -500,7 +544,8 @@
 
 .ivlyrics-motion-fill.is-shaped,
 .ivlyrics-motion-echo.is-shaped {
-  color: rgba(255, 255, 255, 0.9);
+  color: #fff;
+  --iv-motion-ring-alpha: 0.9;
   -webkit-text-stroke: 0;
 }
 
@@ -580,6 +625,54 @@
   -webkit-text-stroke: max(1.5px, 0.012em) rgba(255, 255, 255, 0.9);
   opacity: 0;
   transform-origin: 0 0;
+}
+
+/* Large SVG morphology surfaces can be rasterized again as the camera zooms.
+   Where text masks are available, offset sharp shadows supply the outline.
+   XOR removes the filled glyphs from the mask, including overlapping contours. */
+@supports ((-webkit-mask-clip: text) and (-webkit-mask-composite: xor)) {
+  .has-text-outline-mask .ivlyrics-motion-fill.is-shaped {
+    --iv-motion-mask-spread: max(1px, 0.02em);
+  }
+
+  .has-text-outline-mask .ivlyrics-motion-echo.is-shaped {
+    --iv-motion-mask-spread: max(1.5px, 0.012em);
+  }
+
+  .has-text-outline-mask .ivlyrics-motion-scene-row.is-outline.is-shaped {
+    --iv-motion-mask-spread: 1.5px;
+  }
+
+  .has-text-outline-mask .ivlyrics-motion-scene-digits.is-outline.is-shaped {
+    --iv-motion-mask-spread: 2px;
+  }
+
+  .has-text-outline-mask :is(.ivlyrics-motion-fill, .ivlyrics-motion-echo,
+      .ivlyrics-motion-scene-row.is-outline, .ivlyrics-motion-scene-digits.is-outline).is-shaped > .ivlyrics-motion-shape {
+    --spread: var(--iv-motion-mask-spread);
+    --half: calc(var(--spread) * 0.5);
+    --diagonal: calc(var(--spread) * 0.866);
+    filter: none;
+    -webkit-text-fill-color: transparent;
+    -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+    -webkit-mask-clip: border-box, text;
+    -webkit-mask-composite: xor;
+    padding: var(--spread);
+    margin: calc(-1 * var(--spread));
+    text-shadow:
+      var(--spread) 0 currentColor,
+      var(--diagonal) var(--half) currentColor,
+      var(--half) var(--diagonal) currentColor,
+      0 var(--spread) currentColor,
+      calc(-1 * var(--half)) var(--diagonal) currentColor,
+      calc(-1 * var(--diagonal)) var(--half) currentColor,
+      calc(-1 * var(--spread)) 0 currentColor,
+      calc(-1 * var(--diagonal)) calc(-1 * var(--half)) currentColor,
+      calc(-1 * var(--half)) calc(-1 * var(--diagonal)) currentColor,
+      0 calc(-1 * var(--spread)) currentColor,
+      var(--half) calc(-1 * var(--diagonal)) currentColor,
+      var(--diagonal) calc(-1 * var(--half)) currentColor;
+  }
 }
 
 /* A colour panel that sweeps across the screen on panel cuts. */
@@ -922,6 +1015,12 @@
   -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.75);
 }
 
+.ivlyrics-motion-scene-row.is-outline.is-shaped {
+  color: #fff;
+  --iv-motion-ring-alpha: 0.75;
+  -webkit-text-stroke: 0;
+}
+
 .ivlyrics-motion-scene-row.is-fill {
   color: color-mix(in srgb, var(--iv-motion-accent, #fff) 55%, transparent);
 }
@@ -1029,6 +1128,12 @@
 .ivlyrics-motion-scene-digits.is-outline {
   color: transparent;
   -webkit-text-stroke: 2px rgba(255, 255, 255, 0.85);
+}
+
+.ivlyrics-motion-scene-digits.is-outline.is-shaped {
+  color: #fff;
+  --iv-motion-ring-alpha: 0.85;
+  -webkit-text-stroke: 0;
 }
 
 .ivlyrics-motion-scene-digits.is-fill {

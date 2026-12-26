@@ -16,7 +16,7 @@ export const KARAOKE_GRANULARITIES = new Set([
     LYRICS_TYPES.WORD
 ]);
 
-export const SYNC_DATA_RENDERER_VERSION = '2026-10-16-manual-merge-groups-1';
+export const SYNC_DATA_RENDERER_VERSION = '2026-12-24-recorded-times-1';
 
 export function hasLyricsContent(lines) {
     return Array.isArray(lines) && lines.length > 0;

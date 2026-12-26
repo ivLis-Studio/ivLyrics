@@ -54,12 +54,42 @@ export function buildReleaseBatch(releases) {
   };
 }
 
+// IDs of messages the release webhook posted earlier, written in part order ("id1, id2").
+export function parseReplaceMessageIds(value) {
+  const ids = String(value || '').split(/[\s,]+/).filter(Boolean);
+  if (ids.some(id => !/^\d{17,20}$/.test(id))) {
+    throw new Error('replace_message_ids must be Discord message IDs separated by commas or spaces.');
+  }
+  if (new Set(ids).size !== ids.length) throw new Error('replace_message_ids lists the same message twice.');
+  return ids;
+}
+
+// One platform's published stable release. With replaceMessageIds the notification edits that
+// earlier announcement in place (for example to correct its notes) instead of posting again.
+export function buildSingleNotification(platform, release, replaceMessageIds = []) {
+  const repository = repositories[platform];
+  if (!repository) throw new Error('RELEASE_PLATFORM must be pc, android, or ios.');
+  if (!release || release.draft || release.prerelease || !version(release.tag_name)) {
+    throw new Error(`The ${platform} release must be a published stable release.`);
+  }
+  if (!release.body?.trim()) throw new Error(`The ${platform} release ${release.tag_name} has no published notes.`);
+  return {
+    platform, repository, tag: release.tag_name, title: release.name || release.tag_name,
+    releaseUrl: release.html_url, body: release.body,
+    ...(replaceMessageIds.length ? { replaceMessageIds } : {})
+  };
+}
+
 function ghJson(args) {
   return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }));
 }
 
 export async function prepareNotifications(env = process.env) {
   let notifications;
+  const replaceMessageIds = parseReplaceMessageIds(env.RELEASE_REPLACE_MESSAGE_IDS);
+  if (replaceMessageIds.length && env.RELEASE_SET !== 'single') {
+    throw new Error('replace_message_ids works only with the single release set.');
+  }
   if (env.RELEASE_SET === 'pc-range') {
     const pages = ghJson(['api', '--paginate', '--slurp', `repos/${repositories.pc}/releases?per_page=100`]);
     notifications = [buildReleaseBatch(selectReleaseRange(pages.flat(), env.RELEASE_AFTER_TAG, env.RELEASE_THROUGH_TAG))];
@@ -69,8 +99,15 @@ export async function prepareNotifications(env = process.env) {
       if (!release.body?.trim()) throw new Error(`Latest ${platform} release has no published notes.`);
       return { platform, repository, tag: release.tag_name, title: release.name || release.tag_name, releaseUrl: release.html_url, body: release.body };
     });
+  } else if (env.RELEASE_SET === 'single') {
+    const platform = String(env.RELEASE_PLATFORM || '').toLowerCase();
+    const tag = String(env.RELEASE_TAG || '').trim();
+    if (!repositories[platform]) throw new Error('RELEASE_PLATFORM must be pc, android, or ios.');
+    if (tag && !version(tag)) throw new Error('tag must be a stable release tag such as v2.0.30.');
+    const release = ghJson(['api', `repos/${repositories[platform]}/releases/${tag ? `tags/${tag}` : 'latest'}`]);
+    notifications = [buildSingleNotification(platform, release, replaceMessageIds)];
   } else {
-    throw new Error('RELEASE_SET must be pc-range or latest-all.');
+    throw new Error('RELEASE_SET must be pc-range, latest-all, or single.');
   }
   const folder = resolve(env.RELEASE_NOTIFICATION_DIR || 'release-notifications');
   await mkdir(folder, { recursive: true });
@@ -79,10 +116,13 @@ export async function prepareNotifications(env = process.env) {
     const notesPath = resolve(folder, `${index + 1}-${notification.platform}.md`);
     await writeFile(notesPath, notification.body);
     const preview = buildReleaseWebhookMessages(notification);
+    if (notification.replaceMessageIds && notification.replaceMessageIds.length !== preview.length) {
+      throw new Error(`The corrected ${notification.platform} notes need ${preview.length} Discord message(s), but ${notification.replaceMessageIds.length} were given to replace.`);
+    }
     await writeFile(resolve(folder, `${index + 1}-${notification.platform}-preview.json`), JSON.stringify(preview, null, 2));
     const { body, ...metadata } = notification;
     manifest.push({ ...metadata, notesPath, parts: preview.length });
-    console.log(`Prepared ${notification.platform}: ${notification.tag}, ${preview.length} Discord message(s).`);
+    console.log(`Prepared ${notification.platform}: ${notification.tag}, ${preview.length} Discord message(s)${notification.replaceMessageIds ? ' replacing the earlier announcement' : ''}.`);
   }
   await writeFile(resolve(folder, 'manifest.json'), JSON.stringify(manifest, null, 2));
   return manifest;
@@ -112,6 +152,7 @@ async function sendNotifications(env = process.env) {
       GITHUB_REPOSITORY: notification.repository
     }, {
       resumeReceipts: receipts.filter(receipt => receipt.platform === notification.platform && receipt.tag === notification.tag),
+      replaceMessageIds: notification.replaceMessageIds,
       onReceipt: async receipt => {
         const existing = receipts.findIndex(item => item.messageId === receipt.messageId);
         const item = { platform: notification.platform, tag: notification.tag, ...receipt };

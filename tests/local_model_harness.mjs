@@ -6,8 +6,10 @@ import { readAiProviderFixture } from "./fixtures/ai-provider.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import vm from "node:vm";
+import { transformSync } from "esbuild";
 
-const addonSource = readAiProviderFixture("Addon_AI_LocalModel.js");
+// Match the release bundle: the function serialized into the worker must remain self-contained.
+const addonSource = transformSync(readAiProviderFixture("Addon_AI_LocalModel.js"), { keepNames: true }).code;
 
 export const MODEL_BASE = "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/";
 export const TIERS = {
@@ -174,7 +176,7 @@ export const button = (tree, prefix) => nodes(tree).find((node) => node.type ===
 export function createHarness({
 	cached = ["high"], partial = {}, settings = {}, gpu = true, load = null, reply = null, inference = null, hold = false,
 	importGate = null, importModule = null, download = instantDownload, playing = null, config = null, uiLanguage = null,
-	completion = null, exit = null,
+	completion = null, exit = null, gpuOffload = null, workerAdapter = null, workerDevice = null, platform = "",
 } = {}) {
 	const store = new Map(Object.entries(settings));
 	const cache = new FakeCache();
@@ -185,6 +187,7 @@ export function createHarness({
 	const loads = [];
 	const running = [];
 	const debug = [];
+	const workerOptions = [];
 	const timers = new Map();
 	let holding = hold;
 	let exits = 0;
@@ -193,15 +196,44 @@ export function createHarness({
 	const defaultReply = (prompt) => sourceOf(prompt).split("\n").map((line) => "KO:" + line).join("\n");
 
 	class FakeWllama {
-		constructor() {
+		constructor(_paths, { logger, suppressNativeLog }) {
 			this.loaded = false;
 			this.modelManager = modelManager;
 			this.cacheManager = cache;
+			this.logger = logger;
+			this.suppressNativeLog = suppressNativeLog;
 		}
 		isModelLoaded() { return this.loaded; }
+		getWorkerResources() { return { jsPath: { code: "/* worker */" } }; }
 		async loadModel(model, params) {
 			loads.push({ url: model.url, gpuLayers: params.n_gpu_layers });
-			if (load) await load(model, params);
+			if (params.n_gpu_layers && workerAdapter) {
+				class GPUAdapter {
+					async requestDevice() { return workerDevice(); }
+				}
+				const worker = vm.createContext({
+					GPUAdapter,
+					navigator: { gpu: { requestAdapter: async (options) => {
+						workerOptions.push({ ...options });
+						const adapter = await workerAdapter(options);
+						return adapter && workerDevice ? Object.assign(new GPUAdapter(), adapter) : adapter;
+					} } },
+					postMessage: ({ args }) => this.logger.warn(...args),
+				});
+				vm.runInContext(this.getWorkerResources().jsPath.code, worker);
+				const result = await vm.runInContext('navigator.gpu.requestAdapter({ featureLevel: "core" })', worker);
+				if (!result) {
+					this.loaded = true;
+					return;
+				}
+				if (workerDevice) await result.requestDevice();
+			}
+			if (load) await load(model, params, this.logger);
+			// 3.8.1 forwards native INFO messages to logger.debug, unless native logging is suppressed.
+			if (!this.suppressNativeLog && params.n_gpu_layers) {
+				const layers = gpuOffload ? gpuOffload(params) : Math.min(params.n_gpu_layers, 29);
+				if (layers !== null) this.logger.debug(`load_tensors: offloaded ${layers}/29 layers to GPU`);
+			}
 			this.loaded = true;
 		}
 		getChatTemplate() { return "{{ messages }}"; }
@@ -217,7 +249,7 @@ export function createHarness({
 				if (holding) running.push(entry);
 				else setImmediate(entry.release);
 			});
-			if (inference) await inference(call);
+			if (inference) await inference(call, this.logger);
 			if (completion) return completion({ ...call, onData, options });
 			onData({ choices: [{ delta: { content: (reply || defaultReply)(call.prompt) } }] });
 			onData({ choices: [{ delta: {}, finish_reason: "stop" }] });
@@ -249,7 +281,7 @@ export function createHarness({
 	vm.runInContext(addonSource, vm.createContext({
 		window,
 		Spicetify: { React, Player: player },
-		navigator: gpu ? { gpu: { requestAdapter: async () => ({}) } } : {},
+		navigator: { platform, ...(gpu ? { gpu: { requestAdapter: async () => assert.fail("WebGPU probing belongs to the wllama worker") } } : {}) },
 		AbortController,
 		console: { log() {}, warn() {}, error() {} },
 		setTimeout: (callback, ms) => { timers.set(++timerId, { callback, ms }); return timerId; },
@@ -258,7 +290,7 @@ export function createHarness({
 	}));
 	let Settings = null;
 	return {
-		addon, store, cache, calls, loads, running, debug, timers, window, play,
+		addon, store, cache, calls, loads, running, debug, timers, window, play, workerOptions,
 		unmount() { React.unmount(); },
 		get prompts() { return calls.map((call) => call.prompt); },
 		get exits() { return exits; },

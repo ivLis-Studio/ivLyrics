@@ -59,10 +59,9 @@
   opacity: 0.85;
 }
 
-/* Per-word readings replace the line-level pronunciation row (which would
-   duplicate the same content). The full-line translation row stays visible. */
-.lyrics-lyricsContainer-LyricsLine:has(.lyrics-karaoke-line.has-word-stack-readings) > .lyrics-lyricsContainer-LyricsLine-phonetic,
-.fullscreen-vinyl-active-lyric:has(.lyrics-karaoke-line.has-word-stack-readings) .lyrics-lyricsContainer-LyricsLine-phonetic {
+/* An unsplittable pronunciation subtitle belongs to the whole vocal stack.
+   Keep it visible while any voice still needs it. */
+.lyrics-karaoke-stack:has(.has-word-stack-readings):not(:has(.lyrics-karaoke-line:not(.has-word-stack-readings)))
+  > .lyrics-karaoke-stack-subline.lyrics-lyricsContainer-LyricsLine-phonetic {
   display: none;
 }
-

@@ -1,9 +1,8 @@
-import { doesSyncCreatorLrclibSourceMatchShape } from "./lrclibSyncSource.mjs";
 import { encodeSyncCreatorWorkSnapshot } from "./syncSnapshot.mjs";
 import { sanitizeSyncCreatorLastCharEnds } from "./timingValidation.mjs";
 
 export function buildSyncCreatorScoreSnapshot(data, {
-	editingVersion, trackDurationMs, lyricsFullTextChars, lyricsLanguage, lyricsTextLrclibShape,
+	editingVersion, trackDurationMs, lyricsFullTextChars, lyricsLanguage,
 	prepareSyncCreatorWorkSnapshot, clipSyncCreatorSyncDataToLineBounds,
 	attachSelectedLrclibSource, compactSyncCreatorSyncData,
 }) {
@@ -12,11 +11,6 @@ export function buildSyncCreatorScoreSnapshot(data, {
 	));
 	const expanded = attachSelectedLrclibSource(raw);
 	if (!expanded) return null;
-	// A source the data already carries stays, but only one made from the
-	// lyrics these timings are on: an older version's source (a restored
-	// draft, an earlier load) would be rejected by the server and stop the
-	// work queue. Otherwise the source matched to the shown lyrics is used.
-	if (doesSyncCreatorLrclibSourceMatchShape(raw.source, lyricsTextLrclibShape)) expanded.source = raw.source;
 	return compactSyncCreatorSyncData({
 		...expanded, ...(trackDurationMs > 0 ? { trackDurationMs } : {})
 	}, lyricsFullTextChars, lyricsLanguage || undefined);

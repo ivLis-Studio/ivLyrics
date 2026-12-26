@@ -576,23 +576,23 @@
     "expanded": "a4b695a7e6dbc75b69c2b4b0f4db35d19351c8f39410a224161ecb8d5cc5ef8d",
     "translation": {
       "count": 2,
-      "digest": "ca935e8aeaaff9e825b509c0b37ad49681aa426bbbd34190f6fbce083205eceb"
+      "digest": "e92a0b7c6787e40db74475d05d00abaa49fdeed976b2489433ed34e9849cfdf9"
     },
     "streamedTranslation": {
       "count": 2,
-      "digest": "ca935e8aeaaff9e825b509c0b37ad49681aa426bbbd34190f6fbce083205eceb"
+      "digest": "e92a0b7c6787e40db74475d05d00abaa49fdeed976b2489433ed34e9849cfdf9"
     },
     "wordGloss": {
       "count": 2,
-      "digest": "43a1a3788610333c453eee087fcca28d828a60b4417113572ea1f12bedd7af6d"
+      "digest": "bb1180725fb9cf2157afcd83109e5a6bef5950c763cad97d47e282e2b7211ef9"
     },
     "metadata": {
       "count": 2,
-      "digest": "31bbcf3cc7f205fb9600c6804325c6e2b9b63e278403f5b295a28dff70def8d8"
+      "digest": "83b80e5a9112ee19450b4b1ea71df4a94e6ad12f15c2828bd74439483383fae8"
     },
     "testConnection": {
       "count": 2,
-      "digest": "807f5a5727cd33878e2f4807779004f25b7f3969fa851ab453610b0f6cf84814"
+      "digest": "47584bf17c71c43205558a58f19107877286d4e554e740e9e2c73c9f4fd21edd"
     }
   },
   "LocalModel": {

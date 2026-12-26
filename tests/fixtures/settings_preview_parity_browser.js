@@ -60,6 +60,8 @@ async page => {
     ['cd-reversed', 'cd', { 'fullscreen-layout-reverse': true }],
     ['lp', 'vinyl', {}], ['lp-progress-only', 'vinyl', { 'fullscreen-show-controls': false }],
     ['lp-progress-off', 'vinyl', { 'fullscreen-show-progress': false }],
+    ['lp-background', 'vinyl', { 'fullscreen-controls-background': true }],
+    ['lp-background-off', 'vinyl', { 'fullscreen-controls-background': false }],
   ];
   const results = [];
   try {
@@ -72,10 +74,15 @@ async page => {
       await page.locator('.settings-page-head [role="radiogroup"]').first().getByRole('radio').nth(index).click();
       await stage.waitFor();
       await page.evaluate(view => previewParityRuntime.render(view), view);
+      const focusedView = view === 'vinyl';
+      const progressRuntime = focusedView ? '.fullscreen-focus-controls .fullscreen-progress-bar' : '.fullscreen-progress-bar, .fullscreen-tv-progress-bar';
+      const transportPreview = focusedView ? '.settings-fs-controls i' : '.settings-fs-controls';
+      const transportRuntime = focusedView ? '.fullscreen-focus-controls .fullscreen-control-main-row .fullscreen-control-btn' : '.fullscreen-player-controls, .fullscreen-tv-controls';
       const pairs = [
-        ['.settings-fs-progress', '.fullscreen-progress-bar, .fullscreen-tv-progress-bar, .fullscreen-stage-controls-progress'],
-        ['.settings-fs-controls', '.fullscreen-player-controls, .fullscreen-tv-controls, .fullscreen-stage-controls-buttons'],
+        ['.settings-fs-progress', progressRuntime],
+        [transportPreview, transportRuntime],
         ['.settings-fs-volume', '.fullscreen-volume-wrapper'],
+        ['.settings-fs-control-surface.has-bg', focusedView ? '.fullscreen-focus-controls .fullscreen-player-controls.with-background' : '.fullscreen-player-controls.with-background'],
         ['.settings-fs-clock', '.fullscreen-clock'],
         ['.settings-fs-context', '.fullscreen-context-info'],
         ['.settings-fs-queue', '.fullscreen-queue-wrapper'],
@@ -119,8 +126,8 @@ async page => {
         return { clock: [quadrant(preview, '.settings-fs-clock'), quadrant(runtime, '.fullscreen-clock')],
           context: [quadrant(preview, '.settings-fs-context'), quadrant(runtime, '.fullscreen-context-info')],
           lyricProgress: [quadrant(preview, '.settings-fs-lprog'), quadrant(runtime, '.fullscreen-lyrics-progress')],
-          transport: [quadrant(preview, '.settings-fs-progress'), quadrant(runtime, '.fullscreen-progress-bar, .fullscreen-tv-progress-bar, .fullscreen-stage-controls-progress')],
-          transportCenterY: [centerY(preview, '.settings-fs-progress'), centerY(runtime, '.fullscreen-progress-bar, .fullscreen-tv-progress-bar, .fullscreen-stage-controls-progress')],
+          transport: [quadrant(preview, '.settings-fs-progress'), quadrant(runtime, preview.dataset.previewMode === 'vinyl' ? '.fullscreen-focus-controls .fullscreen-progress-bar' : '.fullscreen-progress-bar, .fullscreen-tv-progress-bar')],
+          transportCenterY: [centerY(preview, '.settings-fs-progress'), centerY(runtime, preview.dataset.previewMode === 'vinyl' ? '.fullscreen-focus-controls .fullscreen-progress-bar' : '.fullscreen-progress-bar, .fullscreen-tv-progress-bar')],
           previewMode: preview.dataset.previewMode };
       });
       for (const key of ['clock', 'context', 'lyricProgress', 'transport']) {
@@ -145,6 +152,10 @@ async page => {
       }
       if (['default', 'progress-only', 'reverse', 'tv-progress', 'cd', 'lp'].includes(label)) {
         await page.screenshot({ path: `output/playwright/settings-preview-parity-${label}.png` });
+      }
+      if (label === 'tv-controls') {
+        const icons = await stage.locator('.settings-fs-controls i').count();
+        assert(icons === 3, `tv-controls: the TV preview changed from its compact transport (${icons} icons)`);
       }
       results.push({ label, view, ...details });
     }

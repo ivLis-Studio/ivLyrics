@@ -1,3 +1,5 @@
+import { restoreTokenWhitespace } from "../../lyrics/lyricsWhitespace.mjs";
+
 const LRCLIB_LYRICSFILE_VERSION = '1.0';
 const LRCLIB_LYRICSFILE_MAX_LENGTH = 2 * 1024 * 1024;
 const LRCLIB_LYRICSFILE_MAX_DEPTH = 12;
@@ -392,6 +394,10 @@ function isLyricsfileTimestamp(value) {
 }
 
 export function parseLyricsfileKaraoke(lyricsfile, fallbackDurationMs = 0, onParseError) {
+    return parseLyricsfile(lyricsfile, fallbackDurationMs, onParseError)?.karaoke ?? null;
+}
+
+export function parseLyricsfile(lyricsfile, fallbackDurationMs = 0, onParseError) {
     let document;
     try {
         document = parseLyricsfileYaml(lyricsfile);
@@ -457,13 +463,13 @@ export function parseLyricsfileKaraoke(lyricsfile, fallbackDurationMs = 0, onPar
         });
     });
 
-    if (!hasWordSync || parsedLines.length === 0) return null;
+    if (!hasWordSync) return { lines: parsedLines, karaoke: null };
 
     parsedLines.sort((left, right) => (
         left.startTime - right.startTime || left.sourceIndex - right.sourceIndex
     ));
 
-    return parsedLines
+    const karaoke = parsedLines
         .filter(line => line.text.length > 0 || line.words.length > 0)
         .map((line, lineIndex) => {
             const sortedWords = [...line.words].sort((left, right) => (
@@ -486,6 +492,7 @@ export function parseLyricsfileKaraoke(lyricsfile, fallbackDurationMs = 0, onPar
                             : line.startTime + LRCLIB_LYRICSFILE_DEFAULT_LINE_DURATION_MS)));
             const lineEndTime = Math.max(line.startTime + 1, inferredLineEnd);
 
+            const wordTexts = restoreTokenWhitespace(sortedWords.map(word => word.text), line.text);
             const syllables = sortedWords.length > 0
                 ? sortedWords.map((word, wordIndex) => {
                     const nextWordStart = sortedWords[wordIndex + 1]?.startTime;
@@ -493,7 +500,7 @@ export function parseLyricsfileKaraoke(lyricsfile, fallbackDurationMs = 0, onPar
                         ? word.explicitEndTime
                         : (nextWordStart >= word.startTime ? nextWordStart : lineEndTime);
                     return {
-                        text: word.text,
+                        text: wordTexts[wordIndex],
                         startTime: word.startTime,
                         endTime: Math.max(word.startTime + 1, inferredWordEnd)
                     };
@@ -511,4 +518,5 @@ export function parseLyricsfileKaraoke(lyricsfile, fallbackDurationMs = 0, onPar
                 syllables
             };
         });
+    return { lines: parsedLines, karaoke };
 }

@@ -65,6 +65,35 @@ function setup(t, {
     };
 }
 
+for (const [id, filename, oldVersion] of [
+    ['open-lyrics', 'Addon_Lyrics_OpenLyrics.js', 'open-lyrics-v2'],
+    ['lrcred', 'Addon_Lyrics_LrcRed.js', '2026-11-11-lrcred-auto-sync-2'],
+]) {
+    test(`${id} replaces cached zero-time TTML once and reuses the corrected plain lyrics`, async t => {
+        const plain = [{ text: 'First' }, { text: 'Second' }];
+        const stale = {
+            provider: id, uri: info.uri, cacheVersion: oldVersion, unsynced: plain,
+            synced: plain.map(row => ({ ...row, startTime: 0, endTime: 2500 })),
+        };
+        const h = setup(t, { ids: [], getCachedLyrics: async () => h.cacheWrites.at(-1)?.value ?? stale });
+        const source = bundleInitializer(new URL(`../src/providers/lyrics/${filename}`, import.meta.url));
+        vm.runInNewContext(source, { window: { LyricsAddonManager: h.manager }, atob, URL, setTimeout, clearTimeout });
+        const provider = h.manager.getAddon(id);
+        let requests = 0;
+        provider.getLyrics = async () => {
+            requests++;
+            return { provider: id, uri: info.uri, cacheVersion: provider.cacheVersion, synced: null, unsynced: plain };
+        };
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const lyrics = await h.manager.getLyrics(info, id);
+            assert.equal(lyrics.synced, null);
+            assert.deepEqual(lyrics.unsynced, plain);
+        }
+        assert.equal(requests, 1);
+        assert.equal(h.cacheWrites.length, 1);
+    });
+}
+
 test('a Marketplace replacement with the same provider version can only reuse its own persisted lyrics', async () => {
     let cached = { ...result(), provider: 'marketplace-fixture' };
     let providerCalls = 0;
@@ -210,6 +239,24 @@ test('sync data can enrich frozen provider cache entries without mutating them',
     assert.deepEqual(h.calls, []);
     assert.equal(h.cacheWrites.length, 1);
     assert.equal(h.cacheWrites[0].value.syncDataApplied, true);
+});
+
+test('lyrics cached by an older sync renderer are loaded and timed again once', async t => {
+    // Up to PC 8.0.12 these entries held times shifted by the length difference between editions.
+    const shifted = { ...result('character'), provider: 'provider-0', uri: info.uri,
+        syncDataApplied: true, syncDataRendererVersion: '2026-10-16-manual-merge-groups-1' };
+    shifted.karaoke = shifted.karaoke.map(row => ({ ...row, startTime: row.startTime + 1313 }));
+    const karaoke = result('character').karaoke;
+    const h = setup(t, { count: 1, getResult: () => result(), getCachedLyrics: async () => h.cacheWrites.at(-1)?.value ?? shifted,
+        syncDataService: {
+            getSyncData: async () => ({ syncData: { version: 6 }, syncType: 'character', syncPoints: 26 }),
+            applySyncDataToLyrics: () => karaoke,
+        } });
+
+    for (let play = 0; play < 2; play++) {
+        assert.equal((await h.manager.getLyrics(info)).karaoke[0].startTime, line.startTime);
+        assert.deepEqual(h.calls, ['provider-0'], 'the corrected entry is reused on the next play');
+    }
 });
 
 test('sync data from a retired lookup cannot apply timings or modify the shared provider result', async t => {

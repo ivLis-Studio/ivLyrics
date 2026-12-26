@@ -49,7 +49,7 @@ function loadLrcRed() {
         },
     };
     const context = vm.createContext({
-        window, fetch, AbortController, setTimeout, clearTimeout,
+        window, fetch, AbortController, setTimeout, clearTimeout, Date,
         Spicetify: { Player: { data: { item: null } } },
         console: { warn: (...args) => warnings.push(args) },
     });
@@ -99,6 +99,74 @@ test("lrc.red skips the LRC fallback when the TTML request is retired", async ()
     assert.equal(h.calls.length, 2);
     assert.deepEqual(h.warnings, []);
 });
+
+async function startLrcRedRead(h, stage, signal) {
+    const pending = h.addon.getLyrics(lrcRedTrack, { signal });
+    await flush();
+    if (stage !== "track") {
+        h.calls[0].resolve(json({ isrc: "JPAAA2600002", title: lrcRedTrack.title }, stage === "search" ? 404 : 200));
+        await flush();
+    }
+    if (stage === "lrc") {
+        h.calls[1].resolve(json({}, 404));
+        await flush();
+    }
+    const call = h.calls.at(-1);
+    assert.equal(call.url.pathname, stage === "search" ? "/search.json" : "/s/JPAAA2600002." + (stage === "track" ? "json" : stage));
+    return { pending, call };
+}
+
+for (const stage of ["track", "search", "ttml", "lrc"]) {
+    for (const reason of ["deadline", "track change"]) {
+        test(`lrc.red ${reason} cancels a stalled ${stage} body without another request`, async t => {
+            t.mock.timers.enable({ apis: ["setTimeout"] });
+            const h = loadLrcRed();
+            const controller = new AbortController();
+            const { pending, call } = await startLrcRedRead(h, stage, controller.signal);
+            const count = h.calls.length;
+            let reading = false;
+            const stalled = () => new Promise((_, reject) => {
+                reading = true;
+                call.signal.addEventListener("abort", () => reject(new Error("Body interrupted")), { once: true });
+            });
+            call.resolve({ ok: true, json: stalled, text: stalled });
+            await flush();
+            assert.ok(reading);
+            if (reason === "deadline") t.mock.timers.tick(15000);
+            else controller.abort();
+            assert.equal(call.signal.aborted, true);
+            assert.equal((await pending).error, reason === "deadline" ? "Request timed out" : "No lyrics");
+            assert.equal(h.calls.length, count);
+        });
+    }
+}
+
+for (const [stage, status, header, delay] of [
+    ["track", 429, "10", 10000],
+    ["search", 503, new Date(60000).toUTCString(), 60000],
+    ["ttml", 429, null, 30000],
+    ["lrc", 503, "invalid", 30000],
+]) {
+    test(`lrc.red ${status} during ${stage} pauses fallbacks and new reads until retry`, async t => {
+        t.mock.timers.enable({ apis: ["Date"], now: 0 });
+        const h = loadLrcRed();
+        const { pending, call } = await startLrcRedRead(h, stage);
+        const count = h.calls.length;
+        call.resolve({ ...json({}, status), headers: { get: () => header } });
+        await flush();
+        assert.equal(h.calls.length, count);
+        assert.ok((await pending).error);
+        t.mock.timers.tick(delay - 1);
+        assert.ok((await h.addon.getLyrics({ ...lrcRedTrack, title: "Next" })).error);
+        assert.equal(h.calls.length, count);
+        t.mock.timers.tick(1);
+        const retry = h.addon.getLyrics(lrcRedTrack);
+        await flush();
+        assert.equal(h.calls.length, count + 1);
+        h.calls.at(-1).resolve(json({}, 503));
+        assert.ok((await retry).error);
+    });
+}
 
 test("lrc.red keeps its complete lookup chain without a signal", async () => {
     const h = loadLrcRed();

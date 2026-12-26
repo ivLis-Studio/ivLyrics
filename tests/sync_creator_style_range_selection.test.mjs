@@ -56,6 +56,7 @@ function createStyleEditor({ text = 'ABCDEFGH', mode = 'idle' } = {}) {
 		claimSessionForLocalEditing() { claims++; },
 		react: { createElement: (type, props, ...children) => ({ type, props: props || {}, children }) },
 		isLoading: false, error: null, previousNavigableLineIndex: -1, nextNavigableLineIndex: -1,
+		lineFitRef: null,
 		isCurrentLineSynced: true, showLivePreview: false, syncGranularityRecordingHint: '',
 		goToPrevLine() {}, goToNextLine() {}, renderManualSplitEditor: () => null,
 		renderLivePreviewOverlay: () => null, getSyncCreatorFuriganaReact: text => text,

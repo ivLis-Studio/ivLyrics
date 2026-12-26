@@ -1,7 +1,5 @@
 import { throwIfAiRequestAborted, waitForAiRetry } from './aiRequestCancellation.mjs';
 
-const RETRYABLE_ERRORS = new Set(["TypeError", "SyntaxError"]);
-
 // Web translation add-ons keep their routes out of plain-text bundles as
 // salt-rotated, 16-bit packed words; this restores one at run time.
 export function unpackRuntimeString(seed, length, words) {
@@ -15,7 +13,7 @@ export function unpackRuntimeString(seed, length, words) {
     return value;
 }
 
-export function createWebTranslationTransport({ name, fetch, timeoutMs = 15000 }) {
+export function createWebTranslationTransport({ name, fetch, getManager, timeoutMs = 15000 }) {
     async function read(url, options, readBody, signal) {
         throwIfAiRequestAborted(signal);
         const controller = new AbortController();
@@ -30,7 +28,9 @@ export function createWebTranslationTransport({ name, fetch, timeoutMs = 15000 }
             if (controller.signal.aborted || error?.name === "AbortError") {
                 throw Object.assign(new Error(`[${name}] Request timed out`, { cause: error }), { retryable: true });
             }
-            if (RETRYABLE_ERRORS.has(error?.name) && error.retryable === undefined) {
+            // fetch rejects network failures with TypeError. An HTML challenge
+            // in place of JSON must fall through to the next provider.
+            if (error?.name === "TypeError" && error.retryable === undefined) {
                 throw Object.assign(new Error(error.message, { cause: error }), { retryable: true });
             }
             throw error;
@@ -41,14 +41,22 @@ export function createWebTranslationTransport({ name, fetch, timeoutMs = 15000 }
     }
 
     async function retry(operation, signal) {
-        throwIfAiRequestAborted(signal);
-        try {
-            return await operation();
-        } catch (error) {
-            if (!error?.retryable) throw error;
+        const attempts = getManager?.()?.getProviderRequestAttempts?.() ?? 3;
+        let refreshed = false;
+        for (let attempt = 1; ; attempt++) {
+            throwIfAiRequestAborted(signal);
+            try {
+                return await operation();
+            } catch (error) {
+                throwIfAiRequestAborted(signal);
+                if (!error?.retryable || attempt >= attempts) throw error;
+                if (error.refreshConfig) {
+                    if (refreshed) throw error;
+                    refreshed = true;
+                }
+                await waitForAiRetry(400 * attempt, signal);
+            }
         }
-        await waitForAiRetry(400, signal);
-        return operation();
     }
 
     return { read, retry };

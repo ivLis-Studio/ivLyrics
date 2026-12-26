@@ -18,6 +18,7 @@ import { pageLyricsMemoryCache } from '#ivlyrics/lyrics/pageMemoryCache.mjs';
 import { createSyncCreatorScoreTracker, GRACE_MS, HEARTBEAT_MS } from '#ivlyrics/features/sync/syncCreatorScoreTracker.mjs';
 import { renderSyncCreatorLineGlyphs, useSyncCreatorGlyphLayout } from '#ivlyrics/features/sync/syncCreatorLineGlyphView.mjs';
 import { renderSyncCreatorStagePanel } from '#ivlyrics/features/sync/syncCreatorStageView.mjs';
+import { useSyncCreatorLineFit } from '#ivlyrics/features/sync/syncCreatorLineFit.mjs';
 import { renderSyncCreatorParallelPart } from '#ivlyrics/features/sync/syncCreatorParallelPartView.mjs';
 import { renderSyncCreatorLineInspector } from '#ivlyrics/features/sync/syncCreatorStyleControls.mjs';
 import { renderSyncCreatorCurrentLineTools } from '#ivlyrics/features/sync/syncCreatorCurrentLineTools.mjs';
@@ -42,6 +43,7 @@ import { useSyncCreatorLrclibActions } from '#ivlyrics/features/sync/syncCreator
 import { createLrclibSearchRequests } from '#ivlyrics/providers/lyrics/lrclibSearchRequests.mjs';
 import { useSyncCreatorSourceOperations } from '#ivlyrics/features/sync/syncCreatorSourceRequests.mjs';
 import { createSyncCreatorLrclibClient } from '#ivlyrics/features/sync/syncCreatorLrclibClient.mjs';
+import { resolveSyncCreatorLrclibSubmissionSource } from '#ivlyrics/features/sync/syncCreatorLrclibSubmissionSource.mjs';
 import { useSyncCreatorFurigana } from '#ivlyrics/features/sync/syncCreatorFurigana.mjs';
 import { renderSyncCreatorDialogs } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
 import {
@@ -434,6 +436,7 @@ export function createSyncDataCreator({
 			getStorage: getSyncCreatorStorage,
 			getResizeObserver: () => globalThis.ResizeObserver,
 		});
+		const lineFitRef = useSyncCreatorLineFit({ react, getResizeObserver: () => globalThis.ResizeObserver });
 
 		const setProviderValue = useCallback((nextProvider = '') => {
 			const normalizedProvider = nextProvider || '';
@@ -668,12 +671,11 @@ export function createSyncDataCreator({
 		});
 		useSyncCreatorVisibility({ react, containerRef, preventNextTrackRef, trackUri, getPlayer: getSyncCreatorPlayer });
 
-		// 제작기에 진입하면 '다시 로드' 버튼과 같은 LRCLIB 로드 흐름을 한 번 실행한다.
-		// ref 가드는 callback 의존성이 갱신되더라도 같은 화면에서 중복 요청하지 않도록 한다.
+		// Reopen saved work on its original lyrics before looking for a new source.
 		useEffect(() => {
 			if (hasAutoLoadedLyricsRef.current) return;
 			hasAutoLoadedLyricsRef.current = true;
-			void loadLyrics();
+			void loadLyrics({ restoreDraft: true });
 		}, [loadLyrics]);
 
 		const onLrclibSearchQueryChange = useSyncCreatorLrclibQuery({
@@ -979,10 +981,10 @@ export function createSyncDataCreator({
 		// edits retain their original snapshots instead of turning into imported work.
 		const buildScoreSnapshot = useCallback(data => buildSyncCreatorScoreSnapshot(data, {
 			editingVersion: SYNC_CREATOR_SYNC_DATA_VERSION,
-			trackDurationMs, lyricsFullTextChars, lyricsLanguage, lyricsTextLrclibShape,
+			trackDurationMs, lyricsFullTextChars, lyricsLanguage,
 			prepareSyncCreatorWorkSnapshot, clipSyncCreatorSyncDataToLineBounds,
 			attachSelectedLrclibSource, compactSyncCreatorSyncData,
-		}), [attachSelectedLrclibSource, lyricsFullTextChars, lyricsLanguage, lyricsTextLrclibShape, trackDurationMs]);
+		}), [attachSelectedLrclibSource, lyricsFullTextChars, lyricsLanguage, trackDurationMs]);
 		const repairScoreSnapshot = useCallback(data => repairSyncCreatorScoreSnapshot(data, {
 			prepareSyncCreatorWorkSnapshot, clipSyncCreatorSyncDataToLineBounds, assertValidSyncCreatorSyncData, readSyncCreatorCodec,
 		}), []);
@@ -1085,6 +1087,7 @@ export function createSyncDataCreator({
 			track: {
 				id: trackId, isrc: trackIsrc, title: trackName, artist: artistName, album: albumName,
 				provider, getProvider: () => providerRef.current, info: trackInfo, durationMs: trackDurationMs,
+				lrclibSource: selectedLrclibSource || lyrics?.lrclibSource || { lrclibId: lyrics?.lrclibId },
 			},
 			lyrics: { text: lyricsText, lines: lyricsLines, offsets: lineCharOffsets, chars: lyricsFullTextChars, language: lyricsLanguage },
 			draft: { deleteActiveSyncCreatorDraft, captureSourceOwnership },
@@ -1123,13 +1126,14 @@ export function createSyncDataCreator({
 				setSubmitting: setIsSubmitting, setReverting: setIsReverting,
 			},
 			transport: {
+				resolveLrclibSource: options => resolveSyncCreatorLrclibSubmissionSource({ ...syncCreatorLrclibClient, ...options }),
 				account: Utils,
 				requireAuth: operation => Utils.requireDiscordAuth?.(I18n.t('syncCreator.loginRequired'), { operation }),
 				saveWork: (data, isrc) => {
 					if (!Utils.getAuthToken?.()) return {};
 					scoreContextRef.current.isrc = isrc;
 					scoreContextRef.current.accountId = Utils.getUserHash?.();
-					const tracker = ensureScoreTracker();
+					const tracker = ensureScoreTracker(data);
 					if (!tracker) throw new Error('Sync work could not be saved. Please try submitting again.');
 					return tracker.submission(data);
 				},
@@ -1429,7 +1433,7 @@ export function createSyncDataCreator({
 			selection: { activeParallelPart, offsetSelectionRange, currentLineStyleRanges, currentLineCharRefs },
 			visuals: { currentSpeakerTextColor, currentSpeakerMutedColor, textEffectsDisabled },
 			navigation: { previousNavigableLineIndex, nextNavigableLineIndex, goToPrevLine, goToNextLine },
-			lyricsScrollRef,
+			lyricsScrollRef, lineFitRef,
 			actions: {
 				handleContainerMouseDown, updateCurrentTextEffect, getSyncCreatorFuriganaReact,
 				renderManualSplitEditor, renderLivePreviewOverlay, renderParallelPartLine, renderCurrentLineCharacters,

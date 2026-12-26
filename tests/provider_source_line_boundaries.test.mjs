@@ -89,9 +89,12 @@ const createProviders = () => {
 		vm.runInContext(providerSource, context, { filename });
 	}
 	return {
-		unison(rows) {
-			currentDocument = makeDocument(rows);
+		ttml(document) {
+			currentDocument = document;
 			return normalize(window.ivLyricsLyricsParser.parseTtmlLyrics("<tt></tt>", 60000));
+		},
+		unison(rows) {
+			return this.ttml(makeDocument(rows));
 		},
 		lyricsPlus(rows) {
 			const payload = { type: "Word", metadata: { agents: {} }, lyrics: rows.map((source) => {
@@ -120,6 +123,55 @@ const createProviders = () => {
 		},
 	};
 };
+
+test("TTML timing None overrides timestamps without reordering plain lyrics", () => {
+	const { ttml } = createProviders();
+	for (const attributes of [{ "lrc:timing": "None" }, { "itunes:timing": "nOnE" }, { timing: "NONE" }]) {
+		const root = element("tt", attributes, [
+			element("p", { begin: "4s" }, [textNode("First")]),
+			element("p", {}, [element("span", { begin: "1s" }, [textNode("Second")])]),
+		]);
+		for (const document of [root, { documentElement: root, getElementsByTagName: root.getElementsByTagName }]) {
+			assert.deepEqual(ttml(document), {
+				karaoke: null, synced: null, unsynced: [{ text: "First" }, { text: "Second" }],
+			});
+		}
+	}
+});
+
+test("TTML without paragraph or child starts is plain even without timing metadata", () => {
+	const result = createProviders().ttml(element("tt", {}, [
+		element("p", {}, [textNode("First")]),
+		element("p", {}, [element("span", {}, [textNode("Second")])]),
+	]));
+	assert.deepEqual(result, { karaoke: null, synced: null, unsynced: [{ text: "First" }, { text: "Second" }] });
+});
+
+test("TTML infers intervals from timed wrappers and plain background spans without timed syllables", () => {
+	const { ttml } = createProviders();
+	for (const timing of [{ begin: "5s", end: "6s" }, { begin: "5s", dur: "1s" }]) {
+		const result = ttml(element("tt", {}, [
+			element("p", {}, [element("span", timing, [element("span", {}, [textNode("Hello")])])]),
+			element("p", {}, [element("span", { ...timing, "ttm:role": "x-bg" }, [textNode("(Echo)")])]),
+		]));
+		assert.deepEqual(result.synced.map(({ text, startTime, endTime }) => ({ text, startTime, endTime })),
+			[token("Hello", 5000, 6000), token("(Echo)", 5000, 6000)]);
+	}
+});
+
+test("mixed TTML keeps explicit zero and span timing but excludes untimed paragraphs from playback", () => {
+	const result = createProviders().ttml(element("tt", {}, [
+		element("p", { begin: "0" }, [textNode("Zero")]),
+		element("p", {}, [textNode("Plain")]),
+		element("p", { begin: "00:00.00" }, [textNode("Clock")]),
+		element("p", {}, [element("span", { begin: "5s", end: "6s" }, [textNode("Child")])]),
+	]));
+	for (const lines of [result.synced, result.karaoke]) {
+		assert.deepEqual(lines.map(({ text, startTime }) => [text, startTime]), [["Zero", 0], ["Clock", 0], ["Child", 5000]]);
+		assert.equal(lines[2].endTime, 6000);
+	}
+	assert.deepEqual(result.unsynced.map(line => line.text), ["Zero", "Plain", "Clock", "Child"]);
+});
 
 const scenarios = [
 	["a 50 ms tail overlap", [row("first", "First", 1000, 3000), row("next", "Next", 2950, 4200)]],

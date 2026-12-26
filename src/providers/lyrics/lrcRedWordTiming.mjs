@@ -1,4 +1,5 @@
 import { isPseudoKaraoke } from "./lyricsProviderSelection.mjs";
+import { foldLyricRadicals } from "../../lyrics/lyricRadicals.mjs";
 
 const ISRC_PATTERN = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/;
 
@@ -61,8 +62,9 @@ export const parseLrcRedWordSyncResponse = (payload, expectedIsrc) => {
 };
 
 export const hasSameLrcRedLyrics = (left, right) => {
+    // Shown rows fold radicals (see lyricRadicals) and provider rows keep them.
     const text = result => (result.synced?.length ? result.synced : result.unsynced?.length ? result.unsynced : result.karaoke || [])
-        .map(line => String(line.originalText ?? line.text ?? '').normalize('NFC').trim()).filter(Boolean);
+        .map(line => foldLyricRadicals(String(line.originalText ?? line.text ?? '')).normalize('NFC').trim()).filter(Boolean);
     const a = text(left), b = text(right);
     return a.length > 0 && a.length === b.length && a.every((line, index) => line === b[index]);
 };
@@ -108,6 +110,10 @@ export const withParsedLrcRedLyrics = (result, parsed) => ({
     unsynced: parsed.unsynced.length ? parsed.unsynced : null,
     karaokeSource: parsed.karaoke.length ? 'lrcred' : null,
     error: parsed.karaoke.length || parsed.synced.length || parsed.unsynced.length ? null : 'No usable lyrics',
-    lrcred: { ...result.lrcred, syncType: parsed.karaoke.length ? 'word' : 'line', lines: parsed.synced.length },
+    lrcred: {
+        ...result.lrcred,
+        syncType: parsed.karaoke.length ? 'word' : parsed.synced.length ? 'line' : 'none',
+        lines: parsed.synced.length || parsed.unsynced.length,
+    },
 });
 

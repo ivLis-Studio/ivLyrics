@@ -16,6 +16,10 @@ const baseline = execFileSync('git', ['show', '3353a5d:Pages.js'], { cwd: repo, 
 // covered by its own test below. Older renderers also passed unused character
 // tracking props to the mocked content builder.
 const plain = value => JSON.parse(JSON.stringify(value, (key, entry) => {
+  if (entry?.type === 'div' && entry.children[0]?.type === 'fragment') {
+    const [main, , ...supplements] = entry.children;
+    return { ...entry, children: [...main.children, ...supplements] };
+  }
   if (['data-lyrics-seek-time', 'title', 'globalCharOffset', 'activeGlobalCharIndex'].includes(key)) return undefined;
   return typeof entry === 'function' ? { callback: entry.copyArguments || 'handler' } : entry;
 }));
@@ -35,7 +39,7 @@ function renderer(source, readSeekTitleLocale) {
   const counts = { copy: 0, html: 0, elements: 0 };
   const context = vm.createContext({
     CONFIG: { visual: { 'inactive-color': '#999' } },
-    react: { memo: fn => fn, createElement: (type, props, ...children) => {
+    react: { Fragment: 'fragment', memo: fn => fn, createElement: (type, props, ...children) => {
       counts.elements++;
       return { type, props, children };
     } },
@@ -47,7 +51,10 @@ function renderer(source, readSeekTitleLocale) {
     hasKaraokeVocalRows: line => !!line.vocals?.background?.length,
     getInterludeInfo: () => ({ isInterlude: false }),
     InterludeIndicator: 'InterludeIndicator',
-    renderLyricMainContent: props => ({ type: 'main', props }),
+    renderLyricMainContent: ({ renderLine, ...props }) => {
+      const main = { type: 'main', props };
+      return renderLine ? renderLine(main, false) : main;
+    },
     createCopyHandler: (...args) => Object.assign(() => {}, { copyArguments: args }),
     Utils: {
       formatLyricLineToCopy: (...args) => { counts.copy++; return JSON.stringify(args); },

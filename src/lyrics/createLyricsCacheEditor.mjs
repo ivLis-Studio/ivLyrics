@@ -1,6 +1,7 @@
 import {
-  buildCacheEditorText, captureEditorPronunciationSlots, createCacheEditorReader, normalizeCacheEditorLines,
+  buildCacheEditorText, captureEditorPronunciationSlots, createCacheEditorReader, normalizeCacheEditorLines, updateCacheEditorRows,
 } from "./lyricsCacheEditorRecords.mjs";
+import { applyTranslationEdits, getProtectedRows, getTranslationEditContext } from "./translationEditProtection.mjs";
 
 export function createLyricsCacheEditor({
   page, readActivePage = () => page,
@@ -75,6 +76,7 @@ export function createLyricsCacheEditor({
       baseline: null,
       saving: false,
     };
+    edit.context = getTranslationEditContext(baseLyrics, edit.provider, edit.sourceLanguage, sourceRequests);
     currentEdit = edit;
 
     updateEdit(edit, {
@@ -87,26 +89,48 @@ export function createLyricsCacheEditor({
       lyricsEditTranslationText: "",
       lyricsEditHasPronunciationCache: false,
       lyricsEditHasTranslationCache: false,
+      lyricsEditProtectManualEdits: false,
+      lyricsEditLoadFailed: false,
       lyricsEditError: "",
     });
 
-    const loadFailed = { isLyricsEditLoading: false, lyricsEditError: translate("lyricsCacheEditor.loadFailed") };
+    const loadFailed = {
+      isLyricsEditLoading: false, lyricsEditLoadFailed: true, lyricsEditError: translate("lyricsCacheEditor.loadFailed"),
+    };
     try {
       const canRead = () => isActiveEdit(edit) && isCacheCurrent();
       const read = (isPhonetic, sourceHash) => readCachedResult({
         trackId, targetLanguage: edit.targetLanguage, provider: edit.provider,
-        baseLyrics, sourceRequests, isPhonetic, sourceHash, sourceLanguage: edit.sourceLanguage, cache, canRead,
+        baseLyrics, sourceRequests, isPhonetic, sourceHash, sourceLanguage: edit.sourceLanguage,
+        editContext: edit.context, cache, canRead,
       });
-      const [phonetic, translation] = await Promise.all([
+      const [cachedPhonetic, cachedTranslation, protection] = await Promise.all([
         read(true, edit.pronunciationSourceHash), read(false, edit.translationSourceHash),
+        cache.getProtectedTranslationEdits(trackId, edit.targetLanguage, edit.context),
       ]);
       if (!isActiveEdit(edit)) return;
-      if (!isCacheCurrent()) throw new Error("Lyric cache was cleared during the read");
+      if (!isCacheCurrent() || protection === undefined) throw new Error("Could not read lyric edit protection");
+      edit.protection = protection;
+      const slotsApi = getPronunciationSlots();
+      const merge = (cached, isPhonetic) => {
+        const edits = getProtectedRows(protection, isPhonetic);
+        if (!edits.some(Boolean)) return cached;
+        const slots = isPhonetic ? captureEditorPronunciationSlots(slotsApi, cached.lines, cached.slots) : null;
+        const result = applyTranslationEdits({ slots }, cached.lines, edits, isPhonetic);
+        return {
+          lines: result[isPhonetic ? "phonetic" : "translation"],
+          slots: isPhonetic ? slotsApi?.readRecordLines(sourceText, result) ?? [] : [],
+        };
+      };
+      const phonetic = merge(cachedPhonetic, true);
+      const translation = merge(cachedTranslation, false);
       const phoneticText = buildCacheEditorText(phonetic.lines, sourceLines.length);
       const translationText = buildCacheEditorText(translation.lines, sourceLines.length);
       edit.baseline = {
         phoneticText, translationText,
-        slots: captureEditorPronunciationSlots(getPronunciationSlots(), phoneticText.split("\n"), phonetic.slots),
+        slots: captureEditorPronunciationSlots(slotsApi, phoneticText.split("\n"), phonetic.slots),
+        pronunciationRows: protection?.phonetic ?? cachedPhonetic.editorRows,
+        translationRows: protection?.translation ?? cachedTranslation.editorRows,
       };
       updateEdit(edit, {
         isLyricsEditLoading: false,
@@ -115,11 +139,10 @@ export function createLyricsCacheEditor({
         lyricsEditTranslationText: translationText,
         lyricsEditHasPronunciationCache: phonetic.lines.length > 0,
         lyricsEditHasTranslationCache: translation.lines.length > 0,
+        lyricsEditProtectManualEdits: !!protection,
       }, loadFailed);
     } catch {
       if (!isActiveEdit(edit)) return;
-      const emptyText = buildCacheEditorText([], sourceLines.length);
-      edit.baseline = { phoneticText: emptyText, translationText: emptyText, slots: null };
       updateEdit(edit, loadFailed);
     }
   }
@@ -139,6 +162,13 @@ export function createLyricsCacheEditor({
     const edit = currentEdit;
     if (!edit?.baseline || edit.saving || !isActiveEdit(edit)) return;
     const { trackUri, trackId, provider, targetLanguage, baseline } = edit;
+    const currentLyrics = getEditingBaseLyrics();
+    if (page.getTranslationTargetLanguage() !== targetLanguage
+        || getTranslationEditContext(currentLyrics, page.state.provider, readSourceLanguage(currentLyrics),
+          buildTranslationLineRequests(currentLyrics)) !== edit.context) {
+      updateEdit(edit, { lyricsEditError: translate("lyricsCacheEditor.saveFailed") });
+      return;
+    }
     const expectedLineCount = edit.sourceLines.length;
     const pronunciationLines = normalizeCacheEditorLines(
       page.state.lyricsEditPronunciationText,
@@ -157,20 +187,25 @@ export function createLyricsCacheEditor({
     }
 
     const slots = captureEditorPronunciationSlots(getPronunciationSlots(), pronunciationLines, page.state.lyricsEditPronunciationSlots);
+    const protect = page.state.lyricsEditProtectManualEdits === true;
+    const pronunciationRows = updateCacheEditorRows(pronunciationLines, baseline.phoneticText, slots, baseline.slots, baseline.pronunciationRows);
+    const translationRows = updateCacheEditorRows(translationLines, baseline.translationText, null, null, baseline.translationRows);
+    const after = protect ? { phonetic: pronunciationRows, translation: translationRows } : null;
     const entries = [];
-    if (pronunciationLines.join("\n") !== baseline.phoneticText || JSON.stringify(slots) !== JSON.stringify(baseline.slots)) {
+    if (!protect && (pronunciationLines.join("\n") !== baseline.phoneticText
+        || JSON.stringify(slots) !== JSON.stringify(baseline.slots) || edit.protection?.phonetic.some(Boolean))) {
       entries.push({
         isPhonetic: true, sourceHash: edit.pronunciationSourceHash,
-        data: { phonetic: pronunciationLines, ...(slots && { slots }), userEdited: true },
+        data: { phonetic: pronunciationLines, ...(slots && { slots }), userEdited: true, editContext: edit.context, editorRows: pronunciationRows },
       });
     }
-    if (translationLines.join("\n") !== baseline.translationText) {
+    if (!protect && (translationLines.join("\n") !== baseline.translationText || edit.protection?.translation.some(Boolean))) {
       entries.push({
         isPhonetic: false, sourceHash: edit.translationSourceHash,
-        data: { translation: translationLines, userEdited: true },
+        data: { translation: translationLines, userEdited: true, editContext: edit.context, editorRows: translationRows },
       });
     }
-    if (!entries.length) {
+    if (!entries.length && JSON.stringify(after) === JSON.stringify(edit.protection)) {
       closeLyricsEditModal();
       return;
     }
@@ -180,7 +215,9 @@ export function createLyricsCacheEditor({
     try {
       if (!edit.isCacheCurrent()) throw new Error("Lyric cache was cleared during the edit");
       translator?.clearMemoryCache?.(trackId);
-      const saved = await edit.cache.setTranslations(trackId, targetLanguage, provider, entries, edit.isCacheCurrent);
+      const saved = await edit.cache.setTranslations(trackId, targetLanguage, provider, entries, edit.isCacheCurrent, {
+        editContext: edit.context, protection: { before: edit.protection, after },
+      });
       if (!saved || !edit.isCacheCurrent()) throw new Error("Lyric edits were not committed");
     } catch {
       edit.saving = false;

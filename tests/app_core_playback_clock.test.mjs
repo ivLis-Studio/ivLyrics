@@ -46,3 +46,22 @@ test("the Spotify clock reads public progress only for fallback or jump confirma
     assert.equal(narration.automix, true);
     assert.equal(narration.djNarration, true);
 });
+
+test("public progress from the outgoing track cannot seed the incoming track", () => {
+    const incoming = { item: { uri: "spotify:track:next" }, isPaused: false };
+    const clock = createSpotifyPlaybackClock({
+        Player: {
+            data: { item: { uri: "spotify:track:previous" } },
+            getProgress: () => 95_000,
+        },
+        Platform: { PlayerAPI: { _state: incoming } },
+    }, { autoStart: false, now: () => 0, wallNow: () => 1000 });
+    const first = clock.getSnapshot();
+    assert.equal(first.uri, incoming.item.uri);
+    assert.equal(first.source, "unavailable");
+    assert.equal(first.position, 0);
+
+    incoming.positionAsOfTimestamp = 4000;
+    incoming.timestamp = 1000;
+    assert.equal(clock.getProgress(), 4000, "the first valid position anchors the new playback");
+});

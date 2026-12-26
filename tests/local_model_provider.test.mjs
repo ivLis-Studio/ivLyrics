@@ -43,15 +43,18 @@ const createHarness = ({ cached = true, cachedUrls = null, reply, gpuFails = fal
 		return lines.map((line) => "KO:" + line).join("\n");
 	};
 	class FakeWllama {
-		constructor(paths) {
+		constructor(paths, { logger }) {
 			this.paths = paths;
+			this.logger = logger;
 			this.loaded = false;
 			this.modelManager = modelManager;
 		}
 		isModelLoaded() { return this.loaded; }
+		getWorkerResources() { return { jsPath: { code: "/* worker */" } }; }
 		async loadModel(model, params) {
 			loads.push({ url: model.url, gpuLayers: params.n_gpu_layers });
 			if (gpuFails && params.n_gpu_layers > 0) throw new Error("webgpu adapter failure");
+			if (params.n_gpu_layers) this.logger.debug("load_tensors: offloaded 29/29 layers to GPU");
 			this.loaded = true;
 		}
 		getChatTemplate() { return "{{ messages }}"; }

@@ -146,17 +146,17 @@ export async function requestLyrics(manager, info, forcedProviderId, {
     const phases = typePriorityEnabled ? LYRICS_TYPE_PRIORITY_ORDER : [null];
     for (const lyricsType of phases) {
         if (lyricsType === LYRICS_TYPES.SYNCED && manager.isAutomaticWordSyncFallbackEnabled()) {
-            // Native word timing is exhausted. Keep the same text on screen
-            // while lrc.red generates timing for it in the background.
+            // lrc.red needs line timing to generate accurate word timing.
             const provider = enabledProviders.find(item => item.id === 'lrcred');
             const candidate = provider ? await loadProviderOnce(provider, lyricsType) : null;
             if (!isCurrent()) return supersededLyricsRequest(info.uri);
-            const fallbackType = candidate?.hasSynced ? LYRICS_TYPES.SYNCED : LYRICS_TYPES.UNSYNCED;
-            const selected = manager._selectProviderCandidateForType(candidate, fallbackType);
-            if (selected) {
+            if (candidate?.hasSynced) {
+                const selected = manager._selectProviderCandidateForType(candidate, lyricsType);
                 stopProviderQueue();
-                if (isCurrent()) provider.requestWordSync(info, { ...selected, karaoke: null, karaokeSource: null }, { isCurrent });
-                return finish(selected, provider, fallbackType);
+                if (isCurrent()) provider.requestWordSync(info, { ...selected, karaoke: null, karaokeSource: null }, {
+                    isCurrent, fromCache: candidate.cacheHit,
+                });
+                return finish(selected, provider, lyricsType);
             }
         }
 
