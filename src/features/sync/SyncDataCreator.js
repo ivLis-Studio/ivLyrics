@@ -96,7 +96,7 @@ import { editorDraftStore } from '#ivlyrics/features/sync/syncCreatorDraftStoreR
 import { renderSyncCreatorHistoryPanel, useSyncCreatorHistoryResize } from '#ivlyrics/features/sync/syncCreatorHistoryPanel.mjs';
 
 import {
-	clearSyncCreatorPublishedCaches, createSyncCreatorPublicationActions, createSyncCreatorPublicationRunner,
+	captureSyncCreatorWork, clearSyncCreatorPublishedCaches, createSyncCreatorPublicationActions, createSyncCreatorPublicationRunner,
 } from '#ivlyrics/features/sync/syncCreatorPublication.mjs';
 import { createSyncCreatorEditorLifetime } from '#ivlyrics/features/sync/syncCreatorEditorLifetime.mjs';
 import { hasPublishedSyncLines } from '#ivlyrics/features/sync/syncCreatorLoadedSource.mjs';
@@ -416,9 +416,15 @@ export function createSyncDataCreator({
 			isOpen: isEditorOpen, canStart: lifetime.canStartOperation, setPending: setIsSearchingLrclib,
 		}), [isEditorOpen, lifetime]);
 		useLayoutEffect(() => () => { lrclibSearchRequests.dispose(); }, [lrclibSearchRequests]);
+		const editedWorkRef = useRef([]);
+		editedWorkRef.current = [
+			syncData, parallelPartMetaDrafts, manualParallelSplitDrafts, parentheticalLayoutDrafts,
+			mergedLineDrafts, lineMetaDrafts, lineStyleDrafts,
+		];
 		const runPublication = useMemo(() => createSyncCreatorPublicationRunner({
-			isEditorOpen: lifetime.canStartOperation, captureDraftOwnership: captureEditorDraftOwnership,
-		}), [lifetime, captureEditorDraftOwnership]);
+			isEditorOpen: lifetime.canStartOperation,
+			captureDraftOwnership: () => lifetime.captureOperation(captureSyncCreatorWork(editedWorkRef, captureSourceOwnership())),
+		}), [lifetime, captureSourceOwnership]);
 		const {
 			openImportPicker, cancelImport, claimSessionForLocalEditing, beginSourceChange: beginEditorSourceChange,
 			isCurrentSourceChange: isCurrentEditorSourceChange, getSourceSignal, cancelSourceLoading,

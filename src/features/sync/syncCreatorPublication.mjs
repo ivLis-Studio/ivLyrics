@@ -8,6 +8,13 @@ import {
 import { sanitizeSyncCreatorLastCharEnds } from './timingValidation.mjs';
 import { finishSyncCreatorPublication, restoreSyncCreatorPublishedSession } from './syncCreatorSessionReplacement.mjs';
 
+// A submission sends the state at the click. Moving to another line or saving
+// a checkpoint changes nothing in it and must not cancel it.
+export function captureSyncCreatorWork(workRef, ownsSource) {
+	const work = workRef.current;
+	return () => ownsSource() && work.every((value, index) => value === workRef.current[index]);
+}
+
 export function createSyncCreatorPublicationRunner({ isEditorOpen, captureDraftOwnership }) {
 	let pending = false;
 	return async function runPublication(operation, canContinue = () => true) {
@@ -43,14 +50,14 @@ export function createSyncCreatorPublicationActions({
 		})),
 		submit: () => runPublication(isDraftCurrent => {
 			const ownsSource = draft.captureSourceOwnership();
+			const isSourceCurrent = () => ownsSource() && isProviderCurrent();
 			return submitSyncCreatorEdits({
 				track, canEdit, syncData, lyrics, timing, vocals, transport,
 				dialog: { ...dialog, setBusy: dialog.setSubmitting },
-				isDraftCurrent,
+				isDraftCurrent, isSourceCurrent,
 				onPublished: (isrc, data, provider) => finishSyncCreatorPublication(isrc, data, {
 					clearPublishedCaches: resolvedIsrc => clearPublishedCaches(resolvedIsrc, provider),
-					isDraftCurrent, isEditorOpen, draft, editor,
-					isSourceCurrent: () => ownsSource() && isProviderCurrent(),
+					isDraftCurrent, isEditorOpen, draft, editor, isSourceCurrent,
 					updatePublishedBaseline: published.updateBaseline,
 				}),
 			});
@@ -60,6 +67,7 @@ export function createSyncCreatorPublicationActions({
 
 export async function submitSyncCreatorEdits({
 	track, canEdit, syncData, lyrics, vocals, timing, transport, dialog, isDraftCurrent, onPublished,
+	isSourceCurrent = isDraftCurrent,
 }) {
 	const { toast, translate, confirm, setBusy } = dialog;
 	if (!canEdit || !isDraftCurrent()) return;
@@ -148,21 +156,22 @@ export async function submitSyncCreatorEdits({
 			submission = await send(encode(expanded));
 		}
 		if (!submission.submitted) {
-			if (!submission.cancelled && isDraftCurrent()) {
+			if (!submission.cancelled && isSourceCurrent()) {
 				if (resolveSource && isSyncCreatorLrclibSourceRejection(submission)) sourceMismatch();
 				else toast.error(submission.message);
 			}
 			return;
 		}
 		try {
-			if (isDraftCurrent()) toast.success(translate('syncCreator.submitSuccess'));
+			// The server has it, whatever was edited in the meantime.
+			if (isSourceCurrent()) toast.success(translate('syncCreator.submitSuccess'));
 			await onPublished(isrc, expanded, provider);
 		} catch (error) {
 			console.warn('[SyncDataCreator] Failed to refresh local state after publishing:', error);
 		}
 	} catch (error) {
 		console.error('[SyncDataCreator] Submit error:', error);
-		if (isDraftCurrent()) toast.error(getSyncCreatorSubmitErrorMessage(error, translate));
+		if (isSourceCurrent()) toast.error(getSyncCreatorSubmitErrorMessage(error, translate));
 	} finally {
 		if (busy) setBusy(false);
 	}

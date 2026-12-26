@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-	clearSyncCreatorPublishedCaches, createSyncCreatorPublicationActions, createSyncCreatorPublicationRunner, revertSyncCreatorEdits, submitSyncCreatorEdits,
+	captureSyncCreatorWork, clearSyncCreatorPublishedCaches, createSyncCreatorPublicationActions, createSyncCreatorPublicationRunner,
+	revertSyncCreatorEdits, submitSyncCreatorEdits,
 } from '#ivlyrics/features/sync/syncCreatorPublication.mjs';
 import { createSyncCreatorEditorLifetime } from '#ivlyrics/features/sync/syncCreatorEditorLifetime.mjs';
 import { finishSyncCreatorPublication, restoreSyncCreatorPublishedSession } from '#ivlyrics/features/sync/syncCreatorSessionReplacement.mjs';
@@ -499,4 +500,43 @@ test('an earlier revert cannot install timings after the user edits during draft
 	});
 	removal.resolve(false);
 	assert.equal(await result, false);
+});
+test('only edits and another source end a submission, not moving through the song', () => {
+	const syncData = { lines: [] }, speakers = {};
+	const work = { current: [syncData, speakers] };
+	let sameSource = true;
+	const isCurrent = captureSyncCreatorWork(work, () => sameSource);
+	work.current = [syncData, speakers];
+	assert.equal(isCurrent(), true, 'another render of the same work');
+	work.current = [syncData, { ...speakers }];
+	assert.equal(isCurrent(), false);
+	work.current = [syncData, speakers];
+	sameSource = false;
+	assert.equal(isCurrent(), false);
+});
+
+test('the result of a sent submission is shown even when the work was edited meanwhile', async t => {
+	t.mock.method(console, 'error', () => {});
+	for (const accepted of [true, false]) {
+		const started = deferred(), answer = Promise.withResolvers();
+		const notices = [];
+		let edited = false;
+		const options = submitOptions({
+			setBusy() {}, translate: key => key,
+			toast: { success: key => notices.push(['success', key]), error: message => notices.push(['error', message]) },
+		}, {
+			requireAuth: async () => {}, saveWork: async () => ({}),
+			getSyncService: () => ({ submitSyncData() { started.resolve(); return answer.promise; } }),
+		}, () => !edited);
+		options.isSourceCurrent = () => true;
+		options.track.isrc = track.isrc;
+		options.onPublished = () => notices.push(['refresh']);
+		const request = submitSyncCreatorEdits(options);
+		await started.promise;
+		edited = true;
+		if (accepted) answer.resolve(true);
+		else answer.reject(new Error('HTTP 500'));
+		await request;
+		assert.deepEqual(notices.map(([kind]) => kind), accepted ? ['success', 'refresh'] : ['error']);
+	}
 });
