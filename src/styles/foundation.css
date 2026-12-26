@@ -9,8 +9,6 @@
  * Config saved to config.json and https://gist.github.com/35378cd201a131f69c68a64bc4438544
  */
 
-@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css");
-
 :root {
   --iv-motion-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --iv-motion-ease-emphasis: cubic-bezier(0.2, 0.9, 0.2, 1);

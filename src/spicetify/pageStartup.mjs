@@ -3,7 +3,11 @@ import { GOOGLE_FONTS, lyricsFontStylesheet } from "../core/lyricsFontCatalog.mj
 const startupKey = Symbol.for("ivLyrics.pageStartup");
 const getStartup = (host) => host[startupKey] ??= {};
 
-const GOOGLE_FONT_SET = new Set(GOOGLE_FONTS.filter((font) => font !== "Pretendard Variable"));
+const GOOGLE_FONT_SET = new Set(GOOGLE_FONTS);
+// The stylesheet sets this font in many places, whatever the settings say. It
+// must stay out of style.css: Spotify opens the page only after the stylesheet
+// has loaded with all its imports, and drops the page when an import fails.
+const STYLESHEET_FONT = "Pretendard Variable";
 const FONT_SETTINGS = [
     "font-family",
     "original-font-family",
@@ -22,7 +26,7 @@ const FONT_SETTINGS = [
 ];
 
 export function loadPageFonts(document, visualSettings) {
-    const fonts = new Set();
+    const fonts = new Set([STYLESHEET_FONT]);
     for (const key of FONT_SETTINGS) {
         if (!visualSettings[key]) continue;
         for (const entry of visualSettings[key].split(",")) {
