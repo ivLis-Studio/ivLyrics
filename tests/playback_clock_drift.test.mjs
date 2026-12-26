@@ -12,7 +12,7 @@ function createSession({ position = 10_000, local = true, automix = false, monot
     let timer;
     let reply;
     let audio = { at: 0, position, rate: 1 };
-    const controls = { minimumPollDelay: 0, latency: 20, nativeError: 0, quantum: 1 };
+    const controls = { minimumPollDelay: 0, latency: 20, nativeError: 0, quantum: 1, nativeReads: 0 };
     const item = { uri: "spotify:track:first", metadata: automix ? { "audio.automix_mode": "on" } : {} };
     const state = { item, playbackId: "first", duration: 3_600_000, speed: 1, isPaused: false, isBuffering: false };
     const events = new EventTarget();
@@ -41,6 +41,7 @@ function createSession({ position = 10_000, local = true, automix = false, monot
                 _state: state,
                 _contextPlayer: {
                     getPositionState() {
+                        controls.nativeReads++;
                         const pending = Promise.withResolvers();
                         const latency = controls.latency;
                         const capturedAt = time + latency / 2;
@@ -230,4 +231,26 @@ test("a late seek packet wins over the public getter's copy of a reused rate-adj
     session.setAudio(1.25, 25_000);
     session.publish();
     assert.equal(session.read().lag, 0);
+});
+
+test("a clock that nobody reads rests, and its next reader still starts from a native position", async t => {
+    const session = createSession();
+    t.after(session.clock.destroy);
+    // The state packet is off by an amount that a reader would notice.
+    session.publish({ positionAsOfTimestamp: 10_180 });
+    await session.run(1_000);
+    for (let round = 1; round <= 5; round++) {
+        const start = round * 20_000 + round * 130;
+        await session.run(start - 10_000, { frames: false });
+        session.controls.nativeReads = 0;
+        await session.run(start, { frames: false });
+        assert.ok(session.controls.nativeReads <= 20, "about two samples per second, not " + session.controls.nativeReads / 10);
+        session.controls.nativeReads = 0;
+        const readings = [session.read(), ...await session.run(start + 1_000)];
+        assert.ok(session.controls.nativeReads >= 14, "a reader gets the full sampling rate back");
+        for (const { lag, source } of readings) {
+            assert.equal(source, "local-position-state");
+            assert.ok(Math.abs(lag) <= TICK_MS);
+        }
+    }
 });

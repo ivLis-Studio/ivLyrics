@@ -11,6 +11,7 @@ const DEFAULT_SMOOTHING_TIME_CONSTANT_MS = 300;
 const DEFAULT_MAX_CORRECTION_RATE = 0.3;
 const DEFAULT_LOCAL_SAMPLE_INTERVAL_MS = 50;
 const DEFAULT_IDLE_SAMPLE_INTERVAL_MS = 500;
+const UNREAD_BEFORE_REST_MS = 2000;
 const SEEK_UPDATE_WINDOW_MS = 500;
 const SEEK_POSITION_TOLERANCE_MS = 32;
 const MIX_RATE_SAMPLE_MS = 250;
@@ -189,6 +190,9 @@ const createPlaybackClock = (options = {}) => {
     let pendingSeek = null;
     let lastSnapshot = null;
     let sampleGeneration = 0;
+    let lastUsedAt = Number.NEGATIVE_INFINITY;
+    let resting = false;
+    let playingAnchorMaxAgeMs = localSampleMaxAgeMs;
 
     const readContext = () => {
         const playerData = options.getPlayerData?.() || null;
@@ -381,7 +385,7 @@ const createPlaybackClock = (options = {}) => {
     };
 
     const getLocalAnchorProgress = (context, playbackRate, sampledAt) => {
-        const maxAge = context.isPlaying ? localSampleMaxAgeMs : idleSampleIntervalMs + localSampleMaxAgeMs;
+        const maxAge = context.isPlaying ? playingAnchorMaxAgeMs : idleSampleIntervalMs + localSampleMaxAgeMs;
         if (localAnchor?.identityKey !== context.identityKey
             || localAnchor.isPlaying !== context.isPlaying
             || localAnchor.playbackRate !== context.playbackRate
@@ -427,6 +431,11 @@ const createPlaybackClock = (options = {}) => {
         }
 
         const sampledAt = now();
+        lastUsedAt = sampledAt;
+        if (resting) {
+            resting = false;
+            scheduleNextPoll(0);
+        }
         const context = readContext();
         const djNarration = isDjNarrationPlayback(context.playerData, context.playerState);
         if (context.identityKey !== currentIdentityKey) {
@@ -630,7 +639,11 @@ const createPlaybackClock = (options = {}) => {
         } finally {
             pollPending = false;
             const context = readContext();
-            scheduleNextPoll(context.isLocal && context.isPlaying
+            // With no reader, sample only often enough that the next one still
+            // starts from a native position.
+            resting = now() - lastUsedAt > UNREAD_BEFORE_REST_MS;
+            playingAnchorMaxAgeMs = localSampleMaxAgeMs + (resting ? idleSampleIntervalMs : 0);
+            scheduleNextPoll(context.isLocal && context.isPlaying && !resting
                 ? localSampleIntervalMs
                 : idleSampleIntervalMs);
         }
@@ -645,6 +658,8 @@ const createPlaybackClock = (options = {}) => {
     }
 
     const wakeLocalSampling = () => {
+        lastUsedAt = now();
+        resting = false;
         sampleGeneration += 1;
         localAnchor = null;
         mixRateSample = null;
