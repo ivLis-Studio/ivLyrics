@@ -702,13 +702,13 @@
 }
 
 .ivlyrics-marketplace-md a {
-  color: rgba(248, 250, 252, 0.92);
+  color: rgba(var(--spice-rgb-text), 0.92);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .ivlyrics-marketplace-md a:hover {
-  color: #ffffff;
+  color: var(--spice-text);
 }
 
 .ivlyrics-marketplace-md img {
@@ -884,12 +884,12 @@
 }
 
 .ivlyrics-marketplace-btn-install {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  background: rgba(var(--spice-rgb-text), 0.14);
+  color: var(--spice-text);
 }
 
 .ivlyrics-marketplace-btn-install:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(var(--spice-rgb-text), 0.22);
   transform: scale(1.03);
 }
 

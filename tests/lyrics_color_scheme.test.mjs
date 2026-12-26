@@ -51,6 +51,15 @@ test("the playlist menu and the next song keep light text on their dark surface"
 	assert.match(readPcStylesheet(), /\.fullscreen-next-track,\s+\.fullscreen-playlist-popover \{\s+--spice-text: var\(--iv-dark-surface-text, inherit\);\s+--spice-subtext: var\(--iv-dark-surface-subtext, inherit\);/);
 });
 
+test("the install button and links of the marketplace take the text colour of the page", () => {
+	const styles = readPcStylesheet();
+	for (const selector of [".ivlyrics-marketplace-btn-install", ".ivlyrics-marketplace-md a"]) {
+		const [rule] = styles.slice(styles.indexOf("\n" + selector + " {")).split("}");
+		assert.match(rule, /[^-]color: (?:var\(--spice-text\)|rgba\(var\(--spice-rgb-text\), [\d.]+\));/, selector);
+		assert.doesNotMatch(rule, /#fff|255, 255, 255|248, 250, 252/, selector);
+	}
+});
+
 test("the scheme is read once per song", () => {
 	const view = setup("#fafafa");
 	for (let index = 0; index < 5; index++) view.text("gradient-background");
