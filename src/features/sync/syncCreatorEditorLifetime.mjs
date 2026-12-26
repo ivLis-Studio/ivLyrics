@@ -11,7 +11,7 @@ export function createSyncCreatorEditorLifetime(isAttached) {
 		return () => revision === closeRevision && canStartOperation() && ownsDraft();
 	}
 
-	async function requestClose({ stopRecording, saveDraft, onSaveError, onClosed }) {
+	async function requestClose({ stopRecording, saveDraft, onSaveError, hasUnsavedWork, confirmDiscard, onClosed }) {
 		if (!canStartOperation()) return;
 		closing = true;
 		closeRevision++;
@@ -19,10 +19,9 @@ export function createSyncCreatorEditorLifetime(isAttached) {
 			stopRecording();
 			const saved = await saveDraft();
 			if (!isOpen()) return;
-			if (!saved) {
-				onSaveError();
-				return;
-			}
+			if (!saved) onSaveError();
+			const losesWork = !saved || await hasUnsavedWork?.();
+			if (!isOpen() || (losesWork && !confirmDiscard?.())) return;
 			closed = true;
 			onClosed();
 		} finally {

@@ -199,6 +199,8 @@ test('a pending editor close stops recording input until a failed save allows ed
 	t.after(h.dispose);
 	let finishSave;
 	h.context.flushDraftBeforeClose = () => new Promise(resolve => { finishSave = resolve; });
+	const questions = [];
+	h.context.window.confirm = question => { questions.push(question); return false; };
 	h.press('/', 20);
 	assert.equal(h.intervals.size, 1);
 	const recorded = h.input();
@@ -213,6 +215,7 @@ test('a pending editor close stops recording input until a failed save allows ed
 	finishSave(false);
 	await closing;
 	assert.ok(h.toasts.includes('syncCreator.historySaveError'));
+	assert.deepEqual(questions, ['syncCreator.closeUnsavedConfirm']);
 	h.release('/');
 	h.press('ArrowRight', 23);
 	assert.equal(h.input()[3], 23);

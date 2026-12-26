@@ -9,6 +9,8 @@ import { useSyncCreatorDraftAutosave } from '#ivlyrics/features/sync/syncCreator
 import { createSyncCreatorEditorLifetime } from '#ivlyrics/features/sync/syncCreatorEditorLifetime.mjs';
 import { createSyncCreatorEditorCommands } from '#ivlyrics/features/sync/syncCreatorEditorCommands.mjs';
 import { applySyncCreatorImportedSession } from '#ivlyrics/features/sync/syncCreatorSessionReplacement.mjs';
+import { createSyncCreatorDraftStore } from '#ivlyrics/features/sync/createSyncCreatorDraftStore.mjs';
+import syncDataCodec from '#ivlyrics/features/sync/SyncDataCodec.mjs';
 
 const sourceA = { draftKey: 'A', draft: { lines: ['original'] }, clientRevision: 10 };
 const ref = current => ({ current });
@@ -983,4 +985,73 @@ test('a queued close save cannot write after its draft was reset', async () => {
 	writeLock.resolve();
 	assert.equal(await closing, true);
 	assert.deepEqual(writes, []);
+});
+test('closing asks before it drops work that is not on disk', async () => {
+	const questions = [];
+	const close = async ({ saved = true, unsaved = false, accept }) => {
+		const events = [];
+		const lifetime = createSyncCreatorEditorLifetime(() => true);
+		await lifetime.requestClose({
+			stopRecording: noop, saveDraft: async () => saved, onSaveError: () => events.push('error'),
+			hasUnsavedWork: async () => unsaved, confirmDiscard: () => { events.push('ask'); return accept; },
+			onClosed: () => events.push('closed'),
+		});
+		questions.push([...events, lifetime.isOpen()]);
+	};
+	await close({});
+	await close({ unsaved: true, accept: false });
+	await close({ unsaved: true, accept: true });
+	await close({ saved: false, accept: false });
+	await close({ saved: false, accept: true });
+	assert.deepEqual(questions, [
+		['closed', false], ['ask', true], ['ask', 'closed', false], ['error', 'ask', true], ['error', 'ask', 'closed', false],
+	]);
+});
+
+test('only work that no checkpoint holds counts as unsaved, and only with autosave off', async () => {
+	const compared = [];
+	let saved = false;
+	const h = createSession({ isDraftSaved: async record => { compared.push(record); return saved; } }, { warn: noop });
+	h.refs.activeSessionDraftKeyRef.current = 'A';
+	const edit = { ...sourceA, clientRevision: 42 };
+	h.refs.sessionPendingSnapshotRef.current = { draftKey: 'A', buildRecord: () => edit };
+	assert.equal(await h.actions.hasUnsavedDraft(), false, 'autosave writes it before closing');
+	assert.deepEqual(compared, []);
+	h.actions.toggleSessionAutosave();
+	assert.equal(await h.actions.hasUnsavedDraft(), true);
+	assert.equal(await h.actions.hasUnsavedDraft(), true, 'staying in the editor keeps the work');
+	saved = true;
+	assert.equal(await h.actions.hasUnsavedDraft(), false);
+	assert.deepEqual(compared, [edit, edit, edit]);
+	h.refs.sessionPendingSnapshotRef.current = { draftKey: 'A', buildRecord: () => { throw new Error('cannot be encoded'); } };
+	assert.equal(await h.actions.hasUnsavedDraft(), true);
+	h.refs.sessionPendingSnapshotRef.current = null;
+	h.refs.latestSessionRecordRef.current = null;
+	assert.equal(await h.actions.hasUnsavedDraft(), false, 'nothing was edited');
+});
+
+test('a draft counts as saved when only the position in the song differs', async () => {
+	const stored = new Map();
+	const success = result => {
+		const request = {};
+		queueMicrotask(() => { request.result = result; request.onsuccess(); });
+		return request;
+	};
+	const store = createSyncCreatorDraftStore({
+		getCodec: () => syncDataCodec,
+		getIndexedDB: () => ({ open: () => success({ transaction: () => ({ objectStore: () => ({ get: key => success(stored.get(key)) }) }) }) }),
+	});
+	const lyricsFingerprint = store.createLyricsFingerprint('AB');
+	const source = { trackKey: 'track', provider: 'lrclib', addonId: 'lrclib', lyricsFingerprint };
+	const record = (chars, currentLineIndex = 0) => ({
+		...source, recordVersion: store.RECORD_VERSION, draftKey: store.createDraftKey(source), lyricsText: 'AB', durationMs: 1000,
+		clientRevision: 1, createdAt: 1, updatedAt: 1,
+		draft: { syncData: syncDataCodec.encode({ version: 5, lines: [{ start: 0, end: 1, chars }] }), editor: { currentLineIndex } },
+	});
+	assert.equal(await store.isDraftSaved(record([1, 2])), false);
+	const saved = store.__test.mergeAutosaveRecord(null, store.normalizeRecord(record([1, 2])));
+	stored.set(saved.draftKey, store.__test.packStoredRecord(saved));
+	assert.equal(await store.isDraftSaved(record([1, 2], 3)), true);
+	assert.equal(await store.isDraftSaved(record([1, 2.5])), false);
+	assert.equal(await store.isDraftSaved(null), false);
 });

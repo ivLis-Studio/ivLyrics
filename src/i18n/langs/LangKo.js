@@ -3176,6 +3176,7 @@ export default {
     "historySaved": "자동 저장됨",
     "historyIdle": "저장 대기",
     "historySaveError": "저장 실패",
+    "closeUnsavedConfirm": "현재 작업이 저장되지 않았습니다.\n저장하지 않고 편집기를 닫을까요?",
     "historyNoSource": "가사 원본 없음",
     "historyRecovered": "이 곡의 이전 작업을 자동으로 복구했습니다.",
     "historyRestored": "작업 상태를 복원했습니다.",

@@ -85,7 +85,7 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		Spicetify: { Player: { getProgress: () => progress * 1000, getDuration: () => 180000 } },
 		Toast: { success: value => toasts.push(value), error: value => toasts.push(value) },
 		advanceAfterCompletedTarget: () => { advances++; },
-		flushDraftBeforeClose: async () => true,
+		flushDraftBeforeClose: async () => true, hasUnsavedDraft: async () => false, hasUnsubmittedSync: false,
 		containerRef: { current: { isConnected: true } },
 		lrclibSearchRequests: { cancel() {}, dispose() {} },
 		cancelImport() {},

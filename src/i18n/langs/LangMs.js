@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "Disimpan secara automatik",
     "historyIdle": "Menunggu untuk disimpan",
     "historySaveError": "Gagal menyimpan",
+    "closeUnsavedConfirm": "Kerja semasa belum disimpan.\nTutup editor tanpa menyimpan?",
     "historyNoSource": "Tiada sumber lirik",
     "historyRecovered": "Kerja terdahulu untuk lagu ini telah dipulihkan.",
     "historyRestored": "Keadaan kerja yang dipilih telah dipulihkan.",

@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "Автосохранение выполнено",
     "historyIdle": "Ожидание сохранения",
     "historySaveError": "Ошибка сохранения",
+    "closeUnsavedConfirm": "Текущая работа не сохранена.\nЗакрыть редактор без сохранения?",
     "historyNoSource": "Нет источника текста",
     "historyRecovered": "Предыдущая работа над этим треком восстановлена.",
     "historyRestored": "Выбранное состояние работы восстановлено.",

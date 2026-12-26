@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "Sparades automatiskt",
     "historyIdle": "Väntar på att spara",
     "historySaveError": "Det gick inte att spara",
+    "closeUnsavedConfirm": "Det aktuella arbetet är inte sparat.\nStänga redigeraren utan att spara?",
     "historyNoSource": "Ingen textkälla",
     "historyRecovered": "Tidigare arbete för den här låten har återställts.",
     "historyRestored": "Det valda arbetstillståndet har återställts.",

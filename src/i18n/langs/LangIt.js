@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "Salvato automaticamente",
     "historyIdle": "In attesa del salvataggio",
     "historySaveError": "Salvataggio non riuscito",
+    "closeUnsavedConfirm": "Il lavoro attuale non è salvato.\nChiudere l'editor senza salvare?",
     "historyNoSource": "Nessuna fonte del testo",
     "historyRecovered": "Il lavoro precedente per questo brano è stato ripristinato.",
     "historyRestored": "Lo stato di lavoro selezionato è stato ripristinato.",

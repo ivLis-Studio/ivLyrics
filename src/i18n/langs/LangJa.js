@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "自動保存済み",
     "historyIdle": "保存待ち",
     "historySaveError": "保存に失敗",
+    "closeUnsavedConfirm": "現在の作業は保存されていません。\n保存せずにエディターを閉じますか？",
     "historyNoSource": "歌詞ソースなし",
     "historyRecovered": "この曲の前回の作業を復元しました。",
     "historyRestored": "選択した作業状態を復元しました。",

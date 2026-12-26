@@ -268,12 +268,23 @@ export function createSyncCreatorSessionLifecycle({
 		invalidateDraftOperations();
 		return true;
 	};
+	// With autosave off, only checkpoints that the user saved are on disk.
+	const hasUnsavedDraft = async () => {
+		if (sessionAutosaveEnabledRef.current || !syncCreatorDraftStore) return false;
+		try {
+			const record = readSyncCreatorWorkingRecord(refs);
+			return Boolean(record) && !(await syncCreatorDraftStore.isDraftSaved(record));
+		} catch (error) {
+			logger.warn('[SyncDataCreator] Failed to compare the work with its saved draft:', error);
+			return true;
+		}
+	};
 
 	return {
 		nextSessionClientRevision, claimSessionForLocalEditing, toggleSessionAutosave,
 		isCurrentSyncCreatorSourceChange, beginDraftSourceChange,
 		syncSessionUiFromRecord, announceHistoryStatus, announceRecoveredSession,
-		captureDraftOwnership, captureSourceOwnership, deleteActiveSyncCreatorDraft, beginDraftImport, adoptImportedDraftKey, markDraftDirty, flushDraftBeforeClose,
+		captureDraftOwnership, captureSourceOwnership, deleteActiveSyncCreatorDraft, beginDraftImport, adoptImportedDraftKey, markDraftDirty, flushDraftBeforeClose, hasUnsavedDraft,
 		readSourceDraft: outgoingDrafts.readDraft, readTrackDrafts: outgoingDrafts.readTrackDrafts,
 	};
 }

@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "تم الحفظ تلقائيًا",
     "historyIdle": "في انتظار الحفظ",
     "historySaveError": "فشل الحفظ",
+    "closeUnsavedConfirm": "لم يتم حفظ العمل الحالي.\nهل تريد إغلاق المحرر دون حفظ؟",
     "historyNoSource": "لا يوجد مصدر للكلمات",
     "historyRecovered": "تمت استعادة العمل السابق لهذه الأغنية.",
     "historyRestored": "تمت استعادة حالة العمل المحددة.",

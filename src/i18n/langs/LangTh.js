@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "บันทึกอัตโนมัติแล้ว",
     "historyIdle": "รอบันทึก",
     "historySaveError": "บันทึกล้มเหลว",
+    "closeUnsavedConfirm": "งานปัจจุบันยังไม่ได้บันทึก\nปิดตัวแก้ไขโดยไม่บันทึกหรือไม่?",
     "historyNoSource": "ไม่มีแหล่งเนื้อเพลง",
     "historyRecovered": "กู้คืนงานก่อนหน้าของเพลงนี้แล้ว",
     "historyRestored": "กู้คืนสถานะงานที่เลือกแล้ว",

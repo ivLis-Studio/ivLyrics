@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "স্বয়ংক্রিয়ভাবে সংরক্ষিত",
     "historyIdle": "সংরক্ষণের অপেক্ষায়",
     "historySaveError": "সংরক্ষণ ব্যর্থ হয়েছে",
+    "closeUnsavedConfirm": "বর্তমান কাজ সংরক্ষণ করা হয়নি।\nসংরক্ষণ না করে এডিটর বন্ধ করবেন?",
     "historyNoSource": "গানের কথার কোনো উৎস নেই",
     "historyRecovered": "এই ট্র্যাকের আগের কাজ পুনরুদ্ধার করা হয়েছে।",
     "historyRestored": "নির্বাচিত কাজের অবস্থা পুনরুদ্ধার করা হয়েছে।",

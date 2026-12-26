@@ -3176,6 +3176,7 @@ export default {
     "historySaved": "Autosaved",
     "historyIdle": "Waiting to save",
     "historySaveError": "Save failed",
+    "closeUnsavedConfirm": "The current work is not saved.\nClose the editor without saving?",
     "historyNoSource": "No lyrics source",
     "historyRecovered": "Restored the previous work for this track.",
     "historyRestored": "Restored the selected work state.",

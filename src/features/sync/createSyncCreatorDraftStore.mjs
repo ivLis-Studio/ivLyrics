@@ -18,7 +18,7 @@ export function createSyncCreatorDraftStore({
     cloneValue, createLyricsFingerprint, normalizeTrackKey, createDraftKey,
     createCharacterPronunciationCacheKey, normalizeCharacterPronunciationResult, normalizeCharacterPronunciationRecord,
     normalizeDraft, normalizeRecord, decodeStoredRecord, packStoredRecord, unpackStoredRecord,
-    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord,
+    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord, hasSameWork,
   } = createSyncCreatorDraftRecords({ getStructuredClone, getCodec });
 
   let databasePromise = null;
@@ -102,6 +102,12 @@ export function createSyncCreatorDraftStore({
     const transaction = database.transaction(STORE_NAME, "readonly");
     const result = await requestResult(transaction.objectStore(STORE_NAME).get(draftKey));
     return decodeStoredRecord(result);
+  };
+
+  const isDraftSaved = async (record) => {
+    const current = normalizeRecord(record);
+    const saved = await getDraft(record?.draftKey);
+    return Boolean(current && saved) && hasSameWork(saved.draft, current.draft);
   };
 
   const getDraftsForTrack = async (trackKey) => {
@@ -350,6 +356,7 @@ export function createSyncCreatorDraftStore({
     createCharacterPronunciationCacheKey,
     normalizeRecord,
     getDraft,
+    isDraftSaved,
     getDraftsForTrack,
     getLatestDraftForTrack,
     getCharacterPronunciationCache,

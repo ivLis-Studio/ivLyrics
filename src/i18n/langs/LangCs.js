@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "Automaticky uloženo",
     "historyIdle": "Čeká na uložení",
     "historySaveError": "Uložení se nezdařilo",
+    "closeUnsavedConfirm": "Aktuální práce není uložena.\nZavřít editor bez uložení?",
     "historyNoSource": "Žádný zdroj textu",
     "historyRecovered": "Předchozí práce na této skladbě byla obnovena.",
     "historyRestored": "Vybraný stav práce byl obnoven.",

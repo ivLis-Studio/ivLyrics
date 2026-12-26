@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "已自动保存",
     "historyIdle": "等待保存",
     "historySaveError": "保存失败",
+    "closeUnsavedConfirm": "当前工作尚未保存。\n要在不保存的情况下关闭编辑器吗？",
     "historyNoSource": "无歌词来源",
     "historyRecovered": "已恢复此歌曲之前的工作进度。",
     "historyRestored": "已恢复所选工作状态。",

@@ -397,7 +397,7 @@ export function createSyncDataCreator({
 				nextSessionClientRevision, claimSessionForLocalEditing: claimDraftForLocalEditing, toggleSessionAutosave,
 				isCurrentSyncCreatorSourceChange, beginDraftSourceChange,
 				syncSessionUiFromRecord, announceHistoryStatus, announceRecoveredSession,
-				captureDraftOwnership, captureSourceOwnership, deleteActiveSyncCreatorDraft, beginDraftImport, adoptImportedDraftKey, markDraftDirty, flushDraftBeforeClose,
+				captureDraftOwnership, captureSourceOwnership, deleteActiveSyncCreatorDraft, beginDraftImport, adoptImportedDraftKey, markDraftDirty, flushDraftBeforeClose, hasUnsavedDraft,
 				readSourceDraft, readTrackDrafts,
 			},
 		} = useSyncCreatorSessionLifecycle({
@@ -808,12 +808,17 @@ export function createSyncDataCreator({
 			},
 			saveDraft: flushDraftBeforeClose,
 			onSaveError: () => Toast.error(I18n.t('syncCreator.historySaveError')),
+			hasUnsavedWork: () => hasUnsubmittedSync && hasUnsavedDraft(),
+			confirmDiscard: () => window.confirm(I18n.t('syncCreator.closeUnsavedConfirm')),
 			onClosed: () => {
 				lrclibSearchRequests.dispose();
 				preventNextTrackRef.current = false;
 				onClose?.();
 			},
-		}), [lifetime, cancelImport, cancelSourceLoading, clearPointerRecording, flushDraftBeforeClose, handleDragCancel, lrclibSearchRequests, onClose]);
+		}), [
+			lifetime, cancelImport, cancelSourceLoading, clearPointerRecording, flushDraftBeforeClose, handleDragCancel,
+			hasUnsavedDraft, hasUnsubmittedSync, lrclibSearchRequests, onClose,
+		]);
 		useLayoutEffect(() => registerCloseRequest?.(closeEditor), [registerCloseRequest, closeEditor]);
 
 		const resetCurrentSyncInput = useCallback(() => {

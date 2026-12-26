@@ -328,6 +328,7 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     const { currentLineIndex, activeParallelPartId, ...editor } = snapshot.editor;
     return JSON.stringify({ ...snapshot, editor });
   };
+  const hasSameWork = (left, right) => historyContent(left) === historyContent(right);
 
   const createCheckpointId = (kind = "state") => (
     `${Date.now().toString(36)}-${String(kind || "state")}-${Math.random().toString(36).slice(2, 8)}`
@@ -377,7 +378,7 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     const cursorEntry = history[cursorIndex];
     historyCursorId = cursorEntry.id;
     // Keep the navigation position in the live draft and preserve the redo branch.
-    if (historyContent(cursorEntry.snapshot) !== historyContent(incoming.draft)) {
+    if (!hasSameWork(cursorEntry.snapshot, incoming.draft)) {
       const updatingWorkingTip = cursorEntry.kind === "working" && cursorIndex === history.length - 1;
       history = history.slice(0, cursorIndex + 1);
       const workingEntry = createHistoryEntry(incoming.draft, {
@@ -432,7 +433,7 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     if (!entry) throw new Error("Invalid Sync Creator checkpoint.");
     const current = history[cursorIndex];
     const promotesWorking = current?.kind === "working"
-      && historyContent(current.snapshot) === historyContent(entry.snapshot);
+      && hasSameWork(current.snapshot, entry.snapshot);
     history = history.slice(0, cursorIndex + (promotesWorking ? 0 : 1));
     history.push(entry);
     history = trimHistory(history);
@@ -473,6 +474,6 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     cloneValue, createLyricsFingerprint, normalizeTrackKey, createDraftKey,
     createCharacterPronunciationCacheKey, normalizeCharacterPronunciationResult, normalizeCharacterPronunciationRecord,
     normalizeDraft, normalizeRecord, decodeStoredRecord, packStoredRecord, unpackStoredRecord,
-    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord,
+    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord, hasSameWork,
   };
 }

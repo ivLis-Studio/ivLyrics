@@ -3183,6 +3183,7 @@ export default {
     "historySaved": "Enregistré automatiquement",
     "historyIdle": "En attente d'enregistrement",
     "historySaveError": "Échec de l'enregistrement",
+    "closeUnsavedConfirm": "Le travail en cours n'est pas enregistré.\nFermer l'éditeur sans enregistrer ?",
     "historyNoSource": "Aucune source de paroles",
     "historyRecovered": "Le travail précédent sur ce titre a été restauré.",
     "historyRestored": "L'état de travail sélectionné a été restauré.",
