@@ -45,6 +45,10 @@ export function createSyncCreatorScoreTracker(options) {
     }
     return sameSnapshot(left, right);
   };
+  // A queued snapshot is replaced, never changed. While the server cannot be
+  // reached, the growing queue is stored again after every edit, but each
+  // snapshot is encoded and compared with its predecessor only once.
+  const packedSnapshots = new WeakMap();
   const packState = value => {
     if (!codec) return clone(value);
     let base = value.lastSnapshot || null;
@@ -52,10 +56,17 @@ export function createSyncCreatorScoreTracker(options) {
     return { ...clone(header), version: 2, queue: queue.map(event => {
       const { syncData, ...fields } = event;
       const next = clone(fields);
+      const packed = packedSnapshots.get(syncData);
+      if (packed && packed.base === base) {
+        next.snapshotPatch = packed.patch;
+        base = packed.data;
+        return next;
+      }
       try {
         const data = codec.encode(event.syncData);
         next.snapshotPatch = codec.diff(base, data);
         delete next.syncData;
+        packedSnapshots.set(syncData, { base, data, patch: next.snapshotPatch });
         base = data;
       } catch { next.syncData = clone(syncData); base = null; }
       return next;

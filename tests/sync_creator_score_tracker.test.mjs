@@ -966,3 +966,33 @@ test('the creator uses the resolved source instead of reviving a duplicate carri
   assert.equal(build(carried).trackDurationMs, 120000);
 });
 
+test('storing the queue again while the server is unreachable encodes only the new snapshot', async () => {
+  const saves = [];
+  let diffs = 0;
+  const counting = { ...codec, diff: (...args) => { diffs++; return codec.diff(...args); } };
+  const { tracker, stored } = fixture({
+    codec: counting, request: () => { throw new Error('offline'); }, save: value => { saves.push(diffs); diffs = 0; },
+  });
+  await assert.rejects(tracker.flush(), /offline/);
+  for (let count = 1; count <= 12; count++) {
+    tracker.enqueue('record', snapshot(count), { start: count * 2 - 2, end: count * 2 - 1, inputCount: 1, ranges: [{ start: count * 2 - 2, end: count * 2 - 1 }] });
+    await assert.rejects(tracker.flush(), /offline/);
+  }
+  assert.ok(Math.max(...saves) <= 2, 'diffs per save: ' + saves.join(' '));
+  tracker.stop();
+
+  const requests = [];
+  const resumed = fixture({ codec, saved: stored(), request: async event => {
+    requests.push(event);
+    return { success: true, sessionId: 'server-session', sequence: event.sequence, contentHash: event.resultHash };
+  } });
+  await resumed.tracker.flush();
+  assert.equal(requests.filter(event => event.action === 'record').length, 12, 'the stored patches still rebuild every step');
+  let state = null;
+  for (const event of requests) {
+    state = event.syncData ?? codec.applyPatch(state, event.patch);
+    assert.equal(await codec.hash(state), event.resultHash);
+  }
+  assert.equal(codec.decode(state).lines.length, 12);
+  resumed.tracker.stop();
+});
