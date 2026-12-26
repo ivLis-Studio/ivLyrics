@@ -252,7 +252,8 @@ export function createVinylPlayerMode({
                 "--iv-video-stage-cultural-font-family": `'${String(vinylSettings.videoStageCulturalFontFamily || vinylSettings.culturalFontFamily || "Pretendard Variable").replace(/'/g, "\\'")}'`,
                 "--iv-video-stage-lyric-background-color": String(vinylSettings.videoStageLyricBackgroundColor || "#000000"),
                 "--iv-video-stage-lyric-background-opacity": `${Math.min(100, Math.max(0, Number(vinylSettings.videoStageLyricBackgroundOpacity) || 0))}%`,
-                "--iv-vinyl-background-blur": `${backgroundBlur}px`
+                // A blur of 0px is still a filter: the whole window was copied for it on every frame.
+                "--iv-vinyl-background-filter": backgroundBlur > 0 ? `blur(${backgroundBlur}px)` : "none"
         };
         const renderModeOverlay = () => react.createElement("div", {
             className: [

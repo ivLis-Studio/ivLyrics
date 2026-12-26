@@ -106,8 +106,7 @@ html.is-lp-view-switch::view-transition-new(root) {
 }
 
 .fullscreen-vinyl-overlay.is-presentation-vinyl {
-  backdrop-filter: blur(var(--iv-vinyl-background-blur, 0px));
-  -webkit-backdrop-filter: blur(var(--iv-vinyl-background-blur, 0px));
+  backdrop-filter: var(--iv-vinyl-background-filter, none);
 }
 
 /* Keep the configured video/gradient/album background intact in LP mode while
