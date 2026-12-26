@@ -594,7 +594,7 @@ export function createKaraokeLine({
 			"span",
 			{
 				className: `lyrics-karaoke-line${wrapByWord || wordTimed || effectiveUseTextRun ? " has-word-wrap" : ""}${wordTimed ? " is-word-timed" : ""}${effectiveUseTextRun ? " is-text-run" : ""}${wordStack && !effectiveUseTextRun ? " has-word-stack" : ""}${hasRenderedWordReadings ? " has-word-stack-readings" : ""}${textDirection === "rtl" ? " is-rtl" : ""}${isActive ? " is-active" : ""}${isEffectLive ? " is-effect-live" : ""}${isEffectFocused ? " is-effect-focused" : ""}${isComplete ? " is-complete" : ""}${hasCharReadings ? " has-char-readings" : ""}${Number(getVisualSettings()?.["original-outline-width"]) > 0 ? " has-glyph-outline" : ""}${expressiveMotion ? " is-motion-expressive" : ""}`,
-				dir: effectiveUseTextRun ? (textDirection === "rtl" ? "ltr" : textDirection) : undefined,
+				dir: effectiveUseTextRun ? textDirection : undefined,
 				...(livePaint ? { ref: liveRootRef } : {}),
 			},
 			lineChildren,

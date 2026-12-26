@@ -47,7 +47,7 @@
   --karaoke-glyph-bleed-y: 0.3em;
   --iv-karaoke-unfilled-opacity: 0.5;
   letter-spacing: 0;
-  unicode-bidi: plaintext;
+  unicode-bidi: isolate;
 }
 
 /* Arabic harakat, Thai tone marks, Indic vowel signs, and other combining
@@ -61,7 +61,7 @@
 }
 
 .lyrics-karaoke-line.is-rtl {
-  direction: ltr;
+  direction: rtl;
 }
 
 .lyrics-karaoke-line.has-word-wrap {

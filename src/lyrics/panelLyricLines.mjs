@@ -1,7 +1,7 @@
 import { createRubyHtmlProps as createPanelLineHTMLProps } from "./lyricTextMarkup.mjs";
 import { createBreakIconChildren, getInstrumentalBreakLabel } from "./lyricInterludePresentation.mjs";
 import {
-    KARAOKE_JOINING_SCRIPT_REGEX, formatKaraokePercent, getKaraokeTextDirection, shouldUseKaraokeTextRun,
+    KARAOKE_JOINING_SCRIPT_REGEX, formatKaraokePercent, getKaraokeDirectionRuns, getKaraokeTextDirection, shouldUseKaraokeTextRun,
     shouldWrapKaraokeByWord, getKaraokeSyllablesText, getKaraokeTextRunFill, buildKaraokeTextRunSegments, getSyllablesFromLine,
 } from "./panelKaraokeText.mjs";
 import {
@@ -79,6 +79,35 @@ export function createPanelLyricLines({
 
         flushWord();
         return groupedElements;
+    };
+
+    // Letters of one word can be separate segments. Keep them on one row.
+    const groupTextRunWords = (segments, elements, start, end, keyPrefix) => {
+        const grouped = [];
+        let word = [];
+        let wordStart = start;
+        const flush = () => {
+            if (word.length > 1) {
+                grouped.push(react.createElement("span", {
+                    key: keyPrefix + "-text-run-word-" + wordStart,
+                    className: "ivlyrics-panel-karaoke-word-group"
+                }, word));
+            } else {
+                grouped.push(...word);
+            }
+            word = [];
+        };
+        for (let index = start; index < end; index++) {
+            if (segments[index].type === "space") {
+                flush();
+                grouped.push(elements[index]);
+            } else {
+                if (word.length === 0) wordStart = index;
+                word.push(elements[index]);
+            }
+        }
+        flush();
+        return grouped;
     };
 
     const KaraokeWord = memo(({ syllable, idx, isLinePast, isLineActive }) => {
@@ -298,22 +327,28 @@ export function createPanelLyricLines({
                 const textDirection = getKaraokeTextDirection(joinedText);
                 const preserveInlineStyles = !KARAOKE_JOINING_SCRIPT_REGEX.test(joinedText);
                 const segments = buildKaraokeTextRunSegments(items, preserveInlineStyles, buildSharedWordSegments);
-                const renderSegments = textDirection === "rtl" ? [...segments].reverse() : segments;
+                const elements = segments.map((segment, idx) =>
+                    react.createElement(KaraokeTextRunSegment, {
+                        key: keyPrefix + "-text-run-" + segment.startIndex + "-" + idx,
+                        segment,
+                        idx,
+                        isLinePast: isPast,
+                        isLineActive: isActive,
+                        textDirection
+                    })
+                );
 
                 return react.createElement("div", {
                     className: className + " is-text-run " + (textDirection === "rtl" ? "is-rtl" : ""),
-                    dir: textDirection === "rtl" ? "ltr" : textDirection
+                    dir: textDirection
                 },
-                    renderSegments.map((segment, idx) =>
-                        react.createElement(KaraokeTextRunSegment, {
-                            key: keyPrefix + "-text-run-" + segment.startIndex + "-" + idx,
-                            segment,
-                            idx,
-                            isLinePast: isPast,
-                            isLineActive: isActive,
-                            textDirection
-                        })
-                    )
+                    getKaraokeDirectionRuns(segments, textDirection).flatMap(({ start, end, direction }) => {
+                        const words = groupTextRunWords(segments, elements, start, end, keyPrefix);
+                        return direction ? react.createElement("span", {
+                            key: keyPrefix + "-direction-run-" + start,
+                            dir: direction
+                        }, words) : words;
+                    })
                 );
             }
 

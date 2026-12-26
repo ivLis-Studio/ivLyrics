@@ -1,4 +1,4 @@
-import { createKaraokeHarnessFactory, expandHistoricalCulturalGlyphFragments, readKaraokePageHarnessSource } from "./fixtures/karaoke-page-modules.mjs";
+import { createKaraokeHarnessFactory, expandHistoricalCulturalGlyphFragments, readKaraokeTextRunsInOrder, readKaraokePageHarnessSource } from "./fixtures/karaoke-page-modules.mjs";
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -33,9 +33,9 @@ const { createHarness, makeLine } = createKaraokeHarnessFactory('assert', 'execF
   harnessSource + '\nreturn { createHarness, makeLine };')(assert, execFileSync, readFileSync, vm, KaraokeWordTiming);
 // CJK now has intentional layout-only whitespace parents. Compare every
 // existing paint node while the whitespace regression checks those parents.
-const exactTree = value => JSON.parse(JSON.stringify(value, (key, entry) =>
+const exactTree = value => readKaraokeTextRunsInOrder(JSON.parse(JSON.stringify(value, (key, entry) =>
   Array.isArray(entry) ? expandHistoricalCulturalGlyphFragments(entry.flat(Infinity).flatMap(child =>
-    child?.props?.className === 'lyrics-karaoke-wrap-group' ? child.children.flat(Infinity) : [child])) : entry));
+    child?.props?.className === 'lyrics-karaoke-wrap-group' ? child.children.flat(Infinity) : [child])) : entry)));
 const countMotion = source => source.replace(
   'const getKaraokeBounceValues = (position, isActive, startTime, endTime, attenuation = 1, motionProfile = null) => {',
   'const getKaraokeBounceValues = (position, isActive, startTime, endTime, attenuation = 1, motionProfile = null) => { counts.bounceCalls++;'

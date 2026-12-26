@@ -32,6 +32,31 @@ const shouldWrapKaraokeByWord = (text, motionStyle = null) => {
         || (motionStyle === "expressive" && /[^\s.\-\u2010\u2011][.\-\u2010\u2011]+[^\s.\-\u2010\u2011]/u.test(normalizedText));
 };
 
+// Splits a line into runs of one direction. A phrase in the other direction
+// keeps its own word order. A number follows the letters before it. Spaces and
+// punctuation between two runs belong to the line.
+const getKaraokeDirectionRuns = (segments, lineDirection) => {
+    let letterDirection = null;
+    const directions = segments.map((segment) => {
+        const text = segment.text || "";
+        if (/\p{L}/u.test(text)) return letterDirection = getKaraokeTextDirection(text);
+        return /\p{N}/u.test(text) ? letterDirection : null;
+    });
+    const isOpposite = (index) => Boolean(directions[index]) && directions[index] !== lineDirection;
+    const runs = [];
+    let start = 0;
+    while (start < segments.length) {
+        const opposite = isOpposite(start);
+        let end = start + 1;
+        for (let index = end; index < segments.length && (!directions[index] || isOpposite(index) === opposite); index++) {
+            if (directions[index] || !opposite) end = index + 1;
+        }
+        runs.push({ start, end, direction: opposite ? directions[start] : null });
+        start = end;
+    }
+    return runs;
+};
+
 export {
-    getKaraokeTextDirection, needsKaraokeJoiningScript, shouldWrapKaraokeByWord, KARAOKE_JOINING_SCRIPT_REGEX,
+    getKaraokeDirectionRuns, getKaraokeTextDirection, needsKaraokeJoiningScript, shouldWrapKaraokeByWord, KARAOKE_JOINING_SCRIPT_REGEX,
 };

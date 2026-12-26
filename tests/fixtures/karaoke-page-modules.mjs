@@ -111,6 +111,28 @@ export function createKaraokeHarnessFactory(...paramsAndBody) {
         .bind(null, karaokePageModules, readKaraokePageHarnessSource, lyricsWordSegmenter);
 }
 
+// Earlier releases mirrored right-to-left lines by hand: the runs in reverse
+// order inside a left-to-right line. Lines now keep their reading order and
+// their real direction, with layout-only parents for words and for phrases in
+// the other direction. Bring both into one form to compare every painted run.
+export function readKaraokeTextRunsInOrder(tree) {
+    if (Array.isArray(tree)) return tree.map(readKaraokeTextRunsInOrder);
+    if (!tree || typeof tree !== "object") return tree;
+    const node = { ...tree, ...("children" in tree ? { children: readKaraokeTextRunsInOrder(tree.children) } : null) };
+    if (!node.props?.className?.split?.(" ").includes("is-text-run")) return node;
+    const unwrap = children => children.flat(Infinity).flatMap(child =>
+        child?.props?.className === "lyrics-karaoke-wrap-group" || /^karaoke-direction-run-/.test(child?.props?.key)
+            ? unwrap(child.children) : [child]);
+    const children = unwrap(node.children);
+    const isRun = child => /^karaoke-text-run-/.test(child?.props?.key);
+    const runs = children.filter(isRun);
+    const mirrored = node.props.className.includes("is-rtl") && node.props.dir === "ltr";
+    return {
+        ...node, props: { ...node.props, dir: node.props.className.includes("is-rtl") ? "rtl" : node.props.dir },
+        children: [...(mirrored ? runs.reverse() : runs), ...children.filter(child => !isRun(child))],
+    };
+}
+
 export function expandHistoricalCulturalGlyphFragments(children) {
     return children.flatMap(child =>
         child?.tag === "fragment" && /^karaoke-cultural-marker-\d+$/.test(child.props?.key)

@@ -1,5 +1,5 @@
 import {
-	getKaraokeTextDirection, needsKaraokeJoiningScript, shouldWrapKaraokeByWord,
+	getKaraokeDirectionRuns, getKaraokeTextDirection, needsKaraokeJoiningScript, shouldWrapKaraokeByWord,
 } from "./karaokeTextDirection.mjs";
 import { getKaraokeFillSteps, getKaraokeFillSoftEdge } from "./karaokeFill.mjs";
 import {
@@ -19,7 +19,7 @@ export function createKaraokeTextRenderer({
 	};
 
 	const shouldPreferKaraokeWhitespaceWrap = (text) => (
-		/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)
+		/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}]/u.test(text)
 		&& shouldWrapKaraokeByWord(text)
 	);
 
@@ -614,10 +614,9 @@ export function createKaraokeTextRenderer({
 		preferWhitespaceWrap = false
 	) => {
 		const segments = preparedSegments || buildKaraokeTextRunSegments(timedChars, wordTimed, preserveInlineStyles);
-		const renderSegments = textDirection === "rtl" ? [...segments].reverse() : segments;
 		const expressiveMotion = motionStyle === "expressive";
 
-		const elements = renderSegments.map((segment) => {
+		const elements = segments.map((segment) => {
 			if (segment.type === "space") {
 				const cached = elementCache?.get(segment);
 				if (cached) return cached.element;
@@ -725,13 +724,21 @@ export function createKaraokeTextRenderer({
 			});
 			return element;
 		});
-		if (!preferWhitespaceWrap) return elements;
-		const wrappedElements = [];
-		const whitespaceWrap = createKaraokeWhitespaceWrapBuilder(wrappedElements, elementCache);
-		elements.forEach((element, index) => whitespaceWrap.push(element,
-			renderSegments[index].type === "space", renderSegments[index].startIndex));
-		whitespaceWrap.flush();
-		return wrappedElements;
+		const wrapWords = (start, end) => {
+			if (!preferWhitespaceWrap) return elements.slice(start, end);
+			const wrappedElements = [];
+			const whitespaceWrap = createKaraokeWhitespaceWrapBuilder(wrappedElements, elementCache);
+			for (let index = start; index < end; index++) {
+				whitespaceWrap.push(elements[index], segments[index].type === "space", segments[index].startIndex);
+			}
+			whitespaceWrap.flush();
+			return wrappedElements;
+		};
+		return getKaraokeDirectionRuns(segments, textDirection || "ltr").flatMap(({ start, end, direction }) => direction
+			? react.createElement("span", {
+				key: "karaoke-direction-run-" + segments[start].startIndex, dir: direction,
+			}, wrapWords(start, end))
+			: wrapWords(start, end));
 	};
 
 	return {

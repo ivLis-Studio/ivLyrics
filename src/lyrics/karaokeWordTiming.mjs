@@ -1,8 +1,11 @@
+import { needsKaraokeJoiningScript } from "./karaokeTextDirection.mjs";
+
 export const KaraokeWordTiming = (() => {
     const LETTER_REGEX = /\p{Letter}/u;
     const LATIN_LETTER_REGEX = /\p{Script=Latin}/u;
     const JOINING_SCRIPT_REGEX = /[\u0600-\u06FF\u0750-\u077F\u0870-\u089F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u{1EE00}-\u{1EEFF}]/u;
     const WHITESPACE_REGEX = /^\s+$/u;
+    const DIGIT_REGEX = /^\p{Nd}$/u;
 
     const isLatinWordText = (text) => {
         const normalizedText = typeof text === "string" ? text : "";
@@ -71,6 +74,12 @@ export const KaraokeWordTiming = (() => {
         const segments = [];
         let wordEntries = [];
         let spaceEntries = [];
+        // Digits run left to right inside a right-to-left line. One segment per
+        // number keeps 24 from being drawn as 42.
+        const joinsNumbers = items.some((item, index) => needsKaraokeJoiningScript(String(getText(item, index) || "")));
+        const isDigit = (index) => DIGIT_REGEX.test(wordEntries[index]?.text || "");
+        const isNumberPart = (index) => isDigit(index)
+            || (/^[.,:/]$/.test(wordEntries[index]?.text || "") && isDigit(index - 1) && isDigit(index + 1));
 
         const flushSpaces = () => {
             if (spaceEntries.length === 0) return;
@@ -83,7 +92,12 @@ export const KaraokeWordTiming = (() => {
             if (isContinuousWordText(wordText)) {
                 segments.push(createSegment(wordEntries, "text"));
             } else {
-                wordEntries.forEach((entry) => segments.push(createSegment([entry], "text")));
+                for (let index = 0; index < wordEntries.length;) {
+                    let end = index + 1;
+                    while (joinsNumbers && isNumberPart(index) && isNumberPart(end)) end += 1;
+                    segments.push(createSegment(wordEntries.slice(index, end), "text"));
+                    index = end;
+                }
             }
             wordEntries = [];
         };

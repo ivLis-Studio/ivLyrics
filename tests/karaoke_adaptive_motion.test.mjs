@@ -1,5 +1,5 @@
 import { readPcStylesheet } from "../.github/scripts/pc_stylesheet.mjs";
-import { readKaraokePageHarnessSource, karaokePageModules } from "./fixtures/karaoke-page-modules.mjs";
+import { readKaraokePageHarnessSource, readKaraokeTextRunsInOrder, karaokePageModules } from "./fixtures/karaoke-page-modules.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -164,7 +164,7 @@ const collectNodes = (tree, predicate) => {
 	return found;
 };
 const fillNodes = tree => collectNodes(tree, node => node.props?.["data-outline-text"] !== undefined);
-const fillSnapshot = tree => fillNodes(tree).map(node => ({
+const fillSnapshot = tree => fillNodes(readKaraokeTextRunsInOrder(tree)).map(node => ({
 	text: node.props["data-outline-text"],
 	dir: node.props.dir,
 	state: node.props.className.match(/lyrics-karaoke-(?:char|text-run-segment)--(pending|active|done)/)?.[1],

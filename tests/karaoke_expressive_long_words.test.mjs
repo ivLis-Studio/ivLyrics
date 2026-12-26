@@ -1,4 +1,4 @@
-import { createKaraokeHarnessFactory } from "./fixtures/karaoke-page-modules.mjs";
+import { createKaraokeHarnessFactory, readKaraokeTextRunsInOrder } from "./fixtures/karaoke-page-modules.mjs";
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -349,7 +349,8 @@ test('shaped scripts and combining/ZWJ clusters retain the released React trees'
       current.advance(16); released.advance(16);
       const actual = current.render(line, position, props);
       assert.ok(nodes(actual, 'lyrics-karaoke-text-run-segment').length > 0, word);
-      assert.deepEqual(plain(actual), plain(released.render(line, position, props)), `${locale}/${live}/${position}`);
+      assert.deepEqual(readKaraokeTextRunsInOrder(plain(actual)),
+        readKaraokeTextRunsInOrder(plain(released.render(line, position, props))), `${locale}/${live}/${position}`);
     }
   }
 });

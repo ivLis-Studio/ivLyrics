@@ -831,7 +831,7 @@ p.ivlyrics-panel-line-text {
   letter-spacing: 0 !important;
   word-break: normal !important;
   overflow-wrap: normal !important;
-  unicode-bidi: plaintext !important;
+  unicode-bidi: isolate !important;
 }
 
 .ivlyrics-panel-line-karaoke.has-word-wrap,
@@ -842,7 +842,7 @@ p.ivlyrics-panel-line-text {
 
 .ivlyrics-panel-line-karaoke.is-text-run.is-rtl,
 .ivlyrics-panel-line-karaoke-row.is-text-run.is-rtl {
-  direction: ltr !important;
+  direction: rtl !important;
 }
 .ivlyrics-panel-line-karaoke-stack {
   display: flex !important;

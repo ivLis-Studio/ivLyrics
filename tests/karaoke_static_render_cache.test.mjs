@@ -1,4 +1,4 @@
-import { expandHistoricalCulturalGlyphFragments, readKaraokePageHarnessSource, karaokePageModules } from "./fixtures/karaoke-page-modules.mjs";
+import { expandHistoricalCulturalGlyphFragments, readKaraokeTextRunsInOrder, readKaraokePageHarnessSource, karaokePageModules } from "./fixtures/karaoke-page-modules.mjs";
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
@@ -13,7 +13,7 @@ let baselineSource = execFileSync('git', ['show', '6bb2348:Pages.js'], {
 // The anchor lifecycle is intentionally fixed independently of caching and is
 // covered by karaoke_vocal_render_cache. Compare every glyph and presentation
 // value here without requiring the old release-time anchor reset.
-const normalize = value => JSON.parse(JSON.stringify(value, (key, entry) => {
+const normalize = value => readKaraokeTextRunsInOrder(JSON.parse(JSON.stringify(value, (key, entry) => {
   // Whitespace wrapping intentionally adds layout-only parents in CJK. Keep
   // comparing every original paint/timing node against the old cache path.
   if (Array.isArray(entry)) return expandHistoricalCulturalGlyphFragments(entry.flat(Infinity).flatMap(child =>
@@ -27,7 +27,7 @@ const normalize = value => JSON.parse(JSON.stringify(value, (key, entry) => {
     return entry.split(' ').filter(name => !['active-vocal-row', 'lyrics-line-vocals'].includes(name)).join(' ');
   }
   return entry;
-}));
+})));
 const slice = (source, startMarker, endMarker) => {
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start + startMarker.length);
@@ -366,9 +366,9 @@ test('cached annotation, locale and injected helper data refresh on their real d
 const beforePresentationCache = execFileSync('git', ['show', 'aae1e95:Pages.js'], {
   cwd: new URL('..', import.meta.url), encoding: 'utf8',
 });
-const exactTree = value => JSON.parse(JSON.stringify(value, (key, entry) =>
+const exactTree = value => readKaraokeTextRunsInOrder(JSON.parse(JSON.stringify(value, (key, entry) =>
   Array.isArray(entry) ? expandHistoricalCulturalGlyphFragments(entry.flat(Infinity).flatMap(child =>
-    child?.props?.className === 'lyrics-karaoke-wrap-group' ? child.children.flat(Infinity) : [child])) : entry));
+    child?.props?.className === 'lyrics-karaoke-wrap-group' ? child.children.flat(Infinity) : [child])) : entry)));
 
 test('inline style preparation is reused while every glyph and vocal anchor matches the previous renderer', () => {
   for (const [text, locale] of [['Hello  long styled words!', 'en'], ['漢字の歌、聞こえる', 'ja'],

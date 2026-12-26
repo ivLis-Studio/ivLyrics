@@ -1,4 +1,4 @@
-import { createKaraokeHarnessFactory, expandHistoricalCulturalGlyphFragments, readKaraokePageHarnessSource } from "./fixtures/karaoke-page-modules.mjs";
+import { createKaraokeHarnessFactory, expandHistoricalCulturalGlyphFragments, readKaraokeTextRunsInOrder, readKaraokePageHarnessSource } from "./fixtures/karaoke-page-modules.mjs";
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -27,8 +27,8 @@ const measured = source => source
     'const getKaraokeInstantWordFill = (segment, position, isActive, isComplete) => { counts.wordFills++;');
 const pair = options => [createHarness(measured(currentSource), options), createHarness(measured(previousSource), options)];
 // Legacy fragments did not produce a DOM node of their own.
-const exactTree = value => JSON.parse(JSON.stringify(value, (_key, entry) =>
-  Array.isArray(entry) ? expandHistoricalCulturalGlyphFragments(entry) : entry));
+const exactTree = value => readKaraokeTextRunsInOrder(JSON.parse(JSON.stringify(value, (_key, entry) =>
+  Array.isArray(entry) ? expandHistoricalCulturalGlyphFragments(entry) : entry)));
 const compare = (current, previous, line, position, props = {}) => {
   assert.deepEqual(exactTree(current.render(line, position, props)),
     exactTree(previous.render(line, position, props)), `position ${position}, ${props.renderGranularity || 'character'}`);

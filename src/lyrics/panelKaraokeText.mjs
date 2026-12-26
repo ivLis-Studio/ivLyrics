@@ -1,5 +1,5 @@
 export {
-    KARAOKE_JOINING_SCRIPT_REGEX, getKaraokeTextDirection, shouldWrapKaraokeByWord,
+    KARAOKE_JOINING_SCRIPT_REGEX, getKaraokeDirectionRuns, getKaraokeTextDirection, shouldWrapKaraokeByWord,
     needsKaraokeJoiningScript as shouldUseKaraokeTextRun,
 } from "./karaokeTextDirection.mjs";
 

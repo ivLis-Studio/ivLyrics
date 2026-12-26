@@ -1,4 +1,4 @@
-import { createKaraokeHarnessFactory } from "./fixtures/karaoke-page-modules.mjs";
+import { createKaraokeHarnessFactory, readKaraokeTextRunsInOrder } from "./fixtures/karaoke-page-modules.mjs";
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -59,8 +59,8 @@ test('Classic and unset styles retain the exact reviewed #126 tree, readings, ru
       });
       const currentProps = props(current), previousProps = props(previous);
       for (const position of [0, 1000, 1080, 1500, 2800, 6000, 1200]) {
-        assert.deepEqual(plain(current.render(line, position, currentProps)),
-          plain(previous.render(line, position, previousProps)), `${style}/${locale}/${granularity}/${line.text}/${position}`);
+        assert.deepEqual(readKaraokeTextRunsInOrder(plain(current.render(line, position, currentProps))),
+          readKaraokeTextRunsInOrder(plain(previous.render(line, position, previousProps))), `${style}/${locale}/${granularity}/${line.text}/${position}`);
       }
     }
   }
