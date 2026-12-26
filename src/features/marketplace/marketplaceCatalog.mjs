@@ -114,6 +114,20 @@ export function createMarketplaceCatalog({ request, requestTimeout, installedAdd
         }
     }
 
+    // Names that differ only in letters outside a-z share an ID. Each of them
+    // gets its full name added, which does not depend on the manifest order. An
+    // add-on that was installed under the shared ID keeps it for its updates.
+    function withDistinctIds(addons) {
+        const uses = new Map();
+        for (const { id } of addons) uses.set(id, (uses.get(id) || 0) + 1);
+        return addons.map(addon => {
+            const installed = installedAddons.get(addon.id)?.metadata;
+            const isShared = uses.get(addon.id) > 1 || (addon.id.endsWith('/') && !installed);
+            if (!isShared || installed?.name === addon.name) return addon;
+            return { ...addon, id: `${addon.id}~${encodeURIComponent(addon.name.trim())}`.toLowerCase() };
+        });
+    }
+
     function normalizeBlacklist(data) {
         return {
             blockedRepos: toNormalizedSet(data.blockedRepos),
@@ -148,9 +162,10 @@ export function createMarketplaceCatalog({ request, requestTimeout, installedAdd
         const blacklist = remoteBlacklist || normalizeBlacklist(bundledBlacklist);
         const allowedRepos = repos.filter(repo => !isRepoBlocked(repo, blacklist));
         const manifests = await Promise.all(allowedRepos.map(fetchRepoManifestAddons));
+        const isAllowed = addon => !blacklist.blockedAddonIds.has(addon.id);
         const byId = new Map();
-        for (const addon of manifests.flat()) {
-            if (!blacklist.blockedAddonIds.has(addon.id) && !byId.has(addon.id)) byId.set(addon.id, addon);
+        for (const addon of withDistinctIds(manifests.flat().filter(isAllowed)).filter(isAllowed)) {
+            if (!byId.has(addon.id)) byId.set(addon.id, addon);
         }
         const addons = [...byId.values()].sort((a, b) => b.stars - a.stars);
         addonListCache = { version: 2, source: `github-topic:${GITHUB_TOPIC}`, addons };

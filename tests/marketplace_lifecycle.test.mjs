@@ -366,6 +366,36 @@ test('catalog callers share discovery and read fresh installation state without 
   assert.deepEqual(h.requests.slice(3), [url, url]);
 });
 
+test('addons whose names share their Latin letters are listed apart and never take over an installed one', async () => {
+  const repo = { owner: { login: 'Owner' }, name: 'Fixture', stargazers_count: 1 };
+  const addon = (name, version = '1') => ({ name, type: 'lyrics', version, downloadUrl: `https://example.test/${encodeURIComponent(name)}.js` });
+  const list = async (addons, installed = {}, blockedAddonIds = []) => (await createMarketplaceCatalog({
+    requestTimeout: 1000, debug() {},
+    installedAddons: new Map(Object.entries(installed).map(([id, name]) => [id, { metadata: { name, version: '1' } }])),
+    request: async target => Response.json(target.includes('search/repositories') ? { items: [repo] }
+      : target.endsWith('blacklist.json') ? { blockedAddonIds } : { addons }),
+  }).fetchAddonList()).addons;
+  const names = addons => addons.map(({ name }) => name);
+  const ids = addons => Object.fromEntries(addons.map(({ name, id }) => [name, id]));
+
+  const manifest = [addon('네이버 가사'), addon('멜론 가사'), addon('Bugs'), addon('네이버 Lyrics'), addon('멜론 Lyrics')];
+  const listed = await list(manifest);
+  assert.deepEqual(names(listed), names(manifest));
+  assert.equal(new Set(listed.map(({ id }) => id)).size, 5);
+  assert.equal(ids(listed).Bugs, 'owner/fixture/bugs');
+  assert.deepEqual(ids(await list(manifest.toReversed())), ids(listed), 'the order of a manifest does not change an ID');
+  assert.equal((await list([addon('네이버 가사')]))[0].id, ids(listed)['네이버 가사'], 'a second addon does not change an ID');
+
+  const shared = 'owner/fixture/';
+  const later = await list([addon('멜론 가사', '2'), addon('네이버 가사', '2')], { [shared]: '네이버 가사' });
+  assert.deepEqual(later.map(({ name, id, isInstalled, hasUpdate }) => [name, id === shared, isInstalled, hasUpdate]), [
+    ['멜론 가사', false, false, false], ['네이버 가사', true, true, true],
+  ]);
+  assert.equal((await list([addon('네이버 뮤직 가사', '2')], { [shared]: '네이버 가사' }))[0].hasUpdate, true, 'a renamed addon keeps its updates');
+  assert.deepEqual(names(await list(manifest, {}, [shared])), ['Bugs', '네이버 Lyrics', '멜론 Lyrics']);
+  assert.deepEqual(names(await list(manifest, {}, [ids(listed)['멜론 Lyrics']])), ['네이버 가사', '멜론 가사', 'Bugs', '네이버 Lyrics']);
+});
+
 test('a stalled denylist response body times out and the catalog uses the bundled rules', async () => {
   const requests = [];
   const catalog = createMarketplaceCatalog({
