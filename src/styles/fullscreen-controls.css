@@ -308,6 +308,11 @@
   transition: none;
 }
 
+/* The handle only shows under the pointer, and each of its steps would cost a layout. */
+.fullscreen-left-controls.hidden .fullscreen-progress-handle {
+  display: none;
+}
+
 /* Lyrics progress container (bottom right) */
 .fullscreen-lyrics-progress-container {
   --iv-lyrics-progress-right: 24px;

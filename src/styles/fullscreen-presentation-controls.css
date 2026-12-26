@@ -347,9 +347,14 @@ html.is-lp-view-switch::view-transition-new(root) {
   transform: translateY(0) scale(1);
 }
 
-/* While the bar is hidden, its timeline keeps the position without animating to it in every frame. */
+/* While the bar is hidden, its timeline keeps the position without animating to it in every frame.
+   The handle only shows under the pointer, and each of its steps would cost a layout. */
 .fullscreen-focus-controls:not(:is(:hover, :focus-visible, :has(:focus-visible))) .fullscreen-progress-fill {
   transition: none;
+}
+
+.fullscreen-focus-controls:not(:is(:hover, :focus-visible, :has(:focus-visible))) .fullscreen-progress-handle {
+  display: none;
 }
 
 @media (max-width: 620px) {
