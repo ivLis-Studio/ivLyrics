@@ -585,7 +585,8 @@ if ! command -v spicetify &> /dev/null; then
     echo -e "  ${YELLOW}Spicetify is required to use ivLyrics.${NC}"
     echo ""
     echo -ne "  ${CYAN}Would you like to install Spicetify now? (Y/n): ${NC}"
-    read -r install_choice
+    # With "curl ... | bash", standard input is the rest of this script.
+    { read -r install_choice < /dev/tty; } 2>/dev/null || install_choice=n
 
     if [ "$install_choice" = "" ] || [ "$install_choice" = "y" ] || [ "$install_choice" = "Y" ]; then
         echo ""

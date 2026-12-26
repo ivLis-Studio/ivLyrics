@@ -20,13 +20,14 @@ const canRunUninstall = canRun && spawnSync('python3', ['-c', 'import pty'], { s
 const canHoldInstallerGuard = canRun && spawnSync('perl', ['-e', '1'], { stdio: 'ignore' }).status === 0;
 const builtVersion = process.env.IVLYRICS_TEST_PACKAGE_VERSION;
 
-function runUninstaller(env) {
+// Runs a command in a terminal and types one answer when the question appears.
+function runInTerminal(env, command, question, answer) {
     const result = spawnSync('python3', ['-c', String.raw`
 import os, pty, select, sys
 
 pid, fd = pty.fork()
 if pid == 0:
-    os.execv('/bin/bash', ['/bin/bash', sys.argv[1]])
+    os.execv('/bin/bash', ['/bin/bash', '-c', sys.argv[1]])
 
 output = bytearray()
 confirmed = False
@@ -36,20 +37,23 @@ while True:
             output.extend(os.read(fd, 65536))
         except OSError:
             pass
-        if not confirmed and b'Are you sure you want to uninstall ivLyrics?' in output:
+        if not confirmed and sys.argv[2].encode() in output:
             confirmed = True
-            os.write(fd, b'y\n')
+            os.write(fd, sys.argv[3].encode() + b'\n')
     finished, status = os.waitpid(pid, os.WNOHANG)
     if finished:
         os.close(fd)
         sys.stdout.buffer.write(output)
         sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)
-`, uninstaller], {
+`, command, question, answer], {
         env: { ...env, TERM: 'dumb' }, encoding: 'utf8', timeout: 15000,
     });
     assert.ifError(result.error);
     return { status: result.status, output: result.stdout + result.stderr };
 }
+
+const runUninstaller = env => runInTerminal({ ...env, IVL_TEST_SCRIPT: uninstaller },
+    'exec bash "$IVL_TEST_SCRIPT"', 'Are you sure you want to uninstall ivLyrics?', 'y');
 
 function installerFixture(context, {
     brokenArchive = false, installedVersion = previous, registered = Boolean(installedVersion),
@@ -348,6 +352,11 @@ fi
             detached: true, stdio: 'ignore', env: { ...env, [`IVL_TEST_PAUSE_${phase}`]: 'true' },
         }),
         uninstall: () => runUninstaller(env),
+        // Spicetify is missing. System tools stay available, an installed Spicetify does not.
+        withoutSpicetify: () => {
+            rmSync(join(bin, 'spicetify'));
+            return { ...env, IVL_TEST_SCRIPT: installer, PATH: [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(delimiter) };
+        },
         readEvents: () => readFileSync(log, 'utf8').trim().split('\n').filter(Boolean),
         readApps: () => readFileSync(join(root, 'custom-apps'), 'utf8').trim(),
         readLaunchServices: () => existsSync(join(root, 'launch-services'))
@@ -375,6 +384,25 @@ test('the Unix installer obtains both GitHub assets from compact release metadat
     assert.match(result.stdout, /Found version: v7\.1\.17 \(via GitHub\)/);
     assert.equal(readFileSync(join(fx.app, 'version.txt'), 'utf8').trim(), latest);
     assert.deepEqual(fx.readEvents(), ['probe', 'probe', `apply:${latest}`, 'register']);
+});
+
+test('a piped Unix installer asks the terminal before it installs Spicetify', { skip: !canRunUninstall }, context => {
+    const fx = installerFixture(context, { installedVersion: null });
+    const result = runInTerminal(fx.withoutSpicetify(), 'cat "$IVL_TEST_SCRIPT" | bash',
+        'Would you like to install Spicetify now?', 'n');
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /Installation cancelled/);
+    assert.doesNotMatch(result.output, /Installing Spicetify/);
+});
+
+test('a Unix installer without a terminal does not install Spicetify by itself', { skip: !canRun }, context => {
+    const fx = installerFixture(context, { installedVersion: null });
+    // A new session has no controlling terminal, like the background updater.
+    const result = spawnSync('bash', [installer], {
+        env: fx.withoutSpicetify(), detached: true, input: '', encoding: 'utf8', timeout: 15000,
+    });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /Installation cancelled/);
 });
 
 test('a redundant Unix update does not probe or stop Spotify', { skip: !canRun }, context => {
