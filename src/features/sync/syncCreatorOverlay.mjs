@@ -23,7 +23,8 @@ export function createSyncCreatorOverlay({ react, host, document, readReactDom, 
         { checkingMessage: translate("settingsAdvanced.aboutTab.account.checking") }
       );
     } catch (e) {
-      utils.promptDiscordLoginRequired(e?.message || translate("syncCreator.loginRequired"));
+      if (e?.code === "discord_login_required") utils.promptDiscordLoginRequired(e.message);
+      else notifyError(translate("settingsAdvanced.aboutTab.account.loadFailed"));
       return;
     }
 

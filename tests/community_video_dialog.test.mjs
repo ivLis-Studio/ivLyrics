@@ -107,7 +107,7 @@ test("only the latest selection can report errors or commit its video", async ()
   assert.equal(selection.canReplaceHiddenVideo("manual"), true);
 });
 
-function mountSubmission(utils) {
+function mountSubmission(utils, { isLocalVideoMode = true, toast = { error: assert.fail, success: assert.fail } } = {}) {
   const slots = [];
   let index;
   let effects;
@@ -141,13 +141,12 @@ function mountSubmission(utils) {
       }
     },
   };
-  const useForm = createCommunityVideoSubmission({ react, utils, i18n: { t: key => key },
-    toast: { error: assert.fail, success: assert.fail } });
+  const useForm = createCommunityVideoSubmission({ react, utils, i18n: { t: key => key }, toast });
   return {
     render() {
       index = 0;
       effects = [];
-      const view = useForm({ trackUri: "spotify:track:testing", isLocalVideoMode: true, defaultStartTime: 0,
+      const view = useForm({ trackUri: "spotify:track:testing", isLocalVideoMode, defaultStartTime: 0,
         signal: scope.signal, isCurrent: () => !scope.signal.aborted,
         selectVideo: () => assert.fail("a closed form cannot apply a video"),
       });
@@ -185,6 +184,20 @@ test("a slow title cannot replace the new video's title or preview", async t => 
   assert.equal(form.submitVideoTitle, "Current title");
   assert.equal(form.formPreviewVideoId, secondId);
   assert.equal(requests.get(firstId).signal.aborted, true);
+});
+
+test("the video form sends only signed-out users to the account settings", async () => {
+  const events = [];
+  let failure = new TypeError("Failed to fetch");
+  const env = mountSubmission({
+    requireDiscordAuth: async () => { throw failure; },
+    promptDiscordLoginRequired: message => events.push(["sign in", message]),
+  }, { isLocalVideoMode: false, toast: { error: message => events.push(["error", message]) } });
+  await env.render().openSubmitForm();
+  failure = Object.assign(new Error("Sign in first"), { code: "discord_login_required" });
+  await env.render().openSubmitForm();
+  assert.deepEqual(events, [["error", "settingsAdvanced.aboutTab.account.loadFailed"], ["sign in", "Sign in first"]]);
+  assert.equal(env.render().showSubmitForm, false);
 });
 
 test("validation that finishes after its draft is cancelled cannot apply a video", async () => {

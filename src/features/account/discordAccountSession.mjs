@@ -383,8 +383,11 @@ export function createDiscordAccountSession({
     async requireDiscordAuth(message, options = {}) {
       const checkingMessage = options.checkingMessage;
       const showProgress = !!checkingMessage && !!toast?.progress;
-      const loginRequiredMessage =
-        message || translate("settingsAdvanced.aboutTab.account.loginRequired");
+      // Only this code means signed out. Other errors leave the session as it is.
+      const loginRequired = () => Object.assign(
+        new Error(message || translate("settingsAdvanced.aboutTab.account.loginRequired")),
+        { code: "discord_login_required" }
+      );
 
       if (showProgress) {
         toast.progress(checkingMessage, 0);
@@ -394,7 +397,7 @@ export function createDiscordAccountSession({
       const session = this.captureAccountSession();
       try {
         if (!session.authToken) {
-          throw new Error(loginRequiredMessage);
+          throw loginRequired();
         }
 
         const verified = operation ? discordAuthOperations.get(operation) : null;
@@ -405,10 +408,10 @@ export function createDiscordAccountSession({
         if (operation) discordAuthOperations.delete(operation);
         const profile = await this.fetchAccountProfile({ includeUserHash: false });
         if (!this.isAccountSessionCurrent(session)) {
-          throw new Error(loginRequiredMessage);
+          throw loginRequired();
         }
         if (!profile?.authenticated || !profile?.linked || !profile?.account) {
-          throw new Error(loginRequiredMessage);
+          throw loginRequired();
         }
 
         if (operation) {
@@ -417,10 +420,10 @@ export function createDiscordAccountSession({
         return profile;
       } catch (error) {
         if (operation) discordAuthOperations.delete(operation);
-        if (error?.code === "account_session_changed") throw new Error(loginRequiredMessage);
+        if (error?.code === "account_session_changed") throw loginRequired();
         if (error?.status === 400 || error?.status === 401 || error?.status === 404) {
           if (this.isAccountSessionCurrent(session)) this.clearAuthToken();
-          throw new Error(loginRequiredMessage);
+          throw loginRequired();
         }
         throw error;
       } finally {

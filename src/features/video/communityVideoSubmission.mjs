@@ -62,7 +62,9 @@ export function createCommunityVideoSubmission({ react, utils: Utils, i18n: I18n
             { checkingMessage: I18n.t("settingsAdvanced.aboutTab.account.checking") }
           );
         } catch (e) {
-          if (ownsRequest()) Utils.promptDiscordLoginRequired(e?.message || I18n.t("communityVideo.loginRequired"));
+          if (!ownsRequest()) return;
+          if (e?.code === "discord_login_required") Utils.promptDiscordLoginRequired(e.message);
+          else Toast.error(I18n.t("settingsAdvanced.aboutTab.account.loadFailed"));
           return;
         }
       }

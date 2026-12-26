@@ -15,7 +15,7 @@ const fluentOverlayId = "test-fluent-overlay";
 const createElement = (type, props, children) => ({ type, props: { ...props, children } });
 const react = { createElement, Component: class {} };
 
-function createSyncFixture(renderer) {
+function createSyncFixture(renderer, { requireDiscordAuth = async () => {}, promptDiscordLoginRequired, notifyError = assert.fail } = {}) {
   const harness = createDomHarness();
   const { window, document } = harness;
   const visibility = [];
@@ -23,10 +23,10 @@ function createSyncFixture(renderer) {
   const open = createSyncCreatorOverlay({
     react, host: window, document,
     readReactDom: () => renderer,
-    readUtils: () => ({ extractTrackId: () => "track", requireDiscordAuth: async () => {} }),
+    readUtils: () => ({ extractTrackId: () => "track", requireDiscordAuth, promptDiscordLoginRequired }),
     getEditor: () => function Editor() {},
     translate: key => key,
-    notifyError: assert.fail,
+    notifyError,
   });
   return { ...harness, visibility, open };
 }
@@ -52,6 +52,21 @@ test("sync creator uses one root and honors Escape claimed by recording controls
   assert.equal(unmounts, 1);
   assert.equal(document.getElementById(syncOverlayId), null);
   assert.deepEqual(visibility, [true, true, false]);
+});
+
+test("sync creator sends only signed-out users to the account settings", async () => {
+  const events = [];
+  let failure = new TypeError("Failed to fetch");
+  const { document, open } = createSyncFixture({ render: assert.fail }, {
+    requireDiscordAuth: async () => { throw failure; },
+    promptDiscordLoginRequired: message => events.push(["sign in", message]),
+    notifyError: message => events.push(["error", message]),
+  });
+  await open({ uri: "spotify:track:track" });
+  failure = Object.assign(new Error("Sign in first"), { code: "discord_login_required" });
+  await open({ uri: "spotify:track:track" });
+  assert.deepEqual(events, [["error", "settingsAdvanced.aboutTab.account.loadFailed"], ["sign in", "Sign in first"]]);
+  assert.equal(document.getElementById(syncOverlayId), null);
 });
 
 test("sync creator clears visibility and listeners after render and unmount failures", async () => {

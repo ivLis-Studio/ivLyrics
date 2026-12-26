@@ -32,6 +32,19 @@ test('the checking toast is dismissed on successful and rejected verification', 
   assert.deepEqual(events, [['Checking', 0], ['dismiss'], ['Checking', 0], ['dismiss']]);
 });
 
+test('only a missing sign-in is reported as signed out', async () => {
+  const f = fixture();
+  f.after(() => { throw new TypeError('Failed to fetch'); });
+  await assert.rejects(f.utils.requireDiscordAuth(), error => error.code === undefined && error.message === 'Failed to fetch');
+  f.after(() => { throw Object.assign(new Error('unavailable'), { status: 503 }); });
+  await assert.rejects(f.utils.requireDiscordAuth(), error => error.code === undefined);
+  assert.equal(f.token, 'session-a');
+  f.after(() => { throw Object.assign(new Error('expired'), { status: 401 }); });
+  await assert.rejects(f.utils.requireDiscordAuth(), { code: 'discord_login_required' });
+  await assert.rejects(f.utils.requireDiscordAuth(), { code: 'discord_login_required' });
+  assert.equal(f.token, '');
+});
+
 test('one submission verifies once; unrelated operations and direct callers verify again', async () => {
   const f = fixture(), operation = {};
   await f.utils.requireDiscordAuth('', { operation });
