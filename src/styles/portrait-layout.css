@@ -183,6 +183,12 @@
   pointer-events: auto;
 }
 
+/* The lyrics credit lies over the volume row. Only its links take clicks there. */
+.portrait-mode:not(.layout-reversed) .lyrics-credit-footer,
+.portrait-mode:not(.layout-reversed) .lyrics-credit-footer-content {
+  pointer-events: none !important;
+}
+
 .portrait-overlay-bottom.hidden {
   opacity: 0;
   transform: translateY(var(--iv-motion-distance-md));
@@ -216,6 +222,22 @@
   bottom: auto;
   top: 0;
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 60%, transparent 100%);
+}
+
+/* The bar is at the top edge here, so its menu opens downwards. */
+.portrait-overlay-bottom.layout-reversed .fullscreen-playlist-popover {
+  top: calc(100% + 12px);
+  bottom: auto;
+}
+
+/* The view switcher is reached through a strip at the top edge: it starts below the bar. */
+.portrait-mode.layout-reversed > .fullscreen-presentation-dock:has(~ .portrait-overlay-bottom) {
+  top: 168px;
+}
+
+/* An open playlist menu reaches down over that strip. */
+.portrait-mode.layout-reversed > .fullscreen-presentation-dock:has(~ .portrait-overlay-bottom .fullscreen-playlist-popover) {
+  display: none;
 }
 
 .portrait-overlay-bottom.layout-reversed.hidden {

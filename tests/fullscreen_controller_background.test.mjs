@@ -243,6 +243,18 @@ test("hide animations and the separate portrait, bottom and TV layouts retain th
     "the under-album content publishes its album width bound");
 });
 
+test("nothing covers the player controls of a portrait window", () => {
+  for (const credit of [".lyrics-credit-footer", ".lyrics-credit-footer-content"]) {
+    assert.equal(declarations(".portrait-mode:not(.layout-reversed) " + credit)["pointer-events"], "none !important", "the lyrics credit lies over the volume row");
+  }
+  assert.equal(declarations(".lyrics-credit-footer-link")["pointer-events"], "auto", "its links still work");
+  // The reversed layout has the bar at the top edge, where the strip of the view switcher starts 68px down.
+  const switcher = ".portrait-mode.layout-reversed > .fullscreen-presentation-dock:has(~ .portrait-overlay-bottom)";
+  assert.equal(declarations(switcher).top, "168px");
+  assert.equal(declarations(switcher.replace(")", " .fullscreen-playlist-popover)")).display, "none", "an open menu reaches over it");
+  assert.equal(declarations(".portrait-overlay-bottom.layout-reversed .fullscreen-playlist-popover").bottom, "auto");
+});
+
 test("only the album column gates the left-panel controller, and only for hover-capable pointers", () => {
   const gated = overrides => !!findClass(render(overrides), "controls-hidden");
   // Hovering the column is the single trigger once auto-hide UI is on.
