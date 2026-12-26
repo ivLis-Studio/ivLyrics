@@ -1,8 +1,8 @@
 {
   "ChatGPT": {
-    "empty": "d06c5980f5e9ab100fbb4ec4ed89b29d5047a82d11d6b402b3eaa2d32e59a431",
-    "default": "8b28de97df371a8aa284dddf7d8f8f7505ada0ee558f39fde5fc66b585df4750",
-    "expanded": "4a1f452f3f496f0a890decb2af3542f1b25e2e3013e14f8ff9d7d8e49654b7d5",
+    "empty": "f90d370abe170f03a57853d20386ff5e116bbdb6d96b2a338bf50a2afcdf002c",
+    "default": "4d3e277466038c9d5a22844b9380e26a0c53662d3c11aa2ace224335ae34ea25",
+    "expanded": "fcbdaf2e795063a517ad22da7191deb1a917f3c8c4a587eccae3e0c77d57cc8b",
     "translation": {
       "count": 1,
       "digest": "94954ae42fdaa80d0e7b0d14c72ea891ff09ede9e5181505e60c656932924b4f"
@@ -61,9 +61,9 @@
     }
   },
   "Claude": {
-    "empty": "01c23adc84f5076400442b938af7629b65ef05a42dee7fcc5cf4c27cbc19cd0b",
-    "default": "a5dccb7d67621a7b65f4eaad14946fcba4e88b7ae6f60b33f89dc07358b76b77",
-    "expanded": "ab65ea391f067ddb82c95feb06843ac7d162f49741a0a51876b69608e60e6e10",
+    "empty": "a8e37ecd68fb01085d6b51352033d645c971096b9a6c50aa5ade1470487e9e5a",
+    "default": "4214fc6aab5e116a5c2548601f81944d6d42d5a840ec2e739e319a2dedb36a66",
+    "expanded": "98561acc9e94b2e83123c31851e413f06e4422529cac9db7e2ece8ddb04d800b",
     "translation": {
       "count": 1,
       "digest": "8d1c581752fa086501d961211f829b7df8c0b99596c0c3cab7913cb0622edb22"
@@ -118,9 +118,9 @@
     }
   },
   "Gemini": {
-    "empty": "09cf737e3fa81984810312a8982d380911ba0eecce3e5ab089e1a52ada7bfa94",
-    "default": "55f8d2d7e2a7d47badc2fa1e6b30de782e47335d3fc75a46b3418ab05f4313aa",
-    "expanded": "251de394e61247c15f4b3ca4d0b62ef194c903e26212f80b470c725e62999a4c",
+    "empty": "89250f4e9416dca7a489d3abcfeb62e49b9231949766e79e807700e7d0eb031d",
+    "default": "d8b115d3fc6599db74153390c5e79854d3143bd2791cdc112ec330efc4c88fbd",
+    "expanded": "3ac2fca960dd320bb13b28e8ba37485f7c4636b000ba9e3a1e8a16894c569a22",
     "translation": {
       "count": 1,
       "digest": "b42dbb26318840460013aaf0188a10cbc951a5bdd730512a35a505ea4206c6cf"
@@ -179,9 +179,9 @@
     }
   },
   "Groq": {
-    "empty": "85d6ed3166adc0c62b2f4ed81e98e768574cacc97359e1b624780b2550a40e77",
-    "default": "96d448b1d5aec388bc12b3c8d9b132cf9fa00d2995a3d051bd5d7a55bcc202cb",
-    "expanded": "cc1106e8a6788a943650fbd8963d59549bb6af6655a8e013114cc1676385f378",
+    "empty": "07563ddd7f07e5c3061e0867692f82f1a700153f2aee272a4537848b2fc36d69",
+    "default": "ecc0185aa04d39b423bd2ed61934f0f5af66bb8acd7b7ba2ebe7a6d602be6018",
+    "expanded": "53d7bf65abaea155931673419773fcebb356cae8db44e073f266f45480bf92f2",
     "translation": {
       "count": 1,
       "digest": "87ac07b7043fc5aa6563be1f1deb60d4963c0f3f4c3d0d361293fd356c63de72"
@@ -468,9 +468,9 @@
     }
   },
   "NvidiaNim": {
-    "empty": "bbf60e114d0a418728b1aa20eea07183d4fd0fb8e7a77ca03adfc9043374dca7",
-    "default": "d13831ec92a60327cd46656c41b1a7faaa8fb1848ddf4381bbf1dbd722cc012d",
-    "expanded": "77c07bc1108d97adc7655d2c8a44b7ac62ece9c7b77ff3f03fbd498a9636e742",
+    "empty": "3b1aee9536ed09e3a4591bc8e2aa320eaff7c14aa58c438d0d5ee2c80c0b04f8",
+    "default": "ddccf1fc4955c2dd11a6d7205e869d2e40a8d5536b4f617bb284457df72b5766",
+    "expanded": "94307bf912982547dbbcb07b35c2b898f781e0af51419de412e1f94ebbf6436b",
     "translation": {
       "count": 1,
       "digest": "6d49c38442a0ca497e094695010f89e43dde62af8c72689cafc50d0467fc98d4"

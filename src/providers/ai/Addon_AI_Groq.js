@@ -11,6 +11,7 @@ import { createResearchStreamCallbacks } from "./researchStreamCallbacks.mjs";
 import { createBuiltinAiProviderServices } from "./builtinAiProviderServices.mjs";
 import {
     createAiAddonSettingAccess,
+    createAiModelSetting,
     createAiAdvancedParamsSection,
     readAiAdvancedRequestParams,
     renderAiConnectionTestRow,
@@ -142,9 +143,7 @@ export default function initializeGroqAddon(services = createBuiltinAiProviderSe
 
     const getApiKeys = () => readProviderApiKeys(getSetting);
 
-    function getSelectedModel() {
-        return getSetting('model', 'llama-3.3-70b-versatile');
-    }
+    const getSelectedModel = createAiModelSetting(getSetting, 'openai/gpt-oss-120b', ['llama-3.3-70b-versatile']);
 
 
     function getAdvancedRequestParams() {
@@ -222,7 +221,7 @@ export default function initializeGroqAddon(services = createBuiltinAiProviderSe
 
             return function GroqSettings() {
                 const [apiKeys, setApiKeys] = useAiApiKeyValue(React, getSetting);
-                const [selectedModel, setSelectedModel] = useState(() => getSetting('model', 'llama-3.3-70b-versatile'));
+                const [selectedModel, setSelectedModel] = useState(getSelectedModel);
                 const { availableModels, modelsLoading, loadModels } = useAiModelPicker(React, {
                     apiKeys, getApiKeys, fetchModels: fetchAvailableModels, logName: 'Groq'
                 });

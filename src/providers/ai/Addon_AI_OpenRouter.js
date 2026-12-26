@@ -11,6 +11,7 @@ import { createResearchStreamCallbacks } from "./researchStreamCallbacks.mjs";
 import { createBuiltinAiProviderServices } from "./builtinAiProviderServices.mjs";
 import {
     createAiAddonSettingAccess,
+    createAiModelSetting,
     createAiAdvancedParamsSection,
     readAiAdvancedRequestParams,
     renderAiConnectionTestRow,
@@ -143,9 +144,7 @@ export default function initializeOpenRouterAddon(services = createBuiltinAiProv
 
     const getApiKeys = () => readProviderApiKeys(getSetting);
 
-    function getSelectedModel() {
-        return getSetting('model', 'anthropic/claude-3.5-sonnet');
-    }
+    const getSelectedModel = createAiModelSetting(getSetting, '~anthropic/claude-sonnet-latest', ['anthropic/claude-3.5-sonnet']);
 
 
     function getAdvancedRequestParams() {
@@ -206,7 +205,7 @@ export default function initializeOpenRouterAddon(services = createBuiltinAiProv
 
             return function OpenRouterSettings() {
                 const [apiKeys, setApiKeys] = useAiApiKeyValue(React, getSetting);
-                const [selectedModel, setSelectedModel] = useState(() => getSetting('model', 'anthropic/claude-3.5-sonnet'));
+                const [selectedModel, setSelectedModel] = useState(getSelectedModel);
                 const [customModel, setCustomModel] = useState(() => getSetting('custom-model', ''));
                 const { availableModels, modelsLoading, loadModels } = useAiModelPicker(React, {
                     apiKeys, getApiKeys, fetchModels: fetchAvailableModels, logName: 'OpenRouter'

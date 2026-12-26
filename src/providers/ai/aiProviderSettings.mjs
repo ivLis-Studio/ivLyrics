@@ -10,6 +10,15 @@ export function createAiAddonSettingAccess(getManager, addonId) {
     };
 }
 
+// Providers retire models, and every request for a retired one fails. A saved
+// former default stands for the current default.
+export function createAiModelSetting(getSetting, defaultModel, retiredDefaults) {
+    return () => {
+        const model = getSetting('model', defaultModel);
+        return retiredDefaults.includes(model) ? defaultModel : model;
+    };
+}
+
 // Request parameters from the "Advanced API Parameters" section below.
 export function readAiAdvancedRequestParams(getSetting, { maxTokens = 16000, temperature = true } = {}) {
     const params = {};
@@ -138,7 +147,12 @@ export function renderAiModelRow(React, { aiText, select, onRefresh, loading, re
 
 export function renderAiDefaultModelOptions(React, { aiText, loading, models, selectedModel, hasApiKey }) {
     if (loading) return React.createElement('option', { value: '' }, aiText('loadingModels', 'Loading models...'));
-    if (models.length > 0) return models.map(model => React.createElement('option', { key: model.id, value: model.id }, model.name));
+    if (models.length > 0) {
+        // A saved model that the provider no longer lists stays visible, because it is still requested.
+        const isListed = !selectedModel || models.some(model => model.id === selectedModel);
+        return (isListed ? models : [{ id: selectedModel, name: selectedModel }, ...models])
+            .map(model => React.createElement('option', { key: model.id, value: model.id }, model.name));
+    }
     const placeholder = selectedModel || (hasApiKey ? aiText('noModels', 'No models found') : aiText('enterApiKeyFirst', 'Enter API key first'));
     return React.createElement('option', { value: selectedModel }, placeholder);
 }
