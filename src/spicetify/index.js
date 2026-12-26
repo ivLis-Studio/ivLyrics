@@ -59,6 +59,7 @@ import { cancelPendingLyricsTimingUpgrade, createPageLyricsTimingUpgrade } from 
 import { getRuntimeService as getAppService, publishRuntimeService as publishAppService } from "#ivlyrics/spicetify/runtimeServices.mjs";
 import { reuseLyricsPresentation } from "#ivlyrics/lyrics/translationPresentation.mjs";
 import { createLyricsBackgroundStyles } from "#ivlyrics/lyrics/lyricsBackgroundStyles.mjs";
+import { createLyricsColorScheme } from "#ivlyrics/lyrics/lyricsColorScheme.mjs";
 import { createFuriganaConverter, loadFuriganaDictionary } from "#ivlyrics/lyrics/furigana.mjs";
 import { registerLyricFuriganaConverter } from "#ivlyrics/lyrics/lyricsTextRuntime.mjs";
 
@@ -260,6 +261,11 @@ const { computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle } = create
   getVisualSettings: () => CONFIG.visual,
   isColorLight: (color) => Utils.isColorLight(color),
   getTrackArtwork: () => pageTrackIdentity.getTrackArtwork(Spicetify.Player.data?.item),
+});
+const getSchemeOverride = createLyricsColorScheme({
+  readMainColor: () => getComputedStyle(document.documentElement).getPropertyValue("--spice-main"),
+  readSolidColor: () => CONFIG.visual["solid-background-color"],
+  isColorLight: (color) => Utils.isColorLight(color),
 });
 
 const fetchLyricsForTrack = createPageLyricsLoad({
@@ -731,7 +737,7 @@ class LyricsContainer extends react.Component {
       host: window, document, react, visual: CONFIG.visual,
       translate: (key) => I18n.t(key),
       ensureReactDOM, extractTrackId: (uri) => Utils.extractTrackId(uri),
-      computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle,
+      computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle, getSchemeOverride,
       getDisplayModeGenerationOptions, getCurrentLyricsPronunciationNotation, getSyncDataRendererCacheVersion,
       LyricsCacheEditModal, LyricsPageRenderer, MarketplacePage, UpdateBanner,
       TrackSyncAdjustPill,

@@ -41,7 +41,7 @@ function LyricsPagePresentationCommit({ react, host, page, presentation, needsPr
 
 export function renderLyricsPage(page, {
   host, document, react, visual, translate, ensureReactDOM, extractTrackId,
-  computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle,
+  computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle, getSchemeOverride,
   getDisplayModeGenerationOptions, getCurrentLyricsPronunciationNotation, getSyncDataRendererCacheVersion,
   LyricsCacheEditModal, LyricsPageRenderer, MarketplacePage, UpdateBanner, TrackSyncAdjustPill, Toolbar, modeKeys,
   FullscreenOverlay, VideoBackground, readPrefetchedVideo, getIvLyricsTrackBackgroundMode,
@@ -55,7 +55,7 @@ export function renderLyricsPage(page, {
   const isSyncCreatorActive =
     page.state.isSyncCreatorActive === true && isSyncCreatorOverlayPresent;
   const effectiveBackgroundMode = page.getEffectiveBackgroundMode(page.state.trackBackgroundOverride);
-  const { styleVariables, backgroundStyle, vinylTrackAccent } = getLyricsPageRenderStyles({
+  const { styleVariables: pageStyleVariables, backgroundStyle, vinylTrackAccent } = getLyricsPageRenderStyles({
     visual, state: page.state, isSyncCreatorActive, isFADMode, effectiveBackgroundMode,
     computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle,
     shouldReduceMotion: () => page.shouldReduceMotion(),
@@ -137,6 +137,14 @@ export function renderLyricsPage(page, {
       isVideoStagePresentation
     );
   const shouldRenderStaticBackground = !shouldUseVideoBackground;
+  const styleVariables = isSyncCreatorActive || isFADMode ? pageStyleVariables : {
+    ...pageStyleVariables,
+    ...getSchemeOverride({
+      backgroundMode: shouldUseVideoBackground ? "video-background" : effectiveBackgroundMode,
+      albumColor: page.state.colors.background,
+      trackUri: renderTrackUri,
+    }),
+  };
 
   const fullscreenClasses = getLyricsFullscreenClasses({
     state: page.state, visual, isTwoColumn, isLayoutReversed, shouldUseFullscreenNoLyricsLayout,
