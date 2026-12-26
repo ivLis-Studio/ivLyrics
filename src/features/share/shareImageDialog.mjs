@@ -1,3 +1,4 @@
+import { useConfirmationEscape } from "../../app/modal/confirmationEscape.mjs";
 import { openFluentReactModal } from "../../app/modal/fluentModalHost.mjs";
 import { getSettingsSurfaceTheme } from "../settings/settingsSurfaceTheme.mjs";
 import { lyricsShareImage } from "./shareImageApi.mjs";
@@ -11,6 +12,7 @@ export function createShareImageModal({
   react, translate, notify, readSegmenter, readSupplements, image = lyricsShareImage,
   readTheme = getSettingsSurfaceTheme,
   canShare = () => navigator.canShare,
+  host = globalThis,
 }) {
   return function ShareImageModal({ lyrics, trackInfo, onClose, signal }) {
     const [selectedIndices, setSelectedIndices] = react.useState([]);
@@ -176,6 +178,7 @@ export function createShareImageModal({
       return pendingAction();
     };
     const handleCopyrightCancel = () => setPendingAction(null);
+    useConfirmationEscape({ react, host, isOpen: Boolean(pendingAction), onCancel: handleCopyrightCancel });
 
     const requestExport = (action, event) => {
       if (isGenerating || editingLocked || !isOpen()) return;

@@ -1,3 +1,5 @@
+import { useConfirmationEscape } from "../../app/modal/confirmationEscape.mjs";
+
 export function createCommunityVideoSelectorView({
   host: window, react, i18n: I18n, VideoListItem, SubmissionForm,
 }) {
@@ -5,26 +7,16 @@ export function createCommunityVideoSelectorView({
   const ConfirmDialog = ({ isOpen, title, message, onConfirm, onCancel }) => {
     const confirmButtonRef = react.useRef(null);
 
+    useConfirmationEscape({ react, host: window, isOpen, onCancel });
     react.useEffect(() => {
       if (!isOpen) return undefined;
 
-      const handleEscape = (event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onCancel();
-        }
-      };
-
-      window.document.addEventListener("keydown", handleEscape);
       const focusFrame = window.requestAnimationFrame(() => {
         confirmButtonRef.current?.focus?.();
       });
 
-      return () => {
-        window.document.removeEventListener("keydown", handleEscape);
-        window.cancelAnimationFrame(focusFrame);
-      };
-    }, [isOpen, onCancel]);
+      return () => window.cancelAnimationFrame(focusFrame);
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
