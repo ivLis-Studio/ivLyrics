@@ -733,7 +733,6 @@ const staticStyles = {
 		flex: 1,
 		minHeight: 0,
 		display: 'grid',
-		gridTemplateColumns: 'minmax(220px, 260px) minmax(480px, 1fr) minmax(280px, 340px)',
 		gap: 0,
 		padding: 0,
 		overflow: 'hidden'
@@ -761,6 +760,18 @@ const staticStyles = {
 		touchAction: 'none',
 		outline: 'none'
 	},
+	railResizeHandle: {
+		width: '9px',
+		minHeight: 0,
+		display: 'flex',
+		alignItems: 'center',
+		justifyContent: 'center',
+		cursor: 'col-resize',
+		touchAction: 'none',
+		outline: 'none',
+		background: '#0f1215'
+	},
+	railResizeGrip: { width: '2px', height: '34px', borderRadius: '999px', background: 'rgba(255,255,255,0.22)' },
 	historyResizeGrip: {
 		width: '34px',
 		height: '2px',

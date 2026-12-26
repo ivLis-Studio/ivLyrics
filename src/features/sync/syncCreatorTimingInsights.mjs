@@ -1,3 +1,4 @@
+import { renderSyncCreatorResizeHandle } from '#ivlyrics/features/sync/syncCreatorPanelResize.mjs';
 import {
 	decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity, roundSyncCreatorTime,
 } from './timingGranularity.mjs';
@@ -477,7 +478,7 @@ const SyncInsightPlayhead = ({ react, getPlayer, windowStart, windowEnd }) => {
 		style: { position: 'absolute', top: 0, bottom: 0, width: '2px', marginLeft: '-1px', background: 'var(--spice-text)', opacity: 0.85, pointerEvents: 'none', display: 'none', zIndex: 2 }
 	});
 };
-const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd }) => {
+const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd, fill, style, onPointerDown, children }) => {
 	const canvasRef = react.useRef(null);
 	const [analysis, setAnalysis] = react.useState({ uri: null, data: null, loading: false });
 	react.useEffect(() => {
@@ -568,13 +569,14 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd })
 	}, [data, windowStart, windowEnd]);
 	const T = (key, fallback) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback);
 	if (!data) {
-		return react.createElement('div', { style: { fontSize: '10.5px', color: 'var(--spice-subtext)', padding: '6px 0', opacity: 0.8 } }, analysis.loading ? T('audioLoading', 'Loading audio analysis…') : T('audioUnavailable', 'No audio analysis for this track'));
+		return react.createElement('div', { style: { ...style, flex: 'none' }, onPointerDown }, react.createElement('div', { style: { fontSize: '10.5px', color: 'var(--spice-subtext)', padding: '6px 0', opacity: 0.8 } }, analysis.loading ? T('audioLoading', 'Loading audio analysis…') : T('audioUnavailable', 'No audio analysis for this track')), children);
 	}
-	return react.createElement('canvas', {
+	// Out of flow, so the bitmap size set while drawing cannot feed back into the lane's height.
+	return react.createElement('div', { style: { ...style, ...fill ? { flex: '3 0 20px' } : { height: '44px' } }, onPointerDown }, react.createElement('canvas', {
 		ref: canvasRef,
-		style: { display: 'block', width: '100%', height: '44px', borderRadius: '6px', background: 'rgba(255,255,255,0.03)' },
+		style: { position: 'absolute', inset: 0, width: '100%', height: '100%', borderRadius: '6px', background: 'rgba(255,255,255,0.03)' },
 		title: T('audioLaneHint', 'Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.')
-	});
+	}), children);
 };
 const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range, active, keyboardEnabled = true, onRangeChange, onRangeMove }) => {
 	const wrapperRef = react.useRef(null);
@@ -1032,7 +1034,7 @@ const applySyncInsightDragPreview = (blocks, drag) => {
 		return block;
 	});
 };
-const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlock, onSetEnd }) => {
+const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlock, onSetEnd, fill }) => {
 	const containerRef = react.useRef(null);
 	const [drag, setDrag] = react.useState(null);
 	const [focusedHandle, setFocusedHandle] = react.useState(null);
@@ -1141,7 +1143,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 				const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
 				seekTo((windowStart + ratio * span) * 1000);
 			},
-			style: { position: 'relative', height: hasReadings ? '40px' : '30px', margin: '4px 0 6px', cursor: 'pointer' }
+			style: { position: 'relative', ...fill ? { flex: `1 0 ${hasReadings ? 40 : 30}px` } : { height: hasReadings ? '40px' : '30px' }, margin: '4px 0 6px', cursor: 'pointer' }
 		},
 		react.createElement(
 			'div',
@@ -1234,7 +1236,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 	);
 };
 const SYNC_INSIGHT_ROW_LABEL_PX = 30;
-const SyncInsightTimelineViewport = ({ react, i18n, windowStart, windowEnd, durationMs, labelOffsetPx, onWindowChange, onSeek, children }) => {
+const SyncInsightTimelineViewport = ({ react, i18n, windowStart, windowEnd, durationMs, labelOffsetPx, onWindowChange, onSeek, fill, children }) => {
 	const viewportRef = react.useRef(null);
 	const stateRef = react.useRef({ windowStart, windowEnd, durationMs, onWindowChange });
 	stateRef.current = { windowStart, windowEnd, durationMs, onWindowChange };
@@ -1316,7 +1318,7 @@ const SyncInsightTimelineViewport = ({ react, i18n, windowStart, windowEnd, dura
 	};
 	return react.createElement(
 		'div',
-		{ ref: viewportRef, style: { position: 'relative' } },
+		{ ref: viewportRef, style: { position: 'relative', ...fill ? { flex: '1 0 auto', display: 'flex', flexDirection: 'column' } : null } },
 		react.createElement(
 			'div',
 			{
@@ -1324,6 +1326,7 @@ const SyncInsightTimelineViewport = ({ react, i18n, windowStart, windowEnd, dura
 				title: syncInsightText(i18n, 'syncCreator.timing.rulerHint', 'Click or drag to seek. Scroll to pan. Ctrl/Cmd + scroll to zoom.'),
 				style: {
 					position: 'relative',
+					flex: 'none',
 					height: '16px',
 					marginLeft: labelOffsetPx ? `${labelOffsetPx}px` : 0,
 					marginBottom: '2px',
@@ -1382,8 +1385,11 @@ const collectVisibleOtherBlocks = (model, activeLineIndex, windowStart, windowEn
 	}
 	return result;
 };
-const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view, model, readingCtx, windowRange, durationMs, trackUri, getPlayer, seekTo, edit, onSelectPart, onSelectLine, onWindowChange }) => {
+const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view, model, readingCtx, windowRange, durationMs, trackUri, getPlayer, seekTo, edit, onSelectPart, onSelectLine, onWindowChange, resize }) => {
 	if (!lyricsText || !view) return null;
+	// At a chosen height the syllable rows and the audio lane share the extra space; otherwise the content sets the height.
+	const height = resize?.height ?? null;
+	const fill = height !== null;
 	const T = (key, fallback, values) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback, values);
 	const { rows, gapBefore, duration, gapAfter, prev, next, span } = view;
 	const rangeValid = windowRange && Number.isFinite(windowRange.start) && Number.isFinite(windowRange.end) && windowRange.end > windowRange.start;
@@ -1408,10 +1414,21 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 	});
 	return react.createElement(
 		'div',
-		{ className: 'sync-creator-section sync-creator-timing-section', style: { ...s.panel, flex: 'none', borderTop: `1px solid ${TOSS_BORDER}`, borderBottom: 'none', padding: '10px 18px 12px' } },
+		{
+			ref: resize?.panelRef,
+			className: 'sync-creator-section sync-creator-timing-section',
+			style: { ...s.panel, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: fill ? `0 1 ${Math.round(height)}px` : 'none', minHeight: fill ? '110px' : 0, borderTop: `1px solid ${TOSS_BORDER}`, borderBottom: 'none', padding: resize ? 0 : '10px 0 0' }
+		},
+		resize && renderSyncCreatorResizeHandle({
+			react, styles: s, className: 'sync-creator-timing-resize-handle',
+			label: syncInsightText(i18n, 'syncCreator.timingPanelResize', 'Resize line timing panel'),
+			title: syncInsightText(i18n, 'syncCreator.timingPanelResizeHint', 'Drag up or down to resize. Double-click to reset.'),
+			handleProps: resize.handleProps
+		}),
+		react.createElement('div', { style: { padding: '1px 18px 12px', ...fill ? { flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column' } : null } },
 		react.createElement(
 			'div',
-			{ style: { display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' } },
+			{ style: { flex: 'none', display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' } },
 			react.createElement('span', { style: { ...s.panelTitle, marginBottom: 0, flex: 1 } }, T('title', 'Line timing')),
 			react.createElement(
 				'span',
@@ -1426,7 +1443,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 			null,
 			react.createElement(
 				SyncInsightTimelineViewport,
-				{ react, i18n, windowStart, windowEnd, durationMs, labelOffsetPx: multi ? SYNC_INSIGHT_ROW_LABEL_PX : 0, onWindowChange, onSeek: seekTo },
+				{ react, i18n, windowStart, windowEnd, durationMs, labelOffsetPx: multi ? SYNC_INSIGHT_ROW_LABEL_PX : 0, onWindowChange, onSeek: seekTo, fill },
 				Array.isArray(model?.timed) && model.timed.length > 0 && react.createElement(
 					'div',
 					{
@@ -1439,6 +1456,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 						},
 						style: {
 							position: 'relative',
+							flex: 'none',
 							height: '22px',
 							marginLeft: multi ? `${SYNC_INSIGHT_ROW_LABEL_PX}px` : 0,
 							marginTop: '4px',
@@ -1506,12 +1524,13 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 						canSetEnd: row.canSetEnd,
 						targetKey: edit?.targetKey,
 						onShiftBlock: edit?.shiftBlockStart,
-						onSetEnd: edit?.setLineEnd
+						onSetEnd: edit?.setLineEnd,
+						fill
 					}) : react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)', margin: '4px 0 6px', lineHeight: '30px' } }, multi ? T('partNotSynced', 'This vocal part has no timing yet.') : T('noTimingYet', 'Not synced yet — audio around where it should start:'));
 					if (!multi) return react.createElement(react.Fragment, { key: `line-${view.lineIndex}` }, strip);
 					return react.createElement(
 						'div',
-						{ key: `line-${view.lineIndex}-part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5 } },
+						{ key: `line-${view.lineIndex}-part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5, ...fill ? { flex: '1 0 auto' } : null } },
 						react.createElement('button', {
 							type: 'button',
 							title: row.active ? T('partActive', 'Vocal part {part} (editing)', { part: row.label }) : T('partSelect', 'Edit vocal part {part}', { part: row.label }),
@@ -1532,12 +1551,18 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 								padding: 0
 							}
 						}, row.label),
-						react.createElement('div', { style: { flex: 1, minWidth: 0 } }, strip)
+						react.createElement('div', { style: { flex: 1, minWidth: 0, ...fill ? { alignSelf: 'stretch', display: 'flex', flexDirection: 'column' } : null } }, strip)
 					);
 				}),
 				react.createElement(
-					'div',
+					SyncInsightAudioLane,
 					{
+						react,
+						i18n,
+						trackUri,
+						windowStart,
+						windowEnd,
+						fill,
 						onPointerDown: (event) => {
 							if (!seekTo || event.button !== 0) return;
 							const target = event.currentTarget;
@@ -1569,19 +1594,18 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 						},
 						style: { position: 'relative', marginLeft: multi ? `${SYNC_INSIGHT_ROW_LABEL_PX}px` : 0, cursor: 'pointer' }
 					},
-					react.createElement(SyncInsightAudioLane, { react, i18n, trackUri, windowStart, windowEnd }),
 					!anyBlocks && react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })
 				)
 			),
 			react.createElement(
 				'div',
-				{ style: { display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '6px', fontSize: '10.5px', color: 'var(--spice-subtext)' } },
+				{ style: { flex: 'none', display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '6px', fontSize: '10.5px', color: 'var(--spice-subtext)' } },
 				react.createElement('span', null, react.createElement('span', { style: { color: TOSS_RED } }, '■ '), T('legendShort', '< 40ms')),
 				react.createElement('span', null, react.createElement('span', { style: { color: SYNC_INSIGHT_WARN } }, '■ '), T('legendLong', '> 2.5s')),
 				react.createElement('span', null, '⬚ ', T('legendOpen', 'no end set')),
 				react.createElement('span', null, '┆ ', T('legendNeighbours', 'neighbour lines'))
 			)
-		)
+		))
 	);
 };
 

@@ -98,6 +98,7 @@ import { useSyncCreatorEditorPreview, useSyncCreatorPreviewTiming } from '#ivlyr
 
 import { editorDraftStore } from '#ivlyrics/features/sync/syncCreatorDraftStoreRuntime.mjs';
 import { renderSyncCreatorHistoryPanel, useSyncCreatorHistoryResize } from '#ivlyrics/features/sync/syncCreatorHistoryPanel.mjs';
+import { renderSyncCreatorResizeHandle, useSyncCreatorRailResize, useSyncCreatorTimingPanelResize } from '#ivlyrics/features/sync/syncCreatorPanelResize.mjs';
 
 import {
 	clearSyncCreatorPublishedCaches, createSyncCreatorPublicationActions, createSyncCreatorPublicationRunner,
@@ -432,6 +433,11 @@ export function createSyncDataCreator({
 		});
 
 		const historyResize = useSyncCreatorHistoryResize({
+			react,
+			getStorage: getSyncCreatorStorage,
+			getResizeObserver: () => globalThis.ResizeObserver,
+		});
+		const timingPanelResize = useSyncCreatorTimingPanelResize({
 			react,
 			getStorage: getSyncCreatorStorage,
 			getResizeObserver: () => globalThis.ResizeObserver,
@@ -1534,9 +1540,13 @@ export function createSyncDataCreator({
 		});
 
 		const showRightRail = Boolean(lyricsText && lyricsLines.length > 0);
-		const workspaceStyle = showRightRail
-			? s.workspace
-			: { ...s.workspace, gridTemplateColumns: 'minmax(220px, 260px) minmax(0, 1fr)' };
+		const railResize = useSyncCreatorRailResize({
+			react,
+			getStorage: getSyncCreatorStorage,
+			getResizeObserver: () => globalThis.ResizeObserver,
+			showInspector: showRightRail,
+		});
+		const workspaceStyle = { ...s.workspace, gridTemplateColumns: railResize.gridTemplateColumns };
 
 		return react.createElement('div', { className: 'ivlyrics-sync-creator-shell', style: s.overlay, ref: containerRef },
 			renderSyncCreatorHeader({
@@ -1545,7 +1555,7 @@ export function createSyncDataCreator({
 				hasUnsubmittedSync, hasPublishedSync, isSubmitting, isReverting, isSourceLoading, lyricsText, syncData,
 				handleRevertToPublished, handleSubmit,
 			}),
-			react.createElement('div', { className: `sync-creator-workspace${showRightRail ? ' has-inspector' : ''}`, style: workspaceStyle },
+			react.createElement('div', { ref: railResize.workspaceRef, className: `sync-creator-workspace${showRightRail ? ' has-inspector' : ''}`, style: workspaceStyle },
 				react.createElement('aside', { className: 'sync-creator-source-rail', style: s.sideRail },
 					renderSyncCreatorSourcePanel({
 						react, i18n: I18n, styles: s,
@@ -1585,7 +1595,12 @@ export function createSyncDataCreator({
 						react, i18n: I18n, styles: s, lyricsText, syncGranularityRecordingHint, syncCreatorShortcutSettings,
 					})
 				),
-				react.createElement('main', { className: 'sync-creator-editor-column', style: s.centerRail },
+				renderSyncCreatorResizeHandle({
+					react, styles: s, className: 'sync-creator-source-resize-handle',
+					label: syncInsightText(I18n, 'syncCreator.sourceRailResize', 'Resize lyrics source panel'),
+					handleProps: railResize.getHandleProps('source'),
+				}),
+				react.createElement('main', { className: `sync-creator-editor-column${timingPanelResize.height === null ? '' : ' has-sized-timing'}`, style: s.centerRail },
 					renderSyncCreatorPlaybackPanel({
 						react, i18n: I18n, styles: s, lyricsText, syncData, globalOffset,
 						durationMs: lyricsText ? trackDurationMs : 0,
@@ -1640,9 +1655,14 @@ export function createSyncDataCreator({
 						windowRange: timingInsights.loop.range, durationMs: trackDurationMs, trackUri,
 						getPlayer: getEditorPlayer, seekTo: timingInsights.seekTo, edit: timingInsights.edit,
 						onSelectPart: selectParallelPart, onSelectLine: timingInsights.selectLine,
-						onWindowChange: timingInsights.loop.setLoopRange,
+						onWindowChange: timingInsights.loop.setLoopRange, resize: timingPanelResize,
 					})
 				),
+				showRightRail && renderSyncCreatorResizeHandle({
+					react, styles: s, className: 'sync-creator-inspector-resize-handle',
+					label: syncInsightText(I18n, 'syncCreator.inspectorRailResize', 'Resize inspector panel'),
+					handleProps: railResize.getHandleProps('inspector'),
+				}),
 				showRightRail && renderRightRail()
 			),
 			renderSyncCreatorDialogs({
