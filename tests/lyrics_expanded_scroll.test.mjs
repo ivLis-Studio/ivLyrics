@@ -90,8 +90,9 @@ test("expanded lyrics preserve the browsing position and follow the new host aft
 	const timers = new Map();
 	const centers = [];
 	const hostEvents = new EventTarget();
+	let playing = true;
 	const useScrollActivity = createLyricsScrollActivityHook({
-		react, hostEvents, cancelAutoScroll() {}, now: () => 1000,
+		react, hostEvents, cancelAutoScroll() {}, now: () => 1000, getPlayer: () => ({ isPlaying: () => playing }),
 		scheduleTimer(callback, delay) {
 			assert.equal(delay, 3000);
 			const id = Symbol();
@@ -145,6 +146,26 @@ test("expanded lyrics preserve the browsing position and follow the new host aft
 	timers.values().next().value();
 	assert.equal(render(first, 2).isScrolling, false);
 	assert.equal(centers.length, centered + 1);
+
+	const elapse = () => {
+		const [[id, callback]] = timers;
+		timers.delete(id);
+		callback();
+		return render(first, 2).isScrolling;
+	};
+	timers.clear();
+	playing = false;
+	render(first).beginBrowsing();
+	assert.equal(elapse(), true, "a paused song leaves the found line on screen");
+	assert.equal(elapse(), true);
+	playing = true;
+	assert.equal(elapse(), false, "it follows the song again once that plays");
+	playing = false;
+	render(first).beginBrowsing();
+	wheel(first);
+	assert.equal(elapse(), false, "the wheel returns to the current line as before");
+	assert.equal(timers.size, 0);
+	playing = true;
 
 	wheel(first);
 	render(first).handleContainerClick();

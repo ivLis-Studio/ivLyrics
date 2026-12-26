@@ -206,11 +206,12 @@ export function createSyncedLyricsScroller({
 // Expanded lyrics use native document geometry. Only direct navigation, a
 // scrollbar drag, or its ensuing scroll events can suspend auto-follow.
 function trackExpandedLyricsScrolling({
-	container, hostEvents, onActiveChange, cancelAutoScroll, scheduleTimer, cancelTimer, now,
+	container, hostEvents, player, onActiveChange, cancelAutoScroll, scheduleTimer, cancelTimer, now,
 }) {
 	let scrollbarPointerId = null;
 	let idleTimer = null;
 	let intentUntil = 0;
+	let showsFoundLine = false;
 	const clearTimer = () => {
 		if (idleTimer !== null) cancelTimer(idleTimer);
 		idleTimer = null;
@@ -218,16 +219,23 @@ function trackExpandedLyricsScrolling({
 	const finish = () => {
 		clearTimer();
 		intentUntil = 0;
+		showsFoundLine = false;
 		onActiveChange(false);
+	};
+	const finishWhenIdle = () => {
+		// No line is sung while the song is paused, so a found line stays on screen.
+		if (showsFoundLine && player?.isPlaying?.() === false) idleTimer = scheduleTimer(finishWhenIdle, MANUAL_SCROLL_IDLE_MS);
+		else finish();
 	};
 	const activate = () => {
 		cancelAutoScroll(container);
 		onActiveChange(true);
 		clearTimer();
-		idleTimer = scheduleTimer(finish, MANUAL_SCROLL_IDLE_MS);
+		idleTimer = scheduleTimer(finishWhenIdle, MANUAL_SCROLL_IDLE_MS);
 	};
 	const markIntent = () => { intentUntil = now() + 500; };
 	const navigate = () => {
+		showsFoundLine = false;
 		markIntent();
 		activate();
 	};
@@ -275,7 +283,10 @@ function trackExpandedLyricsScrolling({
 	}
 	return {
 		finish,
-		browse: navigate,
+		browse() {
+			navigate();
+			showsFoundLine = true;
+		},
 		destroy() {
 			for (const [target, event, callback] of listeners) target.removeEventListener(event, callback);
 			cancelAutoScroll(container);
@@ -294,9 +305,9 @@ export function createLyricsScrollActivityHook({ react, getPlayer, getReturnPosi
 		useLayoutEffect(() => {
 			setIsScrolling(false);
 			if (!container) return;
-			const shared = { ...environment, container, onActiveChange: setIsScrolling };
+			const shared = { ...environment, container, player: getPlayer(), onActiveChange: setIsScrolling };
 			const controller = preserveLayout
-				? createSyncedLyricsScroller({ ...shared, player: getPlayer(), returnPositions: getReturnPositions() })
+				? createSyncedLyricsScroller({ ...shared, returnPositions: getReturnPositions() })
 				: trackExpandedLyricsScrolling(shared);
 			controllerRef.current = controller;
 			return () => {
