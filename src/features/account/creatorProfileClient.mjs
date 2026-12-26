@@ -1,6 +1,11 @@
+const FAILED_LOOKUP_PAUSE_MS = 10 * 60 * 1000;
+
 export function createCreatorProfileClient({ readLocalStorage, request, translate }) {
   const supportTierCacheKey = "ivLyrics:discord-support-tier-cache";
   const supportTiers = new Set(["none", "supporter", "monthly"]);
+  // The credits ask for every contributor of every song, so a contributor
+  // whose lookup failed is left alone for a while.
+  const failedSupportLookups = new Map();
   const readSupportTierCache = () => {
     const raw = readLocalStorage().getItem(supportTierCacheKey);
     return raw ? JSON.parse(raw) : {};
@@ -77,6 +82,7 @@ export function createCreatorProfileClient({ readLocalStorage, request, translat
       if (!options.forceRefresh) {
         const cached = this.getCachedDiscordSupportTier(normalizedId);
         if (cached) return cached.tier;
+        if (failedSupportLookups.get(normalizedId) > Date.now()) return "none";
       }
 
       this._discordSupportTierRequests ||= new Map();
@@ -107,7 +113,11 @@ export function createCreatorProfileClient({ readLocalStorage, request, translat
               ? "supporter"
               : "none";
           this.setCachedDiscordSupportTier(normalizedId, tier);
+          failedSupportLookups.delete(normalizedId);
           return tier;
+        } catch (error) {
+          failedSupportLookups.set(normalizedId, Date.now() + FAILED_LOOKUP_PAUSE_MS);
+          throw error;
         } finally {
           clearTimeout(timeoutId);
         }

@@ -204,6 +204,28 @@ test("supporter lookup reads the current role and subsequent calls use the cache
   assert.equal(h.requests.length, 1);
 });
 
+test("a failed supporter lookup is repeated after ten minutes instead of for every song", async t => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  let requests = 0, answer = () => new Response(null, { status: 404 });
+  const account = {
+    isDiscordUserHash: () => true,
+    ...createCreatorProfileClient({
+      readLocalStorage: () => ({ getItem: () => null, setItem() {} }), translate: key => key,
+      request: async () => { requests++; return answer(); },
+    }),
+  };
+  await assert.rejects(account.fetchDiscordSupportTier(userA), /404/);
+  for (let song = 0; song < 20; song++) assert.equal(await account.fetchDiscordSupportTier(userA), "none");
+  assert.equal(requests, 1);
+  await assert.rejects(account.fetchDiscordSupportTier(userA, { forceRefresh: true }), /404/);
+  assert.equal(requests, 2);
+
+  t.mock.timers.tick(10 * 60 * 1000);
+  answer = () => Response.json({ data: { roles: [{ id: "1530978173590966282" }] } });
+  assert.equal(await account.fetchDiscordSupportTier(userA), "monthly");
+  assert.equal(requests, 3);
+});
+
 test("a queued cloud import rechecks its account before writing settings", async () => {
   const h = fixture();
   const font = "ivLyrics:visual:font-size";
