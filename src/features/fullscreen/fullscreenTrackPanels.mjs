@@ -117,6 +117,7 @@ export function createFullscreenTrackPanels({
                 onMouseLeave: () => setHoverSource("content", false),
                 style: {
                     gap: `${infoGap}px`,
+                    "--iv-fullscreen-info-gap": `${infoGap}px`,
                     "--iv-fullscreen-controller-max-width": showAlbum ? `${albumSize * (album.cdActive ? album.cdScale : 1)}px` : undefined,
                 },
             },

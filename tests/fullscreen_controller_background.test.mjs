@@ -243,6 +243,23 @@ test("hide animations and the separate portrait, bottom and TV layouts retain th
     "the under-album content publishes its album width bound");
 });
 
+test("the controls under the album leave with their fade, and the album rests where it did without them", () => {
+  assert.equal(declarations(".hidden").display, "none !important");
+  const hidden = declarations(left + ".hidden");
+  assert.equal(hidden.display, "flex !important", "the general rule would remove them in one frame");
+  assert.equal(hidden.visibility, "hidden", "a faded control takes no focus");
+  for (const [state, fade] of [[".controls-hidden", "1000ms"], [":not(.controls-hidden)", "150ms"]]) {
+    const { transition } = declarations(`.lyrics-fullscreen-left-panel${state} ${left}`);
+    assert.match(transition, new RegExp(`opacity ${fade} .*visibility ${fade} linear`));
+  }
+  // The empty row still has the gap of the column above it.
+  const content = findClass(render(), "lyrics-fullscreen-left-content").props.style;
+  assert.equal(content["--iv-fullscreen-info-gap"], content.gap);
+  for (const selector of [left + ".hidden", ".lyrics-fullscreen-left-panel.controls-hidden " + left]) {
+    assert.equal(declarations(selector)["margin-top"], "calc(-1 * var(--iv-fullscreen-info-gap, 0px))");
+  }
+});
+
 test("nothing covers the player controls of a portrait window", () => {
   for (const credit of [".lyrics-credit-footer", ".lyrics-credit-footer-content"]) {
     assert.equal(declarations(".portrait-mode:not(.layout-reversed) " + credit)["pointer-events"], "none !important", "the lyrics credit lies over the volume row");

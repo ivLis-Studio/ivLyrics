@@ -279,6 +279,7 @@
   max-height: var(--iv-fullscreen-controls-height);
   transition:
     opacity var(--iv-motion-duration-medium) var(--iv-motion-ease-standard),
+    visibility var(--iv-motion-duration-medium) linear,
     transform var(--iv-motion-duration-slow) var(--iv-motion-ease-emphasis),
     margin-top var(--iv-motion-duration-slow) var(--iv-motion-ease-emphasis),
     max-height var(--iv-motion-duration-slow) var(--iv-motion-ease-emphasis);
@@ -288,13 +289,23 @@
   max-height: var(--iv-fullscreen-progress-height);
 }
 
+/* The general .hidden rule removes an element at once: the controls blinked out
+   and the album jumped into their place in a single frame. These stay in the
+   column until the fade below has ended. The negative margin takes back the gap
+   an empty row would leave, so the album rests where it does without them. */
 .fullscreen-left-controls.hidden {
+  display: flex !important;
+  visibility: hidden;
   opacity: 0;
   transform: translateY(var(--iv-motion-distance-md)) scale(0.985);
-  margin-top: 0;
+  margin-top: calc(-1 * var(--iv-fullscreen-info-gap, 0px));
   max-height: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+.fullscreen-left-controls.hidden .fullscreen-progress-fill {
+  transition: none;
 }
 
 /* Lyrics progress container (bottom right) */
@@ -915,7 +926,7 @@
 .lyrics-fullscreen-left-panel.controls-hidden .fullscreen-left-controls {
   opacity: 0;
   transform: translateY(var(--iv-motion-distance-md)) scale(0.985);
-  margin-top: 0;
+  margin-top: calc(-1 * var(--iv-fullscreen-info-gap, 0px));
   max-height: 0;
   overflow: hidden;
   pointer-events: none;
@@ -924,6 +935,7 @@
      the panel away early makes a long fade look instantaneous. */
   transition:
     opacity 1000ms var(--iv-motion-ease-standard),
+    visibility 1000ms linear,
     transform 1000ms var(--iv-motion-ease-emphasis),
     margin-top 1000ms var(--iv-motion-ease-emphasis),
     max-height 1000ms var(--iv-motion-ease-emphasis);
@@ -933,6 +945,7 @@
 .lyrics-fullscreen-left-panel:not(.controls-hidden) .fullscreen-left-controls {
   transition:
     opacity 150ms var(--iv-motion-ease-standard),
+    visibility 150ms linear,
     transform var(--iv-motion-duration-slow) var(--iv-motion-ease-emphasis),
     margin-top var(--iv-motion-duration-slow) var(--iv-motion-ease-emphasis),
     max-height var(--iv-motion-duration-slow) var(--iv-motion-ease-emphasis);
@@ -970,6 +983,10 @@
   .lyrics-fullscreen-left-panel:not(.controls-hidden) .fullscreen-left-controls {
     transition-duration: 1ms !important;
   }
+}
+
+.lyrics-lyricsContainer-LyricsContainer.motion-reduced .fullscreen-left-controls {
+  transition-duration: 1ms !important;
 }
 
 /* Responsive adjustments */
