@@ -11,6 +11,7 @@ import { createResearchStreamCallbacks } from "./researchStreamCallbacks.mjs";
 import { createBuiltinAiProviderServices } from "./builtinAiProviderServices.mjs";
 import {
     createAiAddonSettingAccess,
+    createAiBaseUrlInput,
     renderAiAdvancedParams,
     renderAiConnectionTestRow,
     useAiApiKeyValue,
@@ -153,6 +154,7 @@ export default function initializeGeminiAddon(services = createBuiltinAiProvider
         getSettingsUI() {
             const React = getSpicetify().React;
             const { useState, useCallback, useEffect } = React;
+            const BaseUrlInput = createAiBaseUrlInput(React);
 
             return function GeminiSettings() {
                 const [apiKeys, setApiKeys] = useAiApiKeyValue(React, getSetting);
@@ -199,8 +201,7 @@ export default function initializeGeminiAddon(services = createBuiltinAiProvider
                     setSetting('api-keys', value);
                 }, []);
 
-                const handleBaseUrlChange = useCallback((e) => {
-                    const value = e.target.value;
+                const handleBaseUrlCommit = useCallback((value) => {
                     setBaseUrl(value);
                     setSetting('base-url', value);
                 }, []);
@@ -233,10 +234,9 @@ export default function initializeGeminiAddon(services = createBuiltinAiProvider
                 });
                 const renderBaseUrlRow = () => React.createElement('div', { className: 'ai-addon-setting' },
                         React.createElement('label', null, aiText('baseUrl', 'Base URL')),
-                        React.createElement('input', {
-                            type: 'text',
+                        React.createElement(BaseUrlInput, {
                             value: baseUrl,
-                            onChange: handleBaseUrlChange,
+                            onCommit: handleBaseUrlCommit,
                             placeholder: GEMINI_BASE_URL
                         }),
                         React.createElement('small', null, aiText('geminiBaseUrlDesc', 'Change this to use Gemini-compatible APIs'))

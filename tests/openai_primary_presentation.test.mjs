@@ -80,7 +80,11 @@ const one = (root, predicate) => {
 };
 const primary = root => one(root, hasClass('ai-addon-connection-card'));
 const field = (root, suffix) => one(primary(root), node => node.props.id === `chatgpt-primary-${suffix}`);
-const change = (root, suffix, value) => field(root, suffix).props.onChange({ target: { value } });
+const change = (root, suffix, value) => {
+    const { onCommit, onChange } = field(root, suffix).props;
+    if (onCommit) onCommit(value);
+    else onChange({ target: { value } });
+};
 const testButton = root => one(primary(root), node => node.type === 'button' && node.children.includes('Test Connection'));
 const status = root => one(primary(root), node => node.props.role === 'status');
 

@@ -1,4 +1,4 @@
-import { renderAiAdvancedParams } from "./aiProviderSettings.mjs";
+import { createAiBaseUrlInput, renderAiAdvancedParams } from "./aiProviderSettings.mjs";
 import {
     ENDPOINT_CAPABILITIES, ENDPOINT_CAPABILITY_FALLBACKS, createEndpointId, isEndpointCapabilityEnabled,
     parseConnectionKeys, toggleEndpointCapability,
@@ -19,6 +19,7 @@ export function createOpenAiSettings({
     return function getSettingsUI() {
         const React = getSpicetify().React;
         const { useState, useCallback, useEffect } = React;
+        const BaseUrlInput = createAiBaseUrlInput(React);
 
         function useConnectionModels({ apiKey, baseUrl, delay = 0, onLoaded }) {
             const [models, setModels] = useState([]);
@@ -76,8 +77,7 @@ export function createOpenAiSettings({
                 setPrimaryApiKeys(e.target.value);
             }, []);
 
-            const handleBaseUrlChange = useCallback((e) => {
-                const value = e.target.value;
+            const handleBaseUrlCommit = useCallback((value) => {
                 setBaseUrl(value);
                 setSetting('base-url', value);
             }, []);
@@ -161,7 +161,7 @@ export function createOpenAiSettings({
                 );
             const renderBaseUrlRow = () => React.createElement('div', { className: 'ai-addon-setting ai-addon-connection-field' },
                     React.createElement('label', { htmlFor: `${ADDON_INFO.id}-primary-baseUrl` }, aiText('baseUrl', 'Base URL')),
-                    React.createElement('input', { id: `${ADDON_INFO.id}-primary-baseUrl`, type: 'text', value: baseUrl, onChange: handleBaseUrlChange, placeholder: DEFAULT_OPENAI_BASE_URL }),
+                    React.createElement(BaseUrlInput, { id: `${ADDON_INFO.id}-primary-baseUrl`, value: baseUrl, onCommit: handleBaseUrlCommit, placeholder: DEFAULT_OPENAI_BASE_URL }),
                     React.createElement('small', null, aiText('baseUrlDesc', 'Use a custom OpenAI-compatible API URL.'))
                 );
             const renderModelRow = () => React.createElement('div', { className: 'ai-addon-setting ai-addon-connection-field' },
@@ -329,14 +329,17 @@ export function createOpenAiSettings({
             const customModel = !models.some(model => model.id === selectedModel);
             const field = (label, key, type = 'text') => {
                 const id = `${ADDON_INFO.id}-${encodeURIComponent(connection.id)}-${key}`;
+                const shared = { id, value: connection[key] || '', autoComplete: 'off' };
                 return React.createElement('div', { className: 'ai-addon-setting ai-addon-connection-field' },
                     React.createElement('label', { htmlFor: id }, label),
-                    React.createElement('input', {
-                        id, type, value: connection[key] || '', autoComplete: 'off',
-                        placeholder: key === 'model' ? selectedModel : undefined,
-                        onChange: event => onChange({ [key]: event.target.value,
-                            ...(key === 'model' ? { inheritPrimaryModel: false } : {}) })
-                    })
+                    key === 'baseUrl'
+                        ? React.createElement(BaseUrlInput, { ...shared, onCommit: baseUrl => onChange({ baseUrl }) })
+                        : React.createElement('input', {
+                            ...shared, type,
+                            placeholder: key === 'model' ? selectedModel : undefined,
+                            onChange: event => onChange({ [key]: event.target.value,
+                                ...(key === 'model' ? { inheritPrimaryModel: false } : {}) })
+                        })
                 );
             };
             return renderConnectionCard({

@@ -97,6 +97,27 @@ export function renderAiApiKeyRow(React, { aiText, value, onChange, placeholder,
     );
 }
 
+// The API key goes to whatever address is saved, so an address is saved when it
+// is complete: on Enter or when the field loses focus.
+export function createAiBaseUrlInput(React) {
+    return function AiBaseUrlInput({ value, onCommit, ...inputProps }) {
+        const [draft, setDraft] = React.useState(null);
+        const commit = () => {
+            if (draft === null) return;
+            setDraft(null);
+            if (draft !== value) onCommit(draft);
+        };
+        return React.createElement('input', {
+            ...inputProps,
+            type: 'text',
+            value: draft ?? value,
+            onChange: event => setDraft(event.target.value),
+            onBlur: commit,
+            onKeyDown: event => { if (event.key === 'Enter') commit(); },
+        });
+    };
+}
+
 export function renderAiModelRow(React, { aiText, select, onRefresh, loading, refreshDisabled, below = [] }) {
     return React.createElement('div', { className: 'ai-addon-setting' },
         React.createElement('label', null, aiText('model', 'Model')),
