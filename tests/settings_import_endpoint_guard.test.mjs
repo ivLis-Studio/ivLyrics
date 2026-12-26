@@ -360,7 +360,9 @@ test("resetting the settings keeps imported lyrics", async () => {
   const lyricsKey = "ivLyrics:local-lyrics";
   const h = settingsStorageFixture({ [lyricsKey]: "{}", "ivLyrics:visual:font-size": "40", "ivLyrics:auth-token": "session" });
   await h.storage.clearConfig();
-  assert.deepEqual([...h.values.keys()], [lyricsKey]);
+  assert.deepEqual(Object.fromEntries(h.values), { [lyricsKey]: "{}", "ivLyrics:storage-keys": JSON.stringify([lyricsKey]) });
+  assert.equal((await createSettingsStorage({ localStorage: h.localStorage, offsetStore: { getAllOffsets: async () => ({}) } })
+    .exportConfig())[lyricsKey], "{}", "a backup made after the restart holds them");
 });
 
 test("a dismissed update stays on the computer that dismissed it", async () => {

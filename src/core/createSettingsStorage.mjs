@@ -349,6 +349,8 @@ export function createSettingsStorage({
           storageKeys.clear();
           keysDirty = false;
           await finished;
+          // The next export finds the kept lyrics through the list of keys.
+          readTrackedSetting(LOCAL_LYRICS_KEY);
         });
       });
     },
