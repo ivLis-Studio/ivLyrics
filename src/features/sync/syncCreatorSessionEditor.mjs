@@ -3,6 +3,7 @@ import { getSyncCreatorSourceLineStarts } from './syncCreatorPlaybackTimeline.mj
 import { extractLyricsText } from './syncCreatorLrclibLyrics.mjs';
 import { SYNC_CREATOR_SOURCE_ADDON_ID } from './lrclibSyncSource.mjs';
 import { normalizeSyncCreatorGranularity } from './timingGranularity.mjs';
+import { sanitizeSyncCreatorLastCharEnds } from './timingValidation.mjs';
 
 export function useSyncCreatorSessionEditor({
 	react: { useCallback }, i18n: I18n, syncCreatorDraftStore,
@@ -57,7 +58,7 @@ export function useSyncCreatorSessionEditor({
 				))
 			),
 			prepareSyncData: (data) => {
-				const expanded = attachSelectedLrclibSource(data);
+				const expanded = sanitizeSyncCreatorLastCharEnds(attachSelectedLrclibSource(data));
 				assertValidSyncCreatorSyncData(expanded);
 				return compactSyncCreatorSyncData(expanded, lyricsFullTextChars, lyricsLanguage || undefined);
 			},

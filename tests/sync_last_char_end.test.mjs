@@ -2,6 +2,7 @@ import { readSyncCreatorFixture } from "./fixtures/legacy-page-source.mjs";
 import assert from 'node:assert/strict';
 import { createSyncDataRenderer } from "#ivlyrics/lyrics/createSyncDataRenderer.mjs";
 import { sanitizeSyncCreatorLastCharEnds } from "#ivlyrics/features/sync/timingValidation.mjs";
+import { useSyncCreatorSessionEditor } from "#ivlyrics/features/sync/syncCreatorSessionEditor.mjs";
 import test from 'node:test';
 import vm from 'node:vm';
 
@@ -77,6 +78,35 @@ test('stale held ends are dropped, valid ones and untouched data stay as they ar
     assert.equal(result.lines[1].lastCharEnd, 6, 'compact line timing is decoded before checking');
     assert.equal(result.lines[2].parallel.parts[0].lastCharEnd, 9);
     assert.equal('lastCharEnd' in result.lines[2].parallel.parts[1], false);
+});
+
+// A line that was split after "End now" keeps the held end of the whole line.
+// Its second vocal can then be recorded after that end.
+test('a held end that a later vocal has passed does not block saving', () => {
+    const syncData = { version: 5, lines: [{
+        start: 0, end: 3, chars: [1, 2, 6, 7], lastCharEnd: 4,
+        parallel: { parts: [
+            { id: 'a', ranges: [{ start: 0, end: 1 }], chars: [1, 2], lastCharEnd: 3 },
+            { id: 'b', ranges: [{ start: 2, end: 3 }], chars: [6, 7] },
+        ] },
+    }] };
+    const { buildSyncCreatorSessionRecord } = useSyncCreatorSessionEditor({
+        react: { useCallback: callback => callback }, i18n: { t: () => '' },
+        syncCreatorDraftStore: { RECORD_VERSION: 2, cloneValue: value => structuredClone(value) },
+        track: { trackUri: 'spotify:track:fixture' },
+        source: { lyrics: null, lyricsLines: ['ABCD'], lyricsText: 'ABCD', lyricsFullTextChars: [...'ABCD'], provider: 'lrclib', addonId: 'lrclib' },
+        editor: { syncData, currentLineIndex: 0 }, drafts: {}, score: { scorePendingEventsRef: { current: [] } },
+        timing: {
+            attachSelectedLrclibSource: data => data, compactSyncCreatorSyncData: data => data,
+            assertValidSyncCreatorSyncData: data => assert.equal(validate(data), null),
+        },
+        session: { activeSessionDraftKey: 'draft', sessionTrackKey: 'track', nextSessionClientRevision: () => 1 },
+        refs: { latestSessionRecordRef: { current: null }, serverBaselineSyncDataRef: { current: null } },
+        recording: {}, update: {},
+    });
+    const [line] = buildSyncCreatorSessionRecord().draft.syncData.lines;
+    assert.equal('lastCharEnd' in line, false);
+    assert.equal(line.parallel.parts[0].lastCharEnd, 3, 'the held end of an unchanged vocal stays');
 });
 
 test('splitting, clipping and timing runs keep a held end only with its last character', () => {
