@@ -18,22 +18,16 @@ export function createMarketplaceDetails({ react, i18n, cards, MarkdownDescripti
         );
     }
 
-    const AddonDetail = react.memo(({ addon, allAddons, onBack, onInstall, onUninstall, onUpdate, onAuthorClick, onAddonClick }) => {
-        const [actionLoading, setActionLoading] = useState(false);
+    const AddonDetail = react.memo(({ addon, allAddons, isInstalling, onBack, onInstall, onUninstall, onUpdate, onAuthorClick, onAddonClick }) => {
+        const [runningAction, setRunningAction] = useState(null);
+        const isBusy = isInstalling || runningAction !== null;
         const [showConfirm, setShowConfirm] = useState(false);
         const lang = i18n?.getCurrentLanguage?.() || 'en';
         const description = typeof addon.description === 'object'
             ? (addon.description[lang] || addon.description.en || '')
             : (addon.description || '');
 
-        const handleInstall = useCallback(async () => {
-            setActionLoading(true);
-            try {
-                await onInstall(addon);
-            } finally {
-                setActionLoading(false);
-            }
-        }, [addon, onInstall]);
+        const handleInstall = useCallback(() => onInstall(addon), [addon, onInstall]);
 
         const handleUninstall = useCallback(() => {
             setShowConfirm(true);
@@ -41,11 +35,11 @@ export function createMarketplaceDetails({ react, i18n, cards, MarkdownDescripti
 
         const handleConfirmUninstall = useCallback(async () => {
             setShowConfirm(false);
-            setActionLoading(true);
+            setRunningAction('uninstall');
             try {
                 await onUninstall(addon.id);
             } finally {
-                setActionLoading(false);
+                setRunningAction(null);
             }
         }, [addon, onUninstall]);
 
@@ -54,11 +48,11 @@ export function createMarketplaceDetails({ react, i18n, cards, MarkdownDescripti
         }, []);
 
         const handleUpdate = useCallback(async () => {
-            setActionLoading(true);
+            setRunningAction('update');
             try {
                 await onUpdate(addon);
             } finally {
-                setActionLoading(false);
+                setRunningAction(null);
             }
         }, [addon, onUpdate]);
 
@@ -145,20 +139,20 @@ export function createMarketplaceDetails({ react, i18n, cards, MarkdownDescripti
                     addon.hasUpdate && react.createElement('button', {
                         className: 'ivlyrics-marketplace-btn ivlyrics-marketplace-btn-update',
                         onClick: handleUpdate,
-                        disabled: actionLoading
-                    }, actionLoading ? i18n.t('marketplace.installing') : i18n.t('marketplace.update')),
+                        disabled: isBusy
+                    }, i18n.t(runningAction === 'update' ? 'marketplace.installing' : 'marketplace.update')),
 
                     addon.isInstalled
                         ? react.createElement('button', {
                             className: 'ivlyrics-marketplace-btn ivlyrics-marketplace-btn-uninstall',
                             onClick: handleUninstall,
-                            disabled: actionLoading
-                        }, actionLoading ? i18n.t('marketplace.uninstalling') : i18n.t('marketplace.uninstall'))
+                            disabled: isBusy
+                        }, i18n.t(runningAction === 'uninstall' ? 'marketplace.uninstalling' : 'marketplace.uninstall'))
                         : react.createElement('button', {
                             className: 'ivlyrics-marketplace-btn ivlyrics-marketplace-btn-install',
                             onClick: handleInstall,
-                            disabled: actionLoading
-                        }, actionLoading ? i18n.t('marketplace.installing') : i18n.t('marketplace.install'))
+                            disabled: isBusy
+                        }, i18n.t(isInstalling ? 'marketplace.installing' : 'marketplace.install'))
                 )
             )
         );

@@ -30,6 +30,7 @@ export function createMarketplacePage({ react, host, i18n, utils, toast, readMan
         const [disclaimerAddon, setDisclaimerAddon] = useState(null);
         const [showDirectUrlModal, setShowDirectUrlModal] = useState(false);
         const [uninstallTarget, setUninstallTarget] = useState(null);
+        const [installingId, setInstallingId] = useState(null);
         const [uninstallingId, setUninstallingId] = useState(null);
         const searchInputRef = useRef(null);
         const catalogRequest = useRef(0);
@@ -137,12 +138,15 @@ export function createMarketplacePage({ react, host, i18n, utils, toast, readMan
         }, []);
 
         const doInstall = useCallback(async (addon) => {
+            setInstallingId(addon.id);
             try {
                 if (await readManager().installAddon(addon)) {
                     toast.success(i18n.t('marketplace.installSuccess', { name: addon.name }));
                 }
             } catch {
                 toast.error(i18n.t('marketplace.installError'));
+            } finally {
+                setInstallingId((current) => (current === addon.id ? null : current));
             }
         }, []);
 
@@ -384,6 +388,7 @@ export function createMarketplacePage({ react, host, i18n, utils, toast, readMan
                 return react.createElement(AddonDetail, {
                     addon: updatedAddon,
                     allAddons: addons,
+                    isInstalling: installingId === updatedAddon.id,
                     onBack: () => setSelectedAddon(null),
                     onInstall: handleInstall,
                     onUninstall: handleUninstall,
