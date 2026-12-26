@@ -1,6 +1,6 @@
 import { formatTime, getFullscreenSeekPosition } from "./fullscreenPlaybackTiming.mjs";
 
-export function createFullscreenTvView({ react, getPlayer, getPlaybackPosition, renderTvMetadataLines, LyricsProgress }) {
+export function createFullscreenTvView({ react, translate, getPlayer, getPlaybackPosition, renderTvMetadataLines, LyricsProgress }) {
     function useTvPlayhead(tvPlayhead) {
         if (typeof react.useSyncExternalStore === "function") {
             return react.useSyncExternalStore(tvPlayhead.subscribe, tvPlayhead.get);
@@ -124,7 +124,7 @@ export function createFullscreenTvView({ react, getPlayer, getPlaybackPosition, 
                         react.createElement("button", {
                             className: "fullscreen-tv-control-btn",
                             onClick: () => getPlayer().back(),
-                            title: "Previous"
+                            title: translate("fullscreen.controls.previous")
                         },
                             react.createElement("svg", {
                                 width: "24", height: "24", viewBox: "0 0 16 16", fill: "currentColor"
@@ -135,7 +135,8 @@ export function createFullscreenTvView({ react, getPlayer, getPlaybackPosition, 
                         // Play/Pause button
                         react.createElement("button", {
                             className: "fullscreen-tv-control-btn play-pause",
-                            onClick: () => getPlayer().togglePlay()
+                            onClick: () => getPlayer().togglePlay(),
+                            title: translate(isPlaying ? "fullscreen.controls.pause" : "fullscreen.controls.play")
                         },
                             isPlaying
                                 ? react.createElement("svg", {
@@ -153,7 +154,7 @@ export function createFullscreenTvView({ react, getPlayer, getPlaybackPosition, 
                         react.createElement("button", {
                             className: "fullscreen-tv-control-btn",
                             onClick: () => getPlayer().next(),
-                            title: "Next"
+                            title: translate("fullscreen.controls.next")
                         },
                             react.createElement("svg", {
                                 width: "24", height: "24", viewBox: "0 0 16 16", fill: "currentColor"

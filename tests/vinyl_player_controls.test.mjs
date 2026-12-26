@@ -180,6 +180,14 @@ test("the record turns without restyling it: only transforms move while it plays
   assert.doesNotMatch(css, /[^{}]*ivlyrics-vinyl-visual-group[^{}]*\{[^{}]*animation:/, "the parts of the record inherit nothing that changes per frame");
 });
 
+test("the tonearm's tooltip is translated", () => {
+  const h = createHarness({ component: "VinylPlayer" });
+  const tonearm = elements(h.tree).find(node => node.props.className === "ivlyrics-vinyl-tonearm");
+  assert.equal(tonearm.props["aria-label"], "vinyl.tonearmHint");
+  assert.deepEqual(elements(tonearm).find(node => node.type === "title").props.children, ["vinyl.tonearmHint"]);
+  h.unmount();
+});
+
 test("the former compact presentation renders the CD face without a sleeve, groove label or tonearm", () => {
   const h = createHarness({ component: "CompactAlbumVinyl" });
   assert.match(h.tree.props.className, /ivlyrics-cd-stage/);

@@ -1213,6 +1213,17 @@ test("TV progress preserves clock, fill, seek, pause and hidden-progress behavio
 });
 
 
+test("the buttons of the TV view are named in the language of the app", () => {
+  const h = createHarness({ visual: { "fullscreen-tv-mode": true } });
+  const titles = () => elements(byClass(h.tree, "fullscreen-tv-controls")).filter(node => node.type === "button").map(node => node.props.title);
+  const names = action => ["previous", action, "next"].map(name => "fullscreen.controls." + name);
+  assert.deepEqual(titles(), names("pause"));
+  h.player.data.isPaused = true;
+  h.emit("onplaypause");
+  assert.deepEqual(titles(), names("play"));
+  h.unmount();
+});
+
 test("polling detects each late metadata field, including in-place artist and album updates", () => {
   const mutations = [
     (item) => { item.uri = "spotify:track:changed"; },

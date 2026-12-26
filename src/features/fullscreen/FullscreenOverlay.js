@@ -80,7 +80,8 @@ export function createFullscreenOverlay({
     };
 
     const renderFullscreenTv = createFullscreenTvView({
-        react, getPlayer: () => Spicetify.Player, getPlaybackPosition: playbackHost.getPlaybackPosition,
+        react, translate: playbackHost.translate,
+        getPlayer: () => Spicetify.Player, getPlaybackPosition: playbackHost.getPlaybackPosition,
         renderTvMetadataLines, LyricsProgress,
     });
 

@@ -303,7 +303,7 @@ export function createVinylRecordPlayer({ react, host, document, i18n: I18n, use
                 "aria-disabled": !canControlTonearm,
                 ...events
             },
-                react.createElement("title", null, "Tonearm"),
+                react.createElement("title", null, tonearmLabel),
                 react.createElement("defs", null,
                     react.createElement("radialGradient", { id: "ivlyrics-vinyl-tonearm-base", cx: "42%", cy: "34%", r: "72%" },
                         react.createElement("stop", { offset: "0", stopColor: tonearmAppearance.base[0], stopOpacity: ".88" }),
