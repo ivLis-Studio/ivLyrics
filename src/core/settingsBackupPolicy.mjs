@@ -34,11 +34,9 @@ const PRIVATE_OR_TRANSIENT_STORAGE_KEYS = new Set([
 ]);
 const CLOUD_SYNC_EXCLUDED_STORAGE_KEYS = new Set([
   `${SETTINGS_NAMESPACE}:settings-presets`,
-  `${SETTINGS_NAMESPACE}:ai:addon:chatgpt:fallback-providers`,
-  `${SETTINGS_NAMESPACE}:ai:addon:chatgpt:extra-endpoints`,
-  `${SETTINGS_NAMESPACE}:ai:addon:nvidia-nim:extra-endpoints`,
 ]);
-const CLOUD_SYNC_EXCLUDED_KEY_SUFFIXES = ['extra-endpoints'];
+// Saved connections of any OpenAI-compatible provider hold their API keys.
+const CLOUD_SYNC_EXCLUDED_KEY_SUFFIXES = ['extra-endpoints', 'fallback-providers'];
 const CLOUD_SYNC_FORBIDDEN_KEY_PATTERN = /(apikey|token|password|secret|credential|clientid|userhash)/i;
 const CLOUD_SYNC_SAFE_TOKEN_LIMIT_PATTERN = /max(?:output)?tokens?/gi;
 const isCloudSyncCredentialLikeKey = (key) => {

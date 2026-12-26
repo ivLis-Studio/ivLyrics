@@ -11,6 +11,7 @@ const success = text => json(200, { choices: [{ message: { content: text }, fini
 
 test('connection credentials stay outside cloud settings', () => {
     assert.equal(isCloudSyncSettingKey('ivLyrics:ai:addon:chatgpt:fallback-providers'), false);
+    assert.equal(isCloudSyncSettingKey('ivLyrics:ai:addon:nvidia-nim:fallback-providers'), false);
     assert.equal(isCloudSyncSettingKey('ivLyrics:ai:addon:chatgpt:api-keys'), false);
     assert.equal(isCloudSyncSettingKey('ivLyrics:ai:addon:chatgpt:model'), true);
     // Regression: serialized extra-endpoint arrays carry per-endpoint apiKey
