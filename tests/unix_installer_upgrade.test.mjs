@@ -120,6 +120,7 @@ function installerFixture(context, {
     command('spicetify', String.raw`
 case "$*" in
     '-c') printf '%s/config-xpui.ini\n' "$IVL_TEST_PROFILE" ;;
+    'config spotify_path') printf '%s/Spotify App\n' "$IVL_TEST_ROOT" ;;
     'config custom_apps')
         if [ "$IVL_TEST_MULTILINE_APPS" = true ]; then
             tr '|' '\n' < "$IVL_TEST_ROOT/custom-apps" | while IFS= read -r app; do printf '%s\r\n' "$app"; done
@@ -189,7 +190,8 @@ case "$*" in
             printf '%s\n' "$!" > "$IVL_TEST_ROOT/spotify-pid"
         fi
         printf 'error  Custom app "other" not found\n' >&2
-        [ "$version" != "$IVL_TEST_APPLY_FAIL" ]
+        [ "$version" != "$IVL_TEST_APPLY_FAIL" ] || exit 1
+        rm -f "$IVL_TEST_ROOT/Spotify App/Apps/xpui.spa"
         ;;
     *) exit 1 ;;
 esac`);
@@ -348,6 +350,12 @@ fi
         // Spicetify refuses every apply with this message until something removes the file.
         blockApply: message => writeFileSync(join(root, 'apply-blocked'), message),
         allowApply: () => rmSync(join(root, 'apply-blocked')),
+        // Spotify updated itself, which put its original package back.
+        updateSpotify: () => {
+            mkdirSync(join(root, 'Spotify App/Apps'), { recursive: true });
+            writeFileSync(join(root, 'Spotify App/Apps/xpui.spa'), '');
+            writeFileSync(join(root, 'apply-blocked'), 'Spotify version and backup version are mismatched.');
+        },
         startPausedInstall: (phase = 'APPLY') => spawn('bash', [installer], {
             detached: true, stdio: 'ignore', env: { ...env, [`IVL_TEST_PAUSE_${phase}`]: 'true' },
         }),
@@ -411,6 +419,21 @@ test('a redundant Unix update does not probe or stop Spotify', { skip: !canRun }
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /Already up to date/);
     assert.deepEqual(fx.readEvents(), []);
+});
+
+test('a current Unix install returns after Spotify updated itself', { skip: !canRun }, context => {
+    const fx = installerFixture(context, { installedVersion: latest, badHash: true });
+    fx.updateSpotify();
+    const result = fx.run();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /Spotify starts without it/);
+    assert.doesNotMatch(result.stdout, /Already up to date/);
+    const applied = ['probe', 'probe', `apply:${latest}`, 'auto', `apply:${latest}`];
+    assert.deepEqual(fx.readEvents(), applied);
+    assert.equal(readFileSync(join(fx.app, 'index.js'), 'utf8'), 'original app', 'nothing is downloaded');
+
+    assert.match(fx.run().stdout, /Already up to date/);
+    assert.deepEqual(fx.readEvents(), applied);
 });
 
 test('the Unix installer shows why Spicetify refuses to work before it changes anything', { skip: !canRun }, context => {

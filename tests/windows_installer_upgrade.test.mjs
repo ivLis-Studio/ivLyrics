@@ -83,6 +83,7 @@ test('Windows installation and removal validate or restore the active profile', 
     assert.match(result.stdout, /PASS forced reinstall uses the verified proxy archive/);
     assert.match(result.stdout, /PASS registered updater retains the selected profile and state paths/);
     assert.match(result.stdout, /PASS missing custom app registration repaired in place/);
+    assert.match(result.stdout, /PASS a current installation returns after an update of Spotify/);
     assert.match(result.stdout, /PASS interrupted install repair/);
     assert.match(result.stdout, /PASS fallback after GitHub asset download failure/);
     assert.match(result.stdout, /PASS a same-version mirror must match the published checksum/);

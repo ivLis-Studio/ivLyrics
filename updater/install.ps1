@@ -607,6 +607,16 @@ function Get-IvLyricsSpotifyDirectory {
     throw "Could not find Spotify.exe in the Spotify directory used by Spicetify."
 }
 
+function Test-IvLyricsSpotifyReplaced {
+    param([string]$ConfigPath)
+
+    # An update of Spotify brings back its original package. The files and the
+    # registration of ivLyrics are still in place then, but Spotify starts without it.
+    try { $spotifyDir = Get-IvLyricsSpotifyDirectory -ConfigPath $ConfigPath }
+    catch { return $false }
+    return [IO.File]::Exists((Join-Path $spotifyDir "Apps/xpui.spa"))
+}
+
 function Get-IvLyricsSpotifyArchitecture {
     param([string]$Executable)
 
@@ -1064,18 +1074,17 @@ function Invoke-IvLyricsInstallationApply {
     Write-SubStep "Spicetify applied" "success"
 }
 
-function Repair-IvLyricsRegistration {
-    param([string]$Stage, [string]$AppDir)
+function Repair-IvLyricsSetup {
+    param([string]$Stage, [string]$AppDir, [bool]$Registered)
     Stop-IvLyricsSpotify
     New-Item -ItemType Directory -Path $Stage -ErrorAction Stop | Out-Null
     try {
-        Save-IvLyricsInstallState -Stage $Stage -HadApp $true -Registered $false
-        Invoke-IvLyricsInstallationApply -Stage $Stage -Registered $false -IsUpdate $true
+        Save-IvLyricsInstallState -Stage $Stage -HadApp $true -Registered $Registered
+        Invoke-IvLyricsInstallationApply -Stage $Stage -Registered $Registered -IsUpdate $true
     }
     finally {
         Complete-IvLyricsInstallRecovery -Stage $Stage -AppDir $AppDir
     }
-    Write-SubStep "Spicetify registration repaired" "success"
 }
 
 function Install-IvLyricsApp {
@@ -1274,12 +1283,14 @@ try {
     if (-not $Force -and $installedVersion -eq $latestVersion -and
         (Test-Installation -AppDir $appDir -Version $latestVersion)) {
         Write-Host ""
-        if (Test-IvLyricsRegistered) {
+        $registered = Test-IvLyricsRegistered
+        if ($registered -and -not (Test-IvLyricsSpotifyReplaced -ConfigPath $activeConfigPath)) {
             Write-Colored "  Already up to date! (v$latestVersion)" $Colors.Success
             Write-Colored "  Use -Force to reinstall anyway." $Colors.Muted
         }
         else {
-            Repair-IvLyricsRegistration -Stage $stage -AppDir $appDir
+            Write-SubStep "ivLyrics $latestVersion is installed, but Spotify starts without it. Setting it up again..." "info"
+            Repair-IvLyricsSetup -Stage $stage -AppDir $appDir -Registered $registered
         }
         Write-SubStep "Checking updater protocol..." "info"
         if (-not (Register-IvLyricsUpdaterProtocol -AppDir $appDir)) {

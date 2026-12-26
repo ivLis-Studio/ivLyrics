@@ -152,7 +152,7 @@ These commands download and run the uninstaller from the official repository. Yo
 
 | What you see | What to check first |
 | --- | --- |
-| ivLyrics is missing from the sidebar | Reopen Spotify and run `spicetify apply`. For a manual install, check for a nested app folder. |
+| ivLyrics is missing from the sidebar | An update of Spotify can remove it. Run the installation command above again. For a manual install, run `spicetify backup apply` and check for a nested app folder. |
 | No lyrics appear | Try another song, then check enabled sources and their order in **Lyrics Providers**. Not every song has lyrics available. |
 | Translation works, but pronunciation does not | Enable **Pronunciation** for a compatible provider. Google and Bing translation do not generate it. The keyless Pronunciation Lab cannot read lyrics in some languages such as Russian or Thai, nor write pronunciation in Chinese, Cyrillic, Devanagari or Thai script; add an AI provider for those. |
 | Results are in the wrong language | Check the pronunciation / translation language in **General → Language**, then regenerate the current result. |

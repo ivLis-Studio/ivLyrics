@@ -525,6 +525,15 @@ repair_spicetify_backup() {
     fi
 }
 
+# An update of Spotify brings back its original package. The files and the
+# registration of ivLyrics are still in place then, but Spotify starts without it.
+spotify_was_replaced() {
+    local spotify_path
+    spotify_path=$(spicetify config spotify_path 2>/dev/null) || return 1
+    spotify_path=${spotify_path%$'\r'}
+    [ -n "$spotify_path" ] && [ -f "$spotify_path/Apps/xpui.spa" ]
+}
+
 apply_installation() {
     print_section "CONFIGURING"
     print_step 7 7 "Applying Spicetify configuration..." "running"
@@ -771,10 +780,11 @@ if [ "$IS_UPDATE" = true ] && [ "$CURRENT_VERSION_NORMALIZED" = "$LATEST_VERSION
     [ "$FORCE_INSTALL" = false ] && verify_installation "$TARGET_DIR/$FINAL_APP_NAME"; then
     previous_custom_apps=$(read_spicetify_apps) || exit 1
     echo ""
-    if is_ivlyrics_registered "$previous_custom_apps"; then
+    if is_ivlyrics_registered "$previous_custom_apps" && ! spotify_was_replaced; then
         echo -e "  ${GREEN}Already up to date! (v$LATEST_VERSION_NORMALIZED)${NC}"
         echo -e "  ${GRAY}Use --force to reinstall anyway.${NC}"
     else
+        print_substep "ivLyrics $LATEST_VERSION_NORMALIZED is installed, but Spotify starts without it. Setting it up again..." "info"
         close_spotify || exit 1
         begin_installation "$previous_custom_apps" || exit 1
         apply_installation "$previous_custom_apps" || exit 1

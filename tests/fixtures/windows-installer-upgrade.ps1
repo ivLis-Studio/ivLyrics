@@ -524,6 +524,16 @@ try {
     $global:ivlFixtureArtifact = $CompleteZip
     Write-Output 'PASS missing custom app registration repaired in place'
 
+    # Spotify updated itself, which put its original package back.
+    $package = Join-Path $spotifyDir 'Apps/xpui.spa'
+    New-Item -ItemType File -Path $package | Out-Null
+    $global:ivlFixtureApplyBlocked = 'Spotify version and backup version are mismatched.'
+    Invoke-Installer 0 "-c|config custom_apps|probe|-n apply|apply:$Version|-n auto|-n apply|apply:$Version|protocol"
+    Assert-Equal (Test-Path -LiteralPath $marker) $true 'A current package is applied again without a download'
+    Remove-Item -LiteralPath $package
+    Invoke-Installer 0 '-c|config custom_apps|protocol'
+    Write-Output 'PASS a current installation returns after an update of Spotify'
+
     Remove-Item -LiteralPath (Join-Path $app 'startup.js') -Force
     Invoke-Installer 0 "-c|config custom_apps|probe|-n apply|apply:$Version|protocol|launch"
     Assert-Equal (Test-Path -LiteralPath (Join-Path $app 'startup.js')) $true 'Repaired startup entry'
