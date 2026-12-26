@@ -344,6 +344,11 @@ export const createSettingsModalCss = (APP_NAME) => getSettingsSurfaceTokenCss(`
 /* ---------------------------------------------------------------- segmented */
 #${APP_NAME}-config-container .settings-seg { --count: 2; --index: 0; position: relative; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); min-width: 0; padding: 2px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line-2); isolation: isolate; }
 #${APP_NAME}-config-container .setting-row-right > .settings-seg { width: calc(var(--count) * 92px); max-width: 380px; }
+/* A label longer than its share widens the switch instead of being cut beside free space. */
+#${APP_NAME}-config-container :is(.settings-view-switch, .setting-row-right > .settings-seg) { min-width: max-content; }
+@container settings-content (max-width: 620px) {
+  #${APP_NAME}-config-container :is(.settings-view-switch, .setting-row-right > .settings-seg) { min-width: 0; }
+}
 #${APP_NAME}-config-container .settings-seg-thumb { position: absolute; z-index: 0; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--count)); transform: translateX(calc(100% * var(--index))); border-radius: var(--r-sm); background: var(--raise); box-shadow: var(--shadow-1), 0 0 0 1px var(--line-2); transition: transform var(--t) var(--ease-out); pointer-events: none; }
 #${APP_NAME}-config-container .settings-seg-thumb.is-empty { opacity: 0; }
 #${APP_NAME}-config-container .settings-seg-option { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 28px; margin: 0; padding: 3px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); font-size: 12.5px; font-weight: 500; line-height: 1.25; text-align: center; user-select: none; transition: color var(--t-fast); }
