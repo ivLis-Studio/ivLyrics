@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import syncDataCodec from '#ivlyrics/features/sync/SyncDataCodec.mjs';
+import { createSyncCreatorDraftStore } from '#ivlyrics/features/sync/createSyncCreatorDraftStore.mjs';
+import { findUnsubmittedSyncCreatorSession } from '#ivlyrics/features/sync/syncCreatorSessionRecord.mjs';
+import { useSyncCreatorSourceChange } from '#ivlyrics/features/sync/syncCreatorSourceChange.mjs';
+
+// The editor stores every lyrics version it opens. One that was only looked at
+// is a copy of the source and holds none of the user's work.
+
+const TEXT = 'AB';
+const syncData = chars => syncDataCodec.encode({ version: 5, lines: [{ start: 0, end: 1, chars }] });
+
+function createMemoryIndexedDb(records) {
+    const database = { transaction() {
+        let pending = 0;
+        const run = operation => {
+            const request = {};
+            pending++;
+            setImmediate(() => {
+                request.result = structuredClone(operation());
+                request.onsuccess?.();
+                if (--pending === 0) transaction.oncomplete?.();
+            });
+            return request;
+        };
+        const store = {
+            get: key => run(() => records.get(key)),
+            put: record => run(() => { records.set(record.draftKey, structuredClone(record)); }),
+            delete: key => run(() => { records.delete(key); }),
+            index: () => ({ getAll: trackKey => run(() => [...records.values()].filter(record => record.trackKey === trackKey)) }),
+        };
+        const transaction = { objectStore: () => store, abort() {} };
+        return transaction;
+    } };
+    return { open() {
+        const request = { result: database };
+        setImmediate(() => request.onsuccess());
+        return request;
+    } };
+}
+
+function createHarness(t) {
+    let time = 1_000;
+    t.mock.method(Date, 'now', () => (time += 10));
+    const stored = new Map();
+    const store = createSyncCreatorDraftStore({ getCodec: () => syncDataCodec, getIndexedDB: () => createMemoryIndexedDb(stored) });
+    const createRecord = (lrclibId, data, editor = {}) => {
+        const source = {
+            trackKey: 'spotify:track:fixture', provider: 'lrclib', addonId: 'lrclib', lyricsFingerprint: store.createLyricsFingerprint(TEXT),
+        };
+        const now = Date.now();
+        return {
+            ...source, recordVersion: store.RECORD_VERSION, draftKey: store.createDraftKey({ ...source, lrclibId }),
+            lrclibSource: { provider: 'lrclib', lrclibId }, lyricsText: TEXT, durationMs: 1000,
+            clientRevision: now, createdAt: now, updatedAt: now, draft: { syncData: data, editor: { currentLineIndex: 0, ...editor } },
+        };
+    };
+    const save = async (lrclibId, data, baseline = data, editor) => store.saveDraft(createRecord(lrclibId, data, editor), {
+        baselineSnapshot: { syncData: baseline, editor: { currentLineIndex: 0 } },
+    });
+    return { store, save, createRecord, versions: async () => (await store.getDraftsForTrack('spotify:track:fixture')).map(draft => draft.lrclibSource.lrclibId) };
+}
+
+test('looking at other lyrics versions does not push out the recorded one', async t => {
+    const h = createHarness(t);
+    await h.save('1000', syncData([1, 2]), null);
+    for (let id = 1001; id <= 1008; id++) await h.save(String(id), null);
+    assert.deepEqual(await h.versions(), ['1008', '1007', '1006', '1005', '1004', '1000']);
+    for (let id = 2001; id <= 2007; id++) await h.save(String(id), syncData([1, 2]), null);
+    assert.deepEqual(await h.versions(), ['2007', '2006', '2005', '2004', '2003', '2002'], 'recorded versions keep their limit');
+});
+
+test('a draft is untouched until its content differs from its source', async t => {
+    const h = createHarness(t);
+    const published = syncData([1, 2]);
+    assert.equal(h.store.isUntouchedDraft(await h.save('1', published)), true);
+    assert.equal(h.store.isUntouchedDraft(await h.save('1', published, published, { currentLineIndex: 5 })), true);
+    assert.equal(h.store.isUntouchedDraft(await h.save('1', syncData([1, 3]), published)), false);
+    assert.equal(h.store.isUntouchedDraft(await h.save('2', null, published)), false, 'cleared timing is an edit');
+    assert.equal(h.store.isUntouchedDraft(await h.save('3', null, null, { lineMetaDrafts: { 0: { speaker: 'A' } } })), false);
+    assert.equal(h.store.isUntouchedDraft(await h.store.appendCheckpoint(h.createRecord('4', published), { kind: 'manual' })), false);
+    assert.equal(h.store.isUntouchedDraft(null), false);
+});
+
+test('a newer published sync replaces the source state of an untouched copy', async t => {
+    const h = createHarness(t);
+    await h.save('1', syncData([1, 2]));
+    const refreshed = await h.save('1', syncData([5, 6]));
+    assert.deepEqual(refreshed.history.map(entry => entry.kind), ['source']);
+    assert.equal(h.store.isUntouchedDraft(refreshed), true);
+    const edited = await h.save('1', syncData([5, 7]), syncData([5, 6]));
+    assert.deepEqual(edited.history.map(entry => entry.kind), ['source', 'working']);
+    const later = await h.save('1', syncData([5, 8]), syncData([9, 9]));
+    assert.deepEqual(syncDataCodec.decode(later.history[0].snapshot.syncData).lines[0].chars, [5, 6], 'edited work keeps its source');
+});
+
+test('only edited drafts replace the published sync when the editor opens', async t => {
+    const h = createHarness(t);
+    const find = () => findUnsubmittedSyncCreatorSession({
+        store: h.store, trackKey: 'spotify:track:fixture', text: TEXT, provider: 'lrclib', addonId: 'lrclib',
+        lrclibSource: { lrclibId: '1' }, isStaleSource: () => false, validateRecord: record => record, allowUntimedExactDraft: true,
+    });
+    await h.save('1', syncData([1, 2]));
+    assert.equal(await find(), null);
+    await h.save('1', syncData([1, 3]), syncData([1, 2]));
+    assert.equal((await find()).lrclibSource.lrclibId, '1');
+});
+
+test('an untouched copy opens the song only without a connection', async t => {
+    const h = createHarness(t);
+    const applied = [];
+    const noop = () => {};
+    const editor = useSyncCreatorSourceChange({
+        react: { useCallback: callback => callback, useMemo: create => create(), useRef: current => ({ current }) },
+        track: { sessionTrackKey: 'spotify:track:fixture' },
+        lrclib: { lrclibCandidates: [], lrclibIdInputEditedRef: { current: false }, searchRequests: { cancel: noop }, setIsLoadingLrclibId: noop },
+        editor: { setIsLoading: noop },
+        session: {
+            scoreInputRef: { current: null }, scorePendingEffectsRef: { current: null }, sessionEditorRevisionRef: { current: 0 },
+            beginDraftSourceChange: () => 1, isCurrentSyncCreatorSourceChange: () => true,
+            syncCreatorDraftStore: h.store, announceRecoveredSession: noop,
+            applySyncCreatorSessionRecord: (record, { validateOnly }) => {
+                if (!validateOnly) applied.push(record.lrclibSource.lrclibId);
+                return record;
+            },
+        },
+        services: {},
+    });
+    const recover = editor.captureOfflineDraftRecovery(editor.beginSyncCreatorSourceChange());
+    await h.save('1000', syncData([1, 2]), null);
+    await h.save('1001', null);
+    await recover();
+    assert.deepEqual(applied, ['1000'], 'the recorded version opens although another one was viewed later');
+    await h.store.deleteDraft(h.createRecord('1000').draftKey);
+    assert.equal(await recover(), null);
+    await recover({ includeUntouched: true });
+    assert.deepEqual(applied, ['1000', '1001']);
+});

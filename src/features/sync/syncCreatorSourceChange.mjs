@@ -65,12 +65,15 @@ export function useSyncCreatorSourceChange({
 
 	const captureOfflineDraftRecovery = (sourceChangeRequestId) => {
 		const ownsLoad = () => ownsSourceDraft(sourceChangeRequestId);
-		return async () => {
+		// A version that was only looked at is no work to return to. Without a
+		// connection it still opens the song.
+		return async ({ includeUntouched = false } = {}) => {
 			if (!ownsLoad() || !syncCreatorDraftStore || !sessionTrackKey) return null;
 			try {
 				const records = await (readTrackDrafts ? readTrackDrafts(sessionTrackKey) : syncCreatorDraftStore.getDraftsForTrack(sessionTrackKey));
 				if (!ownsLoad()) return null;
-				const record = findRecoverableSyncCreatorSession(records, {
+				const drafts = includeUntouched ? records : records?.filter(draft => !syncCreatorDraftStore.isUntouchedDraft?.(draft));
+				const record = findRecoverableSyncCreatorSession(drafts, {
 					store: syncCreatorDraftStore,
 					validateRecord: candidate => applySyncCreatorSessionRecord(candidate, { validateOnly: true }),
 				});

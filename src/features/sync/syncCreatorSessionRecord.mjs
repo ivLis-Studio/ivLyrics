@@ -132,7 +132,8 @@ export async function findUnsubmittedSyncCreatorSession({
   const hasTiming = record => record?.draft?.syncData?.lines?.length > 0;
   const validate = (record, allowUntimed = false) => {
     if (!record || String(record.lrclibSource?.lrclibId ?? '') !== sourceId
-      || normalizeSyncCreatorLrclibText(record.lyricsText) !== currentText) return null;
+      || normalizeSyncCreatorLrclibText(record.lyricsText) !== currentText
+      || store.isUntouchedDraft?.(record)) return null;
     try {
       const validated = validateRecord(record);
       return hasTiming(validated) || (allowUntimed && validated?.draft) ? validated : null;

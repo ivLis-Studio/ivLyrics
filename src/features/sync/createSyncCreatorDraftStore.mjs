@@ -18,7 +18,7 @@ export function createSyncCreatorDraftStore({
     cloneValue, createLyricsFingerprint, normalizeTrackKey, createDraftKey,
     createCharacterPronunciationCacheKey, normalizeCharacterPronunciationResult, normalizeCharacterPronunciationRecord,
     normalizeDraft, normalizeRecord, decodeStoredRecord, packStoredRecord, unpackStoredRecord,
-    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord, hasSameWork,
+    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord, hasSameWork, isUntouchedDraft,
   } = createSyncCreatorDraftRecords({ getStructuredClone, getCodec });
 
   let databasePromise = null;
@@ -258,7 +258,8 @@ export function createSyncCreatorDraftStore({
         const drafts = (Array.isArray(readRequest.result) ? readRequest.result : [])
           .map(decodeStoredRecord)
           .filter(Boolean)
-          .sort((left, right) => right.updatedAt - left.updatedAt);
+          .map((record) => ({ draftKey: record.draftKey, updatedAt: record.updatedAt, untouched: isUntouchedDraft(record) }))
+          .sort((left, right) => left.untouched - right.untouched || right.updatedAt - left.updatedAt);
         drafts
           .filter((record) => record.draftKey !== protectedDraftKey)
           .slice(Math.max(0, MAX_TRACK_DRAFTS - 1))
@@ -357,6 +358,7 @@ export function createSyncCreatorDraftStore({
     normalizeRecord,
     getDraft,
     isDraftSaved,
+    isUntouchedDraft,
     getDraftsForTrack,
     getLatestDraftForTrack,
     getCharacterPronunciationCache,

@@ -329,6 +329,11 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     return JSON.stringify({ ...snapshot, editor });
   };
   const hasSameWork = (left, right) => historyContent(left) === historyContent(right);
+  // A lyrics version that was only looked at still equals its source state.
+  const isUntouchedDraft = (record) => (
+    record?.history?.length === 1 && record.history[0].kind === "source"
+      && hasSameWork(record.history[0].snapshot, record.draft)
+  );
 
   const createCheckpointId = (kind = "state") => (
     `${Date.now().toString(36)}-${String(kind || "state")}-${Math.random().toString(36).slice(2, 8)}`
@@ -362,8 +367,10 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
   const mergeAutosaveRecord = (existing, incoming, baselineSnapshot) => {
     if (existing && incoming.clientRevision <= existing.clientRevision) return existing;
     const createdAt = existing?.createdAt || incoming.createdAt;
-    let history = existing?.history?.map(cloneValue) || [];
-    let historyCursorId = existing?.historyCursorId || "";
+    // The source state may have changed on the server since it was looked at.
+    const previous = baselineSnapshot && isUntouchedDraft(existing) ? null : existing;
+    let history = previous?.history?.map(cloneValue) || [];
+    let historyCursorId = previous?.historyCursorId || "";
 
     if (history.length === 0) {
       const baseline = normalizeDraft(baselineSnapshot) || incoming.draft;
@@ -474,6 +481,6 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     cloneValue, createLyricsFingerprint, normalizeTrackKey, createDraftKey,
     createCharacterPronunciationCacheKey, normalizeCharacterPronunciationResult, normalizeCharacterPronunciationRecord,
     normalizeDraft, normalizeRecord, decodeStoredRecord, packStoredRecord, unpackStoredRecord,
-    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord, hasSameWork,
+    mergeAutosaveRecord, mergeCheckpointRecord, mergeRestoredRecord, hasSameWork, isUntouchedDraft,
   };
 }

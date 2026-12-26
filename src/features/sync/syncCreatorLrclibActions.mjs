@@ -365,7 +365,7 @@ export function useSyncCreatorLrclibActions({
 		}
 
 		if (loadError) {
-			const restored = !restoreDraft && await recoverDraft?.();
+			const restored = await recoverDraft?.({ includeUntouched: true });
 			if (!isCurrentSyncCreatorSourceChange(sourceChangeRequestId)) return;
 			if (restored) return;
 			setError(loadError);
