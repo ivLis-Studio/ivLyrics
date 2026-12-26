@@ -73,17 +73,24 @@ export function createPollinationsConnection({ baseUrl, getSetting, setSetting, 
     }
 
     async function pollDeviceToken(deviceCode) {
-        const response = await getAiRequest()(`${AUTH_BASE_URL}/api/device/token`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ device_code: deviceCode })
-        });
+        let response;
+        try {
+            response = await getAiRequest()(`${AUTH_BASE_URL}/api/device/token`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ device_code: deviceCode })
+            });
+        } catch {
+            // The user is still signing in. Ask again after a lost connection.
+            return { pending: true };
+        }
 
         const data = await response.json().catch(() => ({}));
 
         if (data.error === 'authorization_pending' || data.error === 'slow_down') {
             return { pending: true, slowDown: data.error === 'slow_down' };
         }
+        if (response.status === 429 || response.status >= 500) return { pending: true, slowDown: true };
 
         if (!response.ok || data.error) {
             throw new Error(`[Pollinations.ai] ${data.error_description || data.error || data.message || `HTTP ${response.status}`}`);

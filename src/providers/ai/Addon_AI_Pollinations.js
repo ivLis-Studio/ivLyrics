@@ -298,7 +298,7 @@ export default function initializePollinationsAddon(services = createBuiltinAiPr
                         } catch (e) { }
 
                         const device = await requestDeviceCode();
-                        const pollInterval = Math.max(
+                        let pollInterval = Math.max(
                             DEVICE_POLL_INTERVAL_MS,
                             Number(device.interval || 0) * 1000
                         );
@@ -316,6 +316,7 @@ export default function initializePollinationsAddon(services = createBuiltinAiPr
                         while (Date.now() < expiresAt) {
                             await new Promise(resolve => setTimeout(resolve, pollInterval));
                             const tokenData = await pollDeviceToken(device.device_code);
+                            if (tokenData.slowDown) pollInterval += DEVICE_POLL_INTERVAL_MS;
                             if (tokenData.pending) continue;
 
                             storePollinationsAccessToken(tokenData.access_token);
