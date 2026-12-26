@@ -10,6 +10,7 @@ export function createWordSupplementBatcher({ getGeneration, emit, logger, sched
 	const aiBreaker = { failures: 0, cooldownUntil: 0, lastError: "" };
 	const batchQueues = new Map();
 	const activeBatches = new Set();
+	const repairs = new Set();
 	const isAiCoolingDown = () => Date.now() < aiBreaker.cooldownUntil;
 
 	const resetBreaker = () => {
@@ -21,7 +22,8 @@ export function createWordSupplementBatcher({ getGeneration, emit, logger, sched
 		aiBreaker.failures += 1;
 		aiBreaker.lastError = String(error?.message || error || "").slice(0, 200);
 		logger.warn("[ivLyrics] Word " + label + " failed:", error?.message || error);
-		if (aiBreaker.failures >= AI_BREAKER_THRESHOLD && !aiBreaker.cooldownUntil) {
+		// After a pause, one more failure is enough to pause again.
+		if (aiBreaker.failures >= AI_BREAKER_THRESHOLD && !isAiCoolingDown()) {
 			aiBreaker.cooldownUntil = Date.now() + AI_BREAKER_COOLDOWN_MS;
 			logger.warn("[ivLyrics] Word supplements paused for 120s after repeated AI failures.");
 		}
@@ -47,6 +49,19 @@ export function createWordSupplementBatcher({ getGeneration, emit, logger, sched
 		batchQueues.delete(key);
 		if (queue.timer !== null) cancelTimer(queue.timer);
 	};
+
+	// A provider that is down fails every line, so the first lines decide
+	// whether the others are worth a request each.
+	async function repairLines(trackId, items, retry) {
+		const repair = { trackId, items };
+		repairs.add(repair);
+		await Promise.all(items.slice(0, AI_BREAKER_THRESHOLD).map(retry));
+		if (!repairs.delete(repair)) return;
+		items.slice(AI_BREAKER_THRESHOLD).forEach((item, index) => {
+			if (isAiCoolingDown()) item.resolve(null);
+			else void retry(item, index + AI_BREAKER_THRESHOLD);
+		});
+	}
 
 	async function flushWordBatch(batchKey, queue) {
 		if (batchQueues.get(batchKey) !== queue) return;
@@ -91,13 +106,11 @@ export function createWordSupplementBatcher({ getGeneration, emit, logger, sched
 			if (items.length > 1) {
 				// A malformed model response can affect the batch count.
 				logger.warn("[ivLyrics] Word batch failed; retrying " + remaining.length + " lines individually.", error?.message || error);
-				remaining.forEach((item, index) => {
-					enqueueWordBatch({
-						kind, generation, trackId,
-						batchKey: batchKey + "::line" + index,
-						words: item.words, lineText: item.lineText, run: queue.run, isWanted: item.isWanted,
-					}).then(item.resolve);
-				});
+				void repairLines(trackId, remaining, (item, index) => enqueueWordBatch({
+					kind, generation, trackId,
+					batchKey: batchKey + "::line" + index,
+					words: item.words, lineText: item.lineText, run: queue.run, isWanted: item.isWanted,
+				}).then(item.resolve));
 			} else {
 				noteAiFailure(kind, error);
 				resolveEmpty(remaining);
@@ -135,6 +148,11 @@ export function createWordSupplementBatcher({ getGeneration, emit, logger, sched
 	}
 
 	function clear(trackId) {
+		for (const repair of repairs) {
+			if (trackId && repair.trackId !== trackId) continue;
+			repairs.delete(repair);
+			resolveEmpty(repair.items);
+		}
 		for (const [key, queue] of batchQueues) {
 			if (trackId && queue.trackId !== trackId) continue;
 			removeQueued(key, queue);
