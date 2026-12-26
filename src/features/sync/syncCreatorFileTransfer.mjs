@@ -4,6 +4,7 @@ import {
 	SYNC_CREATOR_SOURCE_ADDON_ID, doesSyncCreatorLrclibSourceMatchShape, getSyncCreatorLrclibTextShape,
 	hasExactSyncCreatorLineShape, isCompleteSyncCreatorLrclibSource,
 } from './lrclibSyncSource.mjs';
+import { createSyncCreatorLyricDocument } from './syncCreatorLyricText.mjs';
 import { sanitizeSyncCreatorLastCharEnds } from './timingValidation.mjs';
 
 export const canExportSyncCreatorForLocalTrack = trackIdentity.isSpotifyTrackUri;
@@ -185,8 +186,11 @@ async function prepareSyncCreatorFileImport(data, {
 	const sanitized = timing.sanitize(data, target.lyricsChars);
 	timing.validate(sanitized);
 	// Older exports do not name their lyrics. Only their rows can tell.
-	if (!isCompleteSyncCreatorLrclibSource(source)
-		&& !coversWholeLyricRows(sanitized.lines, currentShape.lineCharCounts) && !confirmOtherLyrics()) return null;
+	// The editor counts spaces around a row, which the LRCLIB shape leaves out.
+	const fitsRows = () => [
+		currentShape.lineCharCounts, createSyncCreatorLyricDocument(lyricsText).lineChars.map(chars => chars.length),
+	].some(counts => coversWholeLyricRows(sanitized.lines, counts));
+	if (!isCompleteSyncCreatorLrclibSource(source) && !fitsRows() && !confirmOtherLyrics()) return null;
 	const imported = { ...sanitized };
 	if (lrclibSource) imported.source = lrclibSource;
 	else delete imported.source;

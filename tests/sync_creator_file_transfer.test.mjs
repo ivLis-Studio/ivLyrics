@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createSyncCreatorImportPicker, exportSyncCreatorFile } from '#ivlyrics/features/sync/syncCreatorFileTransfer.mjs';
 import { createSyncCreatorEditorLifetime } from '#ivlyrics/features/sync/syncCreatorEditorLifetime.mjs';
 import { buildLrclibSyncSource } from '#ivlyrics/features/sync/syncCreatorLrclibLyrics.mjs';
+import { createSyncCreatorLyricDocument } from '#ivlyrics/features/sync/syncCreatorLyricText.mjs';
 
 function exportFixture({ requestTarget, writeFile, saveWork, isDraftCurrent } = {}) {
 	const calls = [];
@@ -261,6 +262,14 @@ test('a file without its lyrics source asks first when its rows do not fit the s
 	await importRows([row(0, 4)]);
 	assert.equal(h.applied.length, 4);
 	assert.deepEqual(h.errors, []);
+});
+test('a file exported from rows with spaces around them fits the same song', async () => {
+	const h = fixture();
+	const lyricsText = 'abc \n\u3000defgh\nij';
+	const { lineCharOffsets, getLineEndAtIndex } = createSyncCreatorLyricDocument(lyricsText);
+	const rows = lineCharOffsets.map((start, index) => ({ start, end: getLineEndAtIndex(index), chars: [] }));
+	await h.choose({ lyricsText, confirmOtherLyrics: assert.fail })(async () => JSON.stringify({ version: 5, lines: rows }));
+	assert.deepEqual([h.applied.length, h.errors], [1, []]);
 });
 test('a file beyond the size of any saved sync is refused before it is processed', async t => {
 	t.mock.method(console, 'error', () => {});
