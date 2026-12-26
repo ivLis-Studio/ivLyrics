@@ -111,7 +111,7 @@ test('preserving supplements reuses an unchanged presentation and only copies th
 // payload at the transport queue boundary; transport retry policy has its own tests.
 const load = ({ globalFallback = false, holdTranslation = null, withKaraoke = false, trackLanguageOverride = null, latinReading = 'herro\nwarudo' } = {}) => {
 	const packets = [];
-	const timers = new Map(), values = new Map();
+	const timers = new Map(), values = new Map([['ivLyrics:visual:lyrics-helper-enabled', 'true']]);
 	let timerId = 0, translationCalls = 0, providerCalls = 0;
 	let translationStyle = 'natural';
 	const readVisual = key => values.get(`ivLyrics:visual:${key}`);

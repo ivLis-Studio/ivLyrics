@@ -41,7 +41,7 @@ const presentation = freeze({ provider: 'fixture', displayMode1: 'romaji', displ
 // Use the shipping sender, queue, mapping and worker callback. Only browser
 // surfaces, timers and HTTP responses are controlled, as in lifecycle tests.
 function load({ persisted = false, initialValues = [] } = {}) {
-	const values = new Map(initialValues), timers = new Map(), workers = [], requests = [];
+	const values = new Map([['ivLyrics:visual:lyrics-helper-enabled', 'true'], ...initialValues]), timers = new Map(), workers = [], requests = [];
 	let nextId = 0;
 	let djNarration = false;
 	let transport = () => ({ ok: true, text: async () => '' });

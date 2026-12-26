@@ -26,7 +26,7 @@ const sharedMethods = ['teardownOffsetListener', 'stopProgressSync', 'scheduleCo
 const serial = value => JSON.parse(JSON.stringify(value));
 
 function load(text) {
-  const trace = [], timers = new Map(), workers = [], values = new Map(), pendingFetches = [];
+  const trace = [], timers = new Map(), workers = [], values = new Map([['ivLyrics:visual:lyrics-helper-enabled', 'true']]), pendingFetches = [];
   const clock = {now: 1_000_000};
   let nextId = 0, removePlayerThrows = false, playbackUri;
   const surface = name => {
@@ -145,6 +145,20 @@ test('overlay/helper lifecycle isolates enable, duplicate init, disable, songcha
       !(target === 'player' && event === 'onseek' && (action === 'add' || action === 'remove')));
     assert.deepEqual(actual, lifecycle(baseline));
   }
+});
+
+test('the helper feed stays off until its switch is turned on', () => {
+  const h = load(source), {helper} = h;
+  h.values.delete('ivLyrics:visual:lyrics-helper-enabled');
+  helper.init();
+  assert.equal(helper.enabled, false);
+  assert.deepEqual(h.state().timers, []);
+  assert.ok(!h.trace.some(([name]) => name === 'fetch'), 'a helper that serves videos is not contacted for lyrics');
+  helper.isConnected = true;
+  assert.equal(h.workers.length, 0);
+  helper.isConnected = false;
+  helper.enabled = true;
+  assert.equal(h.player.counts().songchange, 1);
 });
 
 test('connection loss stops only its worker and reconnect resumes exactly once', () => {

@@ -299,7 +299,7 @@ export function createOverlaySenders({
         },
         enabled: {
             get() {
-                return readSetting('ivLyrics:visual:lyrics-helper-enabled') !== 'false';
+                return readSetting('ivLyrics:visual:lyrics-helper-enabled') === 'true';
             },
             set(value) {
                 writeSetting('ivLyrics:visual:lyrics-helper-enabled', value ? 'true' : 'false');
