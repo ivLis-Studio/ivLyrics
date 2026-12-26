@@ -665,6 +665,14 @@
   animation-delay: calc(var(--ivlyrics-range-index, 0) * -70ms);
 }
 
+/* A paused song holds its text effects where they are, like the icon of a
+   break. Glow alone kept most of a processor core busy during the pause. */
+.lyrics-lyricsContainer-LyricsContainer.playback-paused .lyrics-karaoke-line.is-effect-live,
+.lyrics-lyricsContainer-LyricsContainer.playback-paused .lyrics-karaoke-line.is-effect-live
+  :is(.lyrics-karaoke-char, .lyrics-karaoke-text-run-segment, .ivlyrics-karaoke-range-style) {
+  animation-play-state: paused;
+}
+
 /* Shadow-based word effects animate text-shadow on the range wrapper, but the
    glyphs inside it reset text-shadow to none (they normally inherit the row's
    shadow through a filter instead). Without this hand-off the effect's glow
