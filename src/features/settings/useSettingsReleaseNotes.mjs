@@ -23,9 +23,22 @@ function renderSettingsReleaseMarkdown(markdown, renderMarkdown) {
 }
 
 export function useSettingsReleaseNotes(react, {
-  activeTab, uiTheme, findContainer, request, translate, escapeHtml, escapeAttribute, sanitizeHttpUrl,
+  activeTab, uiTheme, findContainer, request, translate, readLanguage, escapeHtml, escapeAttribute, sanitizeHttpUrl,
   renderMarkdown, schedule, cancel, reportError,
 }) {
+  // GitHub allows few requests without an account, so one answer serves the
+  // settings window until it closes.
+  const latestRelease = react.useRef(null);
+  const loadLatestRelease = () => {
+    latestRelease.current ??= request("https://api.github.com/repos/ivLis-Studio/ivLyrics/releases/latest").then(response => {
+      if (!response.ok) throw new Error("Failed to fetch release notes");
+      return response.json();
+    }).catch(error => {
+      latestRelease.current = null;
+      throw error;
+    });
+    return latestRelease.current;
+  };
   react.useEffect(() => {
     if (activeTab !== "about") return;
     let disposed = false;
@@ -35,19 +48,11 @@ export function useSettingsReleaseNotes(react, {
       if (!container || disposed) return;
 
       try {
-        const response = await request(
-          "https://api.github.com/repos/ivLis-Studio/ivLyrics/releases/latest"
-        );
-
-        if (!response.ok) {
-          throw new Error("Failed to fetch release notes");
-        }
-
-        const data = await response.json();
+        const data = await loadLatestRelease();
         if (disposed) return;
         const version = escapeHtml(data.tag_name || "Unknown");
         const publishedDate = escapeHtml(data.published_at
-          ? new Date(data.published_at).toLocaleDateString("ko-KR", {
+          ? new Date(data.published_at).toLocaleDateString(readLanguage(), {
             year: "numeric",
             month: "long",
             day: "numeric",

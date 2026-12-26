@@ -799,6 +799,7 @@ export function createSettingsPage({
       findContainer: () => document.getElementById("patch-notes-container"),
       request: (...args) => fetch(...args),
       translate: (key) => I18n.t(key),
+      readLanguage: () => I18n.getCurrentLanguage(),
       escapeHtml: (value) => Utils.escapeHtml(value),
       escapeAttribute: (value) => Utils.escapeAttribute(value),
       sanitizeHttpUrl: (url) => Utils.sanitizeHttpUrl(url),
