@@ -31,7 +31,11 @@ export const renderSyncCreatorProgressPanel = ({
 				color: '#fff',
 				boxShadow: 'none'
 			},
-			onClick: () => toggleMode('record')
+			onClick: (event) => {
+				// Enter finishes a line. A button clicked with the mouse would keep it to itself.
+				if (event?.detail > 0) event.currentTarget.blur?.();
+				toggleMode('record');
+			}
 		}, mode === 'record' ? i18n.t('syncCreator.stopRecord') : i18n.t('syncCreator.recordMode')),
 		react.createElement('button', {
 			style: {

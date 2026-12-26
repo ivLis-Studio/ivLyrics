@@ -46,6 +46,8 @@ export function bindSyncCreatorRecordingShortcuts({
 	debug = () => {},
 }) {
 	let heldKey = null;
+	// A key that is still held when its line ends must not go on into the next one.
+	let spentKey = null;
 	const stopDrag = () => stopSyncCreatorKeyboardDrag(keyboardDragRef, cancelInterval);
 	const releaseHold = () => {
 		heldKey = null;
@@ -91,7 +93,7 @@ export function bindSyncCreatorRecordingShortcuts({
 
 		if (action === 'lastCharEnd') {
 			consume(event);
-			editLastCharacterEnd();
+			if (!event.repeat) editLastCharacterEnd();
 			return;
 		}
 
@@ -108,7 +110,9 @@ export function bindSyncCreatorRecordingShortcuts({
 			case 'wordForward':
 			case 'syllable':
 				consume(event);
+				if (event.repeat && spentKey === key) return;
 				recorder.advance(action === 'charForward' ? 'character' : action === 'wordForward' ? 'word' : 'syllable', autoAdvanceBoundaries);
+				spentKey = recorder.canFinish() ? null : key;
 				return;
 			case 'charBack':
 				consume(event);
@@ -126,13 +130,16 @@ export function bindSyncCreatorRecordingShortcuts({
 			if (recorder.canFinish()) {
 				consume(event);
 				recorder.finish();
+			} else if (event.repeat) {
+				// The first press finished the line. Holding it must not press the focused button.
+				consume(event);
 			}
 		} else if (key === 'backspace') {
 			consume(event);
 			recorder.cancelRecording();
 		} else if (key === 'space') {
 			consume(event);
-			togglePlayback(getPlayer());
+			if (!event.repeat) togglePlayback(getPlayer());
 		}
 	}
 
