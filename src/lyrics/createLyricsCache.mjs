@@ -10,7 +10,7 @@ import {
 } from './lyricsCacheDatabase.mjs';
 import {
     clearLyricsCacheStores, countLyricsCacheRecords, deleteLyricsCacheTrack, deleteLyricsCacheTranslations,
-    enforceLyricsCacheSizeLimit, removeExpiredLyricsCacheRecords,
+    enforceLyricsCacheSizeLimit, removeExpiredLyricsCacheRecords, removeLyricsCacheRecordsBefore,
 } from './lyricsCacheMaintenance.mjs';
 
 async function readUnexpiredRecord(cache, db, storeName, key, expiryType) {
@@ -120,8 +120,8 @@ export function createLyricsCache({
         _dbPromise: null,
         _sizeEnforcementTimer: null,
         // Upper bound of the bytes held on this connection: measured by a full
-        // scan, then raised by every write. Deletes only lower the real total,
-        // so it is never below it. null until a scan has measured the cache.
+        // scan or by the disk usage, then raised by every write. Deletes only
+        // lower the real total, so it is never below it. null until then.
         _sizeEstimate: null,
         // Running scans, each with the bytes written that it may not have seen.
         _sizeScans: null,
@@ -225,8 +225,20 @@ export function createLyricsCache({
         },
 
         async _enforceSizeLimit() {
+            if (this._canReadDiskUsage() && await this._measureDiskUsage() !== null) return;
             await this._measureCache(db => enforceLyricsCacheSizeLimit(
                 db, this.MAX_TOTAL_BYTES, record => this._withSize(record).sizeBytes));
+        },
+
+        _canReadDiskUsage: () => typeof getPersistentStorage?.()?.estimate === 'function',
+
+        // The browser reports what the whole origin occupies on disk without
+        // reading a record. Records are compressed there, so the bound allows
+        // for eight times as much. Returns null when that is near the limit
+        // or unknown, and only then do the records have to be read.
+        async _measureDiskUsage() {
+            const usage = await getPersistentStorage().estimate().then(estimate => estimate?.usage, () => 0);
+            return usage > 0 && usage * 8 <= this.MAX_TOTAL_BYTES ? this._measureCache(() => usage * 8) : null;
         },
 
         _isExpired(cachedAt, type) {
@@ -505,6 +517,13 @@ export function createLyricsCache({
 
         async cleanup() {
             try {
+                if (this._canReadDiskUsage() && await this._measureDiskUsage() !== null) {
+                    const shortestExpiryMs = Math.min(...Object.values(this.EXPIRY)) * 24 * 60 * 60 * 1000;
+                    await removeLyricsCacheRecordsBefore(await this._openDB(), getKeyRange().upperBound(Date.now() - shortestExpiryMs),
+                        (cachedAt, type) => this._isExpired(cachedAt, type));
+                    debug('[LyricsCache] Cleanup completed');
+                    return;
+                }
                 // The expiry pass already reads every record, so it measures
                 // them too. The eviction scan, a second read of everything,
                 // only runs when that total could be over the limit.

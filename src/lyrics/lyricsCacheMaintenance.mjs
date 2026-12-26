@@ -94,6 +94,19 @@ function expiryType(storeName, record) {
 
 const measuredSize = (record, measure) => Number(record.sizeBytes) > 0 ? Number(record.sizeBytes) : measure(record);
 
+const canExpire = cursor => cursor.primaryKey !== DATABASE_BACKUP_RECEIPT_KEY && cursor.value.type !== PROTECTED_TRANSLATION_EDITS;
+
+// Reads only the records that are old enough to have expired.
+export async function removeLyricsCacheRecordsBefore(db, oldRange, isExpired) {
+    for (const name of presentStores(db)) {
+        await writeLyricsCacheTransaction(db, name, tx => {
+            visitLyricsCacheRecords(tx.objectStore(name).index('cachedAt'), oldRange, cursor => {
+                if (canExpire(cursor) && isExpired(cursor.value.cachedAt, expiryType(name, cursor.value))) cursor.delete();
+            });
+        });
+    }
+}
+
 // With measure, also returns the bytes of the records it keeps, so the same
 // pass can stand in for a size scan.
 export async function removeExpiredLyricsCacheRecords(db, isExpired, measure = null) {
