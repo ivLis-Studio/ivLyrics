@@ -237,7 +237,7 @@ test("turning off video preload ignores the pending video response", async () =>
     assert.deepEqual(calls.downloads, []);
 });
 
-async function runVideoResponse(data, cacheMode = "ready") {
+async function runVideoResponse(data, cacheMode = "ready", isrc = NEXT_ISRC) {
     const calls = { writes: [], shown: [], errors: [] };
     const normalizeSyncDataIsrc = value => value || "";
     const cache = {
@@ -249,7 +249,7 @@ async function runVideoResponse(data, cacheMode = "ready") {
         readPlayerItem: playingItem,
         readVisualSettings: () => ({}),
         readSpotifyData: () => ({ name: "goosebumps", artists: ["Travis Scott"], duration_ms: 243_000 }),
-        readSyncDataService: () => ({ normalizeSyncDataIsrc, resolveTrackIsrc: async () => NEXT_ISRC }),
+        readSyncDataService: () => ({ normalizeSyncDataIsrc, resolveTrackIsrc: async () => isrc }),
         readApiTracker: () => null,
         extractTrackId: () => NEXT_ID,
         selectedVideoStore: { getSelectedVideo: async () => null },
@@ -350,6 +350,11 @@ test("video playback starts with an unavailable cache and uses it if startup com
     assert.deepEqual(withoutCache, { shown: ["video-id"], errors: [], writes: [] });
     const lateCache = await runVideoResponse(response, "during-request");
     assert.deepEqual(lateCache, { shown: ["video-id"], errors: [], writes: [[NEXT_ID, NEXT_ISRC, "video-id"]] });
+});
+
+test("a song without a known recording reports in the language of the app", async () => {
+    const calls = await runVideoResponse({ success: true, data: arabicPick }, "ready", "");
+    assert.deepEqual(calls, { writes: [], shown: [null], errors: ["videoBackground.notFound"] });
 });
 
 function playbackLookup({ request = () => { throw new Error("unexpected background request"); }, ...overrides } = {}, isCurrent = () => true) {

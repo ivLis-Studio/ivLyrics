@@ -183,7 +183,7 @@ export function createCommunityVideoService({
         const identity = await this.getCommunityVideoIdentity(trackUri);
         signal?.throwIfAborted();
         if (!identity) {
-          throw new Error("이 곡의 ISRC를 확인할 수 없어 커뮤니티 영상을 등록할 수 없습니다.");
+          throw new Error(translate("communityVideo.submitError"));
         }
 
         await requireDiscordAuth(
