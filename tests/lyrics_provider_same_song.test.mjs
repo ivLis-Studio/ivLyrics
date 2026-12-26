@@ -96,7 +96,7 @@ async function lrclibLyrics(searchResults) {
     };
     const stored = new Map();
     const context = vm.createContext({
-        window, fetch, URL, URLSearchParams, Headers, AbortController, Response, setTimeout, clearTimeout,
+        window, fetch, URL, URLSearchParams, Headers, AbortController, AbortSignal, Response, setTimeout, clearTimeout,
         performance: { now: () => Date.now() },
         console: { log() { }, info() { }, warn() { }, error() { } },
         Spicetify: {

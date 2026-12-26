@@ -14,7 +14,7 @@ const liveResponse = (name) => Response.json({ data: {
     contributors: [{ name, spotifyUserId: name, syncType: "word", syncPoints: 5 }],
 } });
 
-function serviceHarness() {
+function serviceHarness({ request } = {}) {
     let clock = 0;
     const requests = [], warnings = [];
     const service = createSyncDataService({
@@ -22,7 +22,7 @@ function serviceHarness() {
         getPlayer: () => null,
         getSpotifyTrackData: () => null,
         getStorage: () => null,
-        request: (url, options) => new Promise(resolve => requests.push({ url: new URL(url), options, resolve })),
+        request: request ?? ((url, options) => new Promise(resolve => requests.push({ url: new URL(url), options, resolve }))),
         schedule() {},
         reportWarning: (...args) => warnings.push(args),
         debug() {},
@@ -91,6 +91,26 @@ test("clearing one ISRC invalidates its running request without displacing the r
     const current = await replacement;
     assert.strictEqual(await joined, current);
     assert.equal(current.contributors[0].name, "New author");
+});
+
+test("a sync request without an answer ends after 15 seconds and can be asked again", async t => {
+    const deadlines = [];
+    t.mock.method(AbortSignal, "timeout", delay => {
+        const controller = new AbortController();
+        deadlines.push({ delay, expire: () => controller.abort(new DOMException("Timed out", "TimeoutError")) });
+        return controller.signal;
+    });
+    const h = serviceHarness({ request: (_url, { signal }) => new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }) });
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        const pending = h.read(true);
+        await flush();
+        assert.equal(deadlines.length, attempt);
+        assert.equal(deadlines.at(-1).delay, 15_000);
+        deadlines.at(-1).expire();
+        assert.equal(await pending, null);
+    }
 });
 
 test("Spotify ISRC resolution joins concurrent metadata requests and caches only their success", async () => {

@@ -55,10 +55,10 @@ export function createLrclibReadTransport({ request, readProxyTemplate, readClie
         const callerSignal = options.signal;
         if (callerSignal?.aborted) return null;
 
-        const controller = new AbortController();
-        const signal = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal;
         const boundedTimeout = Number.isFinite(timeoutMs) ? Math.max(1, Math.min(timeoutMs, 35000)) : 35000;
-        const id = setTimeout(() => controller.abort(), boundedTimeout);
+        // Stays attached to the response, so a body that stalls ends as well.
+        const deadline = AbortSignal.timeout(boundedTimeout);
+        const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
         // LRCLIB requires client identification. X-User-Agent triggers preflight,
         // so keep that public header and relay network/CORS failures below.
         // Never forward Authorization, cookies, or other caller headers.
@@ -93,8 +93,6 @@ export function createLrclibReadTransport({ request, readProxyTemplate, readClie
         } catch (error) {
             debug(`[LR-DEBUG] LRCLIB CORS retry failed: ${error?.message || error}`);
             return null;
-        } finally {
-            clearTimeout(id);
         }
     }
 

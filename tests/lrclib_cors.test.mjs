@@ -32,6 +32,7 @@ const candidate = {
 function setup(responder, { localStorage, syncData, managerReady = true, storedValues = [] } = {}) {
     const requests = [];
     const timers = new Map();
+    const deadlines = new Map();
     const stored = new Map(storedValues);
     let now = 0;
     let nextTimer = 0;
@@ -54,7 +55,12 @@ function setup(responder, { localStorage, syncData, managerReady = true, storedV
             Config: { version: 'test' },
             LocalStorage: { get: key => stored.get(key) ?? null, set: (key, value) => stored.set(key, value) }
         },
-        URL, URLSearchParams, Headers, AbortController, AbortSignal, performance,
+        URL, URLSearchParams, Headers, AbortController, performance,
+        AbortSignal: { any: signals => AbortSignal.any(signals), timeout(delay) {
+            const controller = new AbortController();
+            deadlines.set(controller, now + delay);
+            return controller.signal;
+        } },
         setTimeout(callback, delay) {
             const id = ++nextTimer;
             timers.set(id, { callback, deadline: now + delay });
@@ -65,7 +71,7 @@ function setup(responder, { localStorage, syncData, managerReady = true, storedV
     vm.runInContext(addonSource, context);
     return {
         get addon() { return addon || window.LyricsAddonManager?.getAddon?.('lrclib'); },
-        window, requests, timers, fetch: window.IvLyricsLrclibTransport.fetch, fetchCandidate: window.fetchCandidateById,
+        window, requests, timers, deadlines, fetch: window.IvLyricsLrclibTransport.fetch, fetchCandidate: window.fetchCandidateById,
         loadManager() {
             window.initializeFixtureLyricsManager();
             return window.LyricsAddonManager;
@@ -78,6 +84,9 @@ function setup(responder, { localStorage, syncData, managerReady = true, storedV
         },
         elapse(ms) {
             now += ms;
+            for (const [controller, deadline] of deadlines) {
+                if (deadline <= now) controller.abort(new DOMException('Timed out', 'TimeoutError'));
+            }
             for (const [id, timer] of timers) {
                 if (timer.deadline <= now) {
                     timers.delete(id);
@@ -364,7 +373,7 @@ test('proxy shares the original timeout budget instead of starting another 35 se
     });
     const pending = h.fetch(GET_URL);
     await started.promise;
-    assert.equal(h.timers.size, 1);
+    assert.equal(h.deadlines.size, 1);
     h.elapse(14999);
     assert.equal(h.requests[1].options.signal.aborted, false);
     h.elapse(1);
@@ -379,6 +388,13 @@ test('proxy network failure ends at two attempts and keeps the provider null-fai
     assert.equal(await h.fetch(GET_URL), null);
     assert.equal(h.requests.length, 2);
     assert.equal(h.timers.size, 0);
+});
+
+test('a body that stalls after its headers ends with the same time limit', async () => {
+    const h = setup((url, options) => ({ ok: true, json: () => waitForAbort(options.signal) }));
+    const reading = (await h.fetch(GET_URL)).json();
+    h.elapse(35000);
+    await assert.rejects(reading, { name: 'TimeoutError' });
 });
 
 test('JSON errors remain with the caller and cannot trigger another network request', async () => {

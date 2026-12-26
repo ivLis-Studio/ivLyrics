@@ -11,6 +11,9 @@ import { normalizeSyncDataDurationMs } from "./syncRenderTiming.mjs";
 
 const API_BASE = 'https://lyrics.api.ivl.is';
 const SYNC_DATA_REQUEST_VERSION = '20260701';
+// Lyrics wait for this answer. Without one they are shown without the sync.
+const SYNC_DATA_TIMEOUT_MS = 15000;
+const readOptions = () => ({ cache: 'no-store', signal: AbortSignal.timeout(SYNC_DATA_TIMEOUT_MS) });
 
 export function createSyncDataService({
     extractTrackId, getPlayer, getPlatform, getUriApi, getCosmosApi, getSpotifyTrackData,
@@ -224,7 +227,7 @@ export function createSyncDataService({
                     trackId: identity.trackId || null,
                     url: requestUrl
                 });
-                const response = await request(requestUrl, { cache: 'no-store' });
+                const response = await request(requestUrl, readOptions());
                 log('providers:response', {
                     isrc: identity.isrc || null,
                     trackId: identity.trackId || null,
@@ -383,7 +386,7 @@ export function createSyncDataService({
                     provider: queryProvider,
                     url: requestUrl
                 });
-                const response = await request(requestUrl, { cache: 'no-store' });
+                const response = await request(requestUrl, readOptions());
                 log('getSyncData:response', {
                     isrc: identity.isrc || null,
                     trackId: identity.trackId || null,
