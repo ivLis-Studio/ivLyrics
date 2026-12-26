@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SyncCreatorLoopBar, renderSyncCreatorTimingPanel, useSyncCreatorTimingInsights } from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
+import { bindSyncCreatorRecordingShortcuts } from "#ivlyrics/features/sync/syncCreatorRecordingShortcuts.mjs";
+import { createSyncCreatorShortcutSettings } from "#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs";
+
+// Drives the real hook and strip: preview keeps moving the current line while
+// a handle is held, and the edit must only ever reach the line it started on.
+
+const createHooks = () => {
+	const slots = [];
+	let cursor = 0;
+	return {
+		begin: () => { cursor = 0; },
+		react: {
+			Fragment: "fragment",
+			createElement: (type, props, ...children) => ({ type, key: props?.key, props: { ...props, children: children.flat(Infinity) } }),
+			useRef: value => (slots[cursor] ??= { current: value }, slots[cursor++]),
+			useState: value => {
+				const slot = slots[cursor] ??= { value };
+				cursor++;
+				return [slot.value, next => { slot.value = typeof next === "function" ? next(slot.value) : next; }];
+			},
+			useMemo: build => (cursor++, build()),
+			useCallback: callback => (cursor++, callback),
+			useEffect: () => { cursor++; },
+		},
+	};
+};
+
+const collect = (node, matches, found = []) => {
+	if (Array.isArray(node)) node.forEach(child => collect(child, matches, found));
+	else if (node && typeof node === "object") {
+		if (matches(node)) found.push(node);
+		collect(node.props?.children, matches, found);
+	}
+	return found;
+};
+
+const createEditor = (lines, parallelParts = null) => {
+	const lyricsLines = ["abc", "def"];
+	const lyricDocument = {
+		lyricsLines, lineChars: lyricsLines.map(line => [...line]), lineCharOffsets: [0, 3], lineIndexByStart: new Map([[0, 0], [3, 1]]),
+	};
+	const hooks = createHooks();
+	const stripHooks = createHooks();
+	const editor = { data: { lines } };
+	editor.render = ({ lineIndex = 0, mode = "preview" } = {}) => {
+		hooks.begin();
+		const activeParallelPart = parallelParts?.[0] || null;
+		const insights = useSyncCreatorTimingInsights({
+			react: hooks.react, i18n: null, syncData: editor.data, lyricDocument, findMergedOwnerLineIndex: () => -1,
+			currentLineIndex: lineIndex, activeParallelPartId: activeParallelPart?.id || "", playbackTimeline: [], mode,
+			getPlayer: () => null, trackUri: "spotify:track:test", durationMs: 9000, goToLine() {}, canStartOperation: () => true,
+			editing: {
+				setSyncData: update => { editor.data = update(editor.data); },
+				claimSessionForLocalEditing() {}, resetCurrentSyncInput() {},
+				currentLineStart: lineIndex * 3, currentParallelTemplate: null, activeParallelPart, timingHelpers: {},
+			},
+			pronunciation: null, parallelParts,
+		});
+		const panel = renderSyncCreatorTimingPanel({
+			react: hooks.react, i18n: null, styles: {}, lyricsText: "abc\ndef", view: insights.view, edit: insights.edit, seekTo() {},
+		});
+		const strip = collect(panel, node => typeof node.type === "function" && node.props.blocks)[0];
+		stripHooks.begin();
+		const output = strip.type(strip.props);
+		output.props.ref.current = { getBoundingClientRect: () => ({ left: 0, width: 1000 }) };
+		return { panel, insights, handles: collect(output, node => node.props?.role === "slider") };
+	};
+	return editor;
+};
+
+const startDrag = (handle, element = {}) => {
+	const listeners = {};
+	handle.props.onPointerDown({
+		preventDefault() {}, stopPropagation() {}, clientX: 500, pointerId: 1,
+		button: 0,
+		currentTarget: { setPointerCapture() {}, addEventListener: (type, listener) => { listeners[type] = listener; }, removeEventListener() {}, ...element },
+	});
+	return listeners;
+};
+const makeLines = () => [{ start: 0, end: 2, chars: [1, 1.5, 2] }, { start: 3, end: 5, chars: [3, 3.5, 4] }];
+const handleByKey = (view, key) => view.handles.find(handle => handle.key === key);
+
+test("a finished drag edits the line it started on", () => {
+	const editor = createEditor(makeLines());
+	const drag = startDrag(handleByKey(editor.render(), "start-1"));
+	drag.pointermove({ buttons: 1, clientX: 560, shiftKey: false });
+	drag.pointerup({});
+	assert.deepEqual(editor.data.lines.map(line => line.chars), [[1, 1.68, 2], [3, 3.5, 4]]);
+});
+
+for (const [key, clientX] of [["start-1", 560], ["end", 900]]) {
+	test(`a ${key} drag is dropped when playback moves to another line`, () => {
+		const editor = createEditor(makeLines());
+		const drag = startDrag(handleByKey(editor.render(), key));
+		drag.pointermove({ buttons: 1, clientX, shiftKey: false });
+		editor.render({ lineIndex: 1 });
+		drag.pointerup({});
+		assert.deepEqual(editor.data.lines, makeLines());
+	});
+}
+
+test("a drag is dropped when recording starts", () => {
+	const editor = createEditor(makeLines());
+	const drag = startDrag(handleByKey(editor.render(), "start-1"));
+	drag.pointermove({ buttons: 1, clientX: 560, shiftKey: false });
+	editor.render({ mode: "record" });
+	drag.pointerup({});
+	assert.deepEqual(editor.data.lines, makeLines());
+});
+
+test("only vocal parts with their own timing offer an end handle", () => {
+	const parts = [{ id: "a", ranges: [{ start: 0, end: 1 }] }, { id: "b", ranges: [{ start: 2, end: 2 }] }];
+	const borrowed = createEditor(makeLines(), parts).render();
+	assert.ok(handleByKey(borrowed, "start-0"));
+	assert.equal(handleByKey(borrowed, "end"), undefined);
+
+	const [line, next] = makeLines();
+	const saved = { ...line, parallel: { parts: [{ ...parts[0], chars: [1, 1.5] }, { ...parts[1], chars: [2] }] } };
+	assert.ok(handleByKey(createEditor([saved, next], parts).render(), "end"));
+});
+
+const pressKey = (handle, key, modifiers = {}) => {
+	let consumed = 0;
+	handle.props.onKeyDown({ key, ...modifiers, preventDefault() { consumed++; }, stopPropagation() {} });
+	return consumed === 1;
+};
+
+test("focused strip handles move their timing from the keyboard", () => {
+	const editor = createEditor(makeLines());
+	const times = () => editor.data.lines[0].chars;
+	const press = (key, name, modifiers) => pressKey(handleByKey(editor.render(), key), name, modifiers);
+	assert.equal(handleByKey(editor.render(), "start-1").props.tabIndex, 0);
+
+	assert.ok(press("start-1", "ArrowRight"));
+	assert.deepEqual(times(), [1, 1.51, 2]);
+	assert.ok(press("start-1", "ArrowLeft", { shiftKey: true }));
+	assert.deepEqual(times(), [1, 1.509, 2]);
+	assert.ok(press("start-1", "PageUp"));
+	assert.deepEqual(times(), [1, 1.609, 2]);
+
+	assert.ok(press("end", "ArrowUp"));
+	const end = editor.data.lines[0].lastCharEnd;
+	assert.ok(press("end", "ArrowDown"));
+	assert.equal(+(end - editor.data.lines[0].lastCharEnd).toFixed(3), 0.01);
+
+	// Unrelated keys and modified arrows still reach the editor's shortcuts.
+	const before = structuredClone(editor.data);
+	assert.equal(press("start-1", "z"), false);
+	assert.equal(press("start-1", "ArrowRight", { ctrlKey: true }), false);
+	assert.deepEqual(editor.data, before);
+});
+
+test("a syllable pushed against its neighbour stays a separate syllable", () => {
+	for (const [key, name, clientX] of [["start-1", "PageDown", -5000], ["start-1", "PageUp", 5000]]) {
+		const dragged = createEditor(makeLines());
+		const drag = startDrag(handleByKey(dragged.render(), key));
+		drag.pointermove({ buttons: 1, clientX, shiftKey: false });
+		drag.pointerup({});
+		assert.ok(handleByKey(dragged.render(), "start-2"), "every syllable keeps its handle after a drag");
+
+		const typed = createEditor(makeLines());
+		for (let count = 0; count < 12; count++) pressKey(handleByKey(typed.render(), key), name);
+		assert.ok(handleByKey(typed.render(), "start-2"), "every syllable keeps its handle after key presses");
+	}
+});
+
+test("a pointer drag gives focus back so arrow keys keep changing lines", () => {
+	const editor = createEditor(makeLines());
+	let blurred = 0;
+	const drag = startDrag(handleByKey(editor.render(), "start-1"), { blur: () => { blurred++; } });
+	drag.pointerup({});
+	assert.equal(blurred, 1);
+});
+
+const renderLoopBar = (hooks, props) => {
+	hooks.begin();
+	const bar = SyncCreatorLoopBar({
+		react: hooks.react, i18n: null, Bar: "bar", positionStore: null, durationMs: 9000, barStyle: {}, fillStyle: {},
+		onSeek() {}, active: true, range: { start: 1000, end: 4000 }, onRangeChange() {}, onRangeMove() {}, ...props,
+	});
+	bar.props.ref.current = { getBoundingClientRect: () => ({ left: 0, width: 900 }) };
+	const [start, end] = collect(bar, node => node.props?.role === "slider");
+	return { bar, start, end, body: collect(bar, node => node.props?.title === "Drag to move window, drag edges to resize")[0] };
+};
+
+test("loop edges move from the keyboard, except while recording", () => {
+	const changes = [];
+	const onRangeChange = (...change) => changes.push(change);
+	const { start, end } = renderLoopBar(createHooks(), { onRangeChange });
+	assert.deepEqual([start.props.tabIndex, end.props.tabIndex], [0, 0]);
+	assert.ok(pressKey(start, "ArrowRight"));
+	assert.ok(pressKey(end, "ArrowLeft", { shiftKey: true }));
+	assert.ok(pressKey(end, "PageUp"));
+	assert.deepEqual(changes, [["start", 1100], ["end", 3990], ["end", 5000]]);
+
+	const recording = renderLoopBar(createHooks(), { onRangeChange, keyboardEnabled: false });
+	assert.equal(recording.start.props.tabIndex, -1);
+	assert.equal(pressKey(recording.start, "ArrowRight"), false);
+	assert.equal(changes.length, 3);
+});
+
+test("a loop drag writes to the line on screen after playback moves on", () => {
+	const hooks = createHooks();
+	const written = [];
+	const drag = startDrag(renderLoopBar(hooks, { onRangeChange: () => written.push("first line") }).start);
+	renderLoopBar(hooks, { onRangeChange: () => written.push("second line") });
+	drag.pointermove({ buttons: 1, clientX: 200 });
+	assert.deepEqual(written, ["second line"]);
+});
+
+test("the first click inside the loop window seeks after an edge drag", () => {
+	let seeks = 0;
+	const { bar, start, body } = renderLoopBar(createHooks(), { onSeek: () => { seeks++; } });
+	const edge = startDrag(start);
+	edge.pointermove({ buttons: 1, clientX: 200 });
+	edge.pointerup({});
+	startDrag(body).pointerup({});
+	bar.props.onClick({});
+	assert.equal(seeks, 1);
+});
+
+test("the loop shortcut toggles once per press and yields to an existing binding", () => {
+	const stored = {};
+	const listeners = {};
+	let toggles = 0;
+	const dispose = bindSyncCreatorRecordingShortcuts({
+		eventTarget: { addEventListener: (type, listener) => { listeners[type] = listener; }, removeEventListener() {} },
+		getRecordingContext: () => ({ mode: "idle" }), isPointerRecording: () => false, getPlayer: () => null,
+		settings: createSyncCreatorShortcutSettings({ readStoredSetting: key => stored[key], readVisualSetting: () => null }),
+		keyboardDragRef: { current: null }, scheduleInterval() {}, cancelInterval() {}, editLastCharacterEnd() {},
+		toggleLoop: () => { toggles++; },
+	});
+	const press = repeat => listeners.keydown({ key: "l", code: "KeyL", repeat, target: {}, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
+	press(false);
+	press(true);
+	press(true);
+	assert.equal(toggles, 1);
+	stored["sync-creator-char-forward-key"] = "l";
+	press(false);
+	assert.equal(toggles, 1);
+	dispose();
+});

@@ -23,8 +23,17 @@ export const collectSyncCreatorLineTimes = (line) => {
 	return times;
 };
 
-export function shiftSyncCreatorGlobalTiming(prev, deltaMs) {
-	const deltaSec = deltaMs / 1000;
+// The song's first mark stops at 0:00: earlier times cannot be saved, exported or submitted.
+export function boundSyncCreatorGlobalOffset(data, deltaMs) {
+	let firstTime = Infinity;
+	for (const line of Array.isArray(data?.lines) ? data.lines : []) {
+		for (const time of collectSyncCreatorLineTimes(line)) firstTime = Math.min(firstTime, time);
+	}
+	return deltaMs < 0 && Number.isFinite(firstTime) ? Math.max(deltaMs, Math.min(0, -Math.round(firstTime * 1000))) : deltaMs;
+}
+
+export function shiftSyncCreatorGlobalTiming(prev, requestedDeltaMs) {
+	const deltaSec = boundSyncCreatorGlobalOffset(prev, requestedDeltaMs) / 1000;
 	const shiftHeldEnd = (target) => (isFiniteSyncCreatorTime(target?.lastCharEnd)
 		? { lastCharEnd: Math.round((target.lastCharEnd + deltaSec) * 1000) / 1000 }
 		: {});

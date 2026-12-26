@@ -733,7 +733,6 @@ const staticStyles = {
 		flex: 1,
 		minHeight: 0,
 		display: 'grid',
-		gridTemplateColumns: 'minmax(220px, 260px) minmax(480px, 1fr) minmax(280px, 340px)',
 		gap: 0,
 		padding: 0,
 		overflow: 'hidden'
@@ -761,6 +760,18 @@ const staticStyles = {
 		touchAction: 'none',
 		outline: 'none'
 	},
+	railResizeHandle: {
+		width: '9px',
+		minHeight: 0,
+		display: 'flex',
+		alignItems: 'center',
+		justifyContent: 'center',
+		cursor: 'col-resize',
+		touchAction: 'none',
+		outline: 'none',
+		background: '#0f1215'
+	},
+	railResizeGrip: { width: '2px', height: '34px', borderRadius: '999px', background: 'rgba(255,255,255,0.22)' },
 	historyResizeGrip: {
 		width: '34px',
 		height: '2px',
@@ -1033,7 +1044,8 @@ export function getSyncCreatorStyles({
 	// group and leaves transparent slivers between adjacent bubbles. The
 	// nowrap text still renders centered, overflowing evenly on both sides.
 	charWordPronunciation: { display: 'flex', width: '0', alignItems: 'center', justifyContent: 'center', minHeight: '13px', marginTop: '-18px', fontSize: '10px', fontWeight: '700', color: currentSpeakerTextColor, opacity: 0.76, lineHeight: 1, whiteSpace: 'nowrap', letterSpacing: 0, pointerEvents: 'none' },
-		charWordPronunciationPrimary: { display: 'flex', width: '0', alignItems: 'center', justifyContent: 'center', minHeight: '28px', fontSize: '24px', fontWeight: '700', color: currentSpeakerTextColor, lineHeight: 1.05, whiteSpace: 'nowrap', letterSpacing: 0, pointerEvents: 'none' },
+		// Primary readings are the main row, so they size their group (width 0 made adjacent readings overlap).
+		charWordPronunciationPrimary: { display: 'flex', width: 'auto', padding: '0 5px', alignItems: 'center', justifyContent: 'center', minHeight: '28px', fontSize: '24px', fontWeight: '700', color: currentSpeakerTextColor, lineHeight: 1.05, whiteSpace: 'nowrap', letterSpacing: 0, pointerEvents: 'none' },
 		charFuriganaText: { position: 'absolute', left: '50%', bottom: '100%', transform: 'translateX(-50%)', marginBottom: '1px', fontSize: `${Number(furiganaFontSize) || 11}px`, fontWeight: furiganaFontWeight || '500', color: 'inherit', opacity: (Number(furiganaOpacity) || 80) / 100, lineHeight: 1, letterSpacing: 0, whiteSpace: 'nowrap', pointerEvents: 'none' },
 		charPronunciation: { position: 'absolute', bottom: '7px', left: '50%', transform: 'translateX(-50%)', fontSize: '10px', fontWeight: '600', color: currentSpeakerTextColor, opacity: 0.76, lineHeight: 1, whiteSpace: 'nowrap', letterSpacing: 0, pointerEvents: 'none' },
 		charPlayed: { background: SYNC_CREATOR_PROGRESS_BACKGROUND, color: currentSpeakerTextColor },

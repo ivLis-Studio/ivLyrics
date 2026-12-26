@@ -1,5 +1,5 @@
 import {
-	readSyncCreatorOffsetPart, shiftSyncCreatorGlobalTiming, shiftSyncCreatorSelectedTiming, shiftSyncCreatorLineTiming,
+	boundSyncCreatorGlobalOffset, readSyncCreatorOffsetPart, shiftSyncCreatorGlobalTiming, shiftSyncCreatorSelectedTiming, shiftSyncCreatorLineTiming,
 } from './syncCreatorOffsetTiming.mjs';
 import { isFiniteSyncCreatorTime } from './timingGranularity.mjs';
 
@@ -12,12 +12,15 @@ export function useSyncCreatorOffsetActions({
 	const { mergeSyncCreatorParallelTemplate, refreshSyncCreatorLineCharsFromParallel, clipSyncCreatorLineToBounds } = timing;
 	const { claimSessionForLocalEditing, resetCurrentSyncInput, setSyncData, setGlobalOffset } = editor;
 
-	const adjustGlobalOffset = useCallback((deltaMs) => {
+	const adjustGlobalOffset = useCallback((requestedDeltaMs) => {
 		if (!canStartOperation()) return;
+		// The shown offset must match how far the marks really moved.
+		const deltaMs = boundSyncCreatorGlobalOffset(syncData, requestedDeltaMs);
+		if (!deltaMs) return;
 		claimSessionForLocalEditing();
 		setSyncData(prev => shiftSyncCreatorGlobalTiming(prev, deltaMs));
 		setGlobalOffset(prev => prev + deltaMs);
-	}, [canStartOperation, claimSessionForLocalEditing, setSyncData, setGlobalOffset]);
+	}, [canStartOperation, syncData, claimSessionForLocalEditing, setSyncData, setGlobalOffset]);
 
 	const adjustCurrentLineOffset = useCallback((deltaMs) => {
 		if (!canStartOperation()) return;

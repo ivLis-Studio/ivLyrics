@@ -151,8 +151,15 @@ body.ivlyrics-sync-creator-covering > #main {
 }
 
 .ivlyrics-sync-creator-shell .sync-creator-history-resize-handle:hover > span,
-.ivlyrics-sync-creator-shell .sync-creator-history-resize-handle:focus-visible > span {
+.ivlyrics-sync-creator-shell .sync-creator-history-resize-handle:focus-visible > span,
+.ivlyrics-sync-creator-shell .sync-creator-resize-handle:hover > span,
+.ivlyrics-sync-creator-shell .sync-creator-resize-handle:focus-visible > span {
   background: rgba(var(--iv-sync-accent-rgb, 30, 215, 96), 0.72) !important;
+}
+
+/* In a short window the timing panel scrolls before the lyrics above it disappear. */
+.ivlyrics-sync-creator-shell .sync-creator-editor-column > .sync-creator-stage {
+  min-height: 160px !important;
 }
 
 .ivlyrics-sync-creator-shell .sync-creator-effect-strip button:hover:not(:disabled) {
@@ -196,10 +203,6 @@ body.ivlyrics-sync-creator-covering > #main {
 }
 
 @media (max-width: 1200px) {
-  .ivlyrics-sync-creator-shell .sync-creator-workspace.has-inspector {
-    grid-template-columns: 220px minmax(420px, 1fr) 280px !important;
-  }
-
   .ivlyrics-sync-creator-shell .sync-creator-source-rail,
   .ivlyrics-sync-creator-shell .sync-creator-inspector-rail {
     font-size: 0.95em;
@@ -207,10 +210,6 @@ body.ivlyrics-sync-creator-covering > #main {
 }
 
 @media (max-width: 960px) {
-  .ivlyrics-sync-creator-shell .sync-creator-workspace.has-inspector {
-    grid-template-columns: 205px minmax(360px, 1fr) 250px !important;
-  }
-
   .ivlyrics-sync-creator-shell .sync-creator-header {
     padding-inline: 12px !important;
   }

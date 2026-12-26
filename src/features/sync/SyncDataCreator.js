@@ -25,6 +25,10 @@ import { renderSyncCreatorCurrentLineTools } from '#ivlyrics/features/sync/syncC
 import { renderSyncCreatorPlaybackPanel, renderSyncCreatorManualSplitEditor } from '#ivlyrics/features/sync/syncCreatorRecordingPanels.mjs';
 import { renderSyncCreatorHeader } from '#ivlyrics/features/sync/syncCreatorHeader.mjs';
 import {
+    SyncCreatorLoopBar, formatSyncLoopTime, renderSyncCreatorHealthPanel, renderSyncCreatorTimingPanel,
+    syncInsightText, useSyncCreatorTimingInsights,
+} from '#ivlyrics/features/sync/syncCreatorTimingInsights.mjs';
+import {
     getSyncCreatorRecordingHint, renderSyncCreatorProgressPanel, renderSyncCreatorShortcutGuide,
 } from '#ivlyrics/features/sync/syncCreatorProgressPanels.mjs';
 import { renderSyncCreatorSourcePanel, renderSyncCreatorLrclibCandidates } from '#ivlyrics/features/sync/syncCreatorSourcePanels.mjs';
@@ -57,7 +61,7 @@ import {
 } from '#ivlyrics/features/sync/syncCreatorVocalStyles.mjs';
 import {
     SYNC_CREATOR_PROGRESS_COLOR, SYNC_CREATOR_PROGRESS_BACKGROUND, SYNC_CREATOR_SYNCED_BACKGROUND,
-    TOSS_BORDER, getSyncCreatorStyles,
+    TOSS_BLUE_BORDER, TOSS_BLUE_SOFT, TOSS_BORDER, getSyncCreatorStyles,
 } from '#ivlyrics/features/sync/syncCreatorStyles.mjs';
 import {
     getSyncCreatorLockedPlaybackProgressIndex,
@@ -94,6 +98,7 @@ import { useSyncCreatorEditorPreview, useSyncCreatorPreviewTiming } from '#ivlyr
 
 import { editorDraftStore } from '#ivlyrics/features/sync/syncCreatorDraftStoreRuntime.mjs';
 import { renderSyncCreatorHistoryPanel, useSyncCreatorHistoryResize } from '#ivlyrics/features/sync/syncCreatorHistoryPanel.mjs';
+import { renderSyncCreatorResizeHandle, useSyncCreatorRailResize, useSyncCreatorTimingPanelResize } from '#ivlyrics/features/sync/syncCreatorPanelResize.mjs';
 
 import {
 	clearSyncCreatorPublishedCaches, createSyncCreatorPublicationActions, createSyncCreatorPublicationRunner,
@@ -428,6 +433,11 @@ export function createSyncDataCreator({
 		});
 
 		const historyResize = useSyncCreatorHistoryResize({
+			react,
+			getStorage: getSyncCreatorStorage,
+			getResizeObserver: () => globalThis.ResizeObserver,
+		});
+		const timingPanelResize = useSyncCreatorTimingPanelResize({
 			react,
 			getStorage: getSyncCreatorStorage,
 			getResizeObserver: () => globalThis.ResizeObserver,
@@ -848,6 +858,7 @@ export function createSyncDataCreator({
 		});
 
 		const lastCharEndShortcutRef = useRef(null);
+		const toggleLoopShortcutRef = useRef(null);
 		const keyboardShortcutContextRef = useRef(null);
 		// Refresh the recording target before a key or a running interval can use it.
 		const recordingLayoutKey = useMemo(() => (
@@ -899,6 +910,7 @@ export function createSyncDataCreator({
 			scheduleInterval: setInterval,
 			cancelInterval: clearInterval,
 			editLastCharacterEnd: () => lastCharEndShortcutRef.current?.(),
+			toggleLoop: () => toggleLoopShortcutRef.current?.(),
 			debug: debugSyncCreatorSource,
 		}), [getEditorPlayer, isRecordingInputOpen]);
 
@@ -941,7 +953,7 @@ export function createSyncDataCreator({
 			editor: { claimSessionForLocalEditing, resetCurrentSyncInput, setSyncData, setGlobalOffset },
 		});
 
-		const { goToPrevLine, goToNextLine, goToFirstLine, selectParallelPart, handleSeek, handleSeekOffset } = useSyncCreatorNavigation({
+		const { goToPrevLine, goToNextLine, goToFirstLine, goToLine, selectParallelPart, handleSeek, handleSeekOffset } = useSyncCreatorNavigation({
 			react, host: window, getPlayer: getEditorPlayer, canStartOperation: lifetime.canStartOperation,
 			editor: {
 				mode, lyricsText, lyricsLines, previousNavigableLineIndex, nextNavigableLineIndex, activeParallelTargetId, currentParallelParts,
@@ -951,6 +963,20 @@ export function createSyncDataCreator({
 				setMode, setCurrentLineIndex, claimSessionForLocalEditing, resetCurrentSyncInput, setActiveParallelPartId,
 			},
 		});
+
+		const timingInsights = useSyncCreatorTimingInsights({
+			react, i18n: I18n, syncData, lyricDocument, findMergedOwnerLineIndex, currentLineIndex,
+			activeParallelPartId: activeParallelPart?.id || '',
+			playbackTimeline, mode, getPlayer: getEditorPlayer, trackUri, durationMs: trackDurationMs, goToLine,
+			canStartOperation: lifetime.canStartOperation,
+			editing: {
+				setSyncData, claimSessionForLocalEditing, resetCurrentSyncInput, currentLineStart, currentParallelTemplate, activeParallelPart,
+				timingHelpers: { mergeSyncCreatorParallelTemplate, refreshSyncCreatorLineCharsFromParallel, clipSyncCreatorLineToBounds },
+			},
+			pronunciation: { show: showCharacterPronunciations, characterPronunciations },
+			parallelParts: hasCurrentParallelParts ? currentParallelParts : null,
+		});
+		const [isHealthPanelCollapsed, setIsHealthPanelCollapsed] = useState(false);
 
 		const { lyricsTextLrclibShape, attachSelectedLrclibSource } = useSyncCreatorLrclibSnapshotSource({
 			react, lyricsText, lyrics, lyricsFullTextChars, lrclibCandidates, selectedLrclibCandidateKey,
@@ -1427,6 +1453,7 @@ export function createSyncDataCreator({
 		});
 		// The stable shortcut listener reads the latest "End now" action.
 		lastCharEndShortcutRef.current = () => setCurrentLastCharEnd(getEditorProgressSeconds());
+		toggleLoopShortcutRef.current = () => timingInsights.loop.toggleLoop();
 		const renderCurrentLineTools = () => renderSyncCreatorCurrentLineTools({
 			react, i18n: I18n, styles: s, hasLyrics: lyricsText && lyricsLines.length > 0,
 			lineOffset: { hasCurrentLineTiming, currentLineTimingLabel, adjustCurrentLineOffset },
@@ -1487,6 +1514,7 @@ export function createSyncDataCreator({
 			currentLineCharacterPronunciationMap,
 			currentLineRenderedPronunciationUnits,
 			showCharacterPronunciations,
+			characterPronunciations,
 			getSyncCreatorFuriganaMap,
 			furiganaRevision,
 			getRenderer: readLyricRenderer,
@@ -1512,9 +1540,13 @@ export function createSyncDataCreator({
 		});
 
 		const showRightRail = Boolean(lyricsText && lyricsLines.length > 0);
-		const workspaceStyle = showRightRail
-			? s.workspace
-			: { ...s.workspace, gridTemplateColumns: 'minmax(220px, 260px) minmax(0, 1fr)' };
+		const railResize = useSyncCreatorRailResize({
+			react,
+			getStorage: getSyncCreatorStorage,
+			getResizeObserver: () => globalThis.ResizeObserver,
+			showInspector: showRightRail,
+		});
+		const workspaceStyle = { ...s.workspace, gridTemplateColumns: railResize.gridTemplateColumns };
 
 		return react.createElement('div', { className: 'ivlyrics-sync-creator-shell', style: s.overlay, ref: containerRef },
 			renderSyncCreatorHeader({
@@ -1523,7 +1555,7 @@ export function createSyncDataCreator({
 				hasUnsubmittedSync, hasPublishedSync, isSubmitting, isReverting, isSourceLoading, lyricsText, syncData,
 				handleRevertToPublished, handleSubmit,
 			}),
-			react.createElement('div', { className: `sync-creator-workspace${showRightRail ? ' has-inspector' : ''}`, style: workspaceStyle },
+			react.createElement('div', { ref: railResize.workspaceRef, className: `sync-creator-workspace${showRightRail ? ' has-inspector' : ''}`, style: workspaceStyle },
 				react.createElement('aside', { className: 'sync-creator-source-rail', style: s.sideRail },
 					renderSyncCreatorSourcePanel({
 						react, i18n: I18n, styles: s,
@@ -1547,18 +1579,65 @@ export function createSyncDataCreator({
 					renderSyncCreatorProgressPanel({
 						react, i18n: I18n, styles: s, lyricsText, lineCount: lyricsLines.length, completedLines, syncedChars, totalChars,
 						mode, currentLineIndex, syncData, isCurrentLineSynced,
-						actions: { goToFirstLine, toggleMode, copyAllLyrics, exportSyncData, exportLocalTrackSyncData, importSyncData, deleteCurrentLineSync, resetFromStart },
+						actions: {
+							goToFirstLine: () => {
+								if (mode === 'preview' && timingInsights.rewindToFirstWord()) return;
+								goToFirstLine();
+							},
+							toggleMode, copyAllLyrics, exportSyncData, exportLocalTrackSyncData, importSyncData, deleteCurrentLineSync, resetFromStart,
+						},
+					}),
+					renderSyncCreatorHealthPanel({
+						react, i18n: I18n, styles: s, lyricsText, issues: timingInsights.issues, currentLineIndex,
+						collapsed: isHealthPanelCollapsed, setCollapsed: setIsHealthPanelCollapsed, onSelect: timingInsights.jumpToIssue,
 					}),
 					renderSyncCreatorShortcutGuide({
 						react, i18n: I18n, styles: s, lyricsText, syncGranularityRecordingHint, syncCreatorShortcutSettings,
 					})
 				),
+				renderSyncCreatorResizeHandle({
+					react, styles: s, className: 'sync-creator-source-resize-handle',
+					label: syncInsightText(I18n, 'syncCreator.sourceRailResize', 'Resize lyrics source panel'),
+					handleProps: railResize.getHandleProps('source'),
+				}),
 				react.createElement('main', { className: 'sync-creator-editor-column', style: s.centerRail },
 					renderSyncCreatorPlaybackPanel({
 						react, i18n: I18n, styles: s, lyricsText, syncData, globalOffset,
 						durationMs: lyricsText ? trackDurationMs : 0,
 						SyncCreatorPlaybackTime, SyncCreatorPlaybackBar, positionStore, formatTime,
 						handleSeek, handleSeekOffset, adjustGlobalOffset,
+						renderProgressBar: () => react.createElement(SyncCreatorLoopBar, {
+							react, i18n: I18n, Bar: SyncCreatorPlaybackBar, positionStore,
+							durationMs: lyricsText ? trackDurationMs : 0,
+							barStyle: s.playbackBar, fillStyle: s.playbackFill, onSeek: handleSeek,
+							range: timingInsights.loop.range, active: timingInsights.loop.active,
+							keyboardEnabled: mode !== 'record',
+							onRangeChange: timingInsights.loop.changeLoopEdge,
+							onRangeMove: timingInsights.loop.setLoopRange,
+						}),
+						loopControls: react.createElement('div', { style: { ...s.offsetCompactRow, marginTop: '4px' } },
+							react.createElement('button', {
+								type: 'button',
+								style: {
+									...s.offsetBtn,
+									border: `1px solid ${timingInsights.loop.enabled ? TOSS_BLUE_BORDER : TOSS_BORDER}`,
+									background: timingInsights.loop.enabled ? TOSS_BLUE_SOFT : 'transparent',
+									color: timingInsights.loop.enabled ? 'var(--spice-text)' : 'var(--spice-subtext)',
+									opacity: timingInsights.loop.range ? 1 : 0.45,
+									cursor: timingInsights.loop.range ? 'pointer' : 'not-allowed',
+								},
+								disabled: !timingInsights.loop.range,
+								'aria-pressed': timingInsights.loop.enabled,
+								title: syncInsightText(I18n, 'syncCreator.loop.hint', 'Loop the current line (with 1s lead-in). Drag the handles on the bar to adjust. Paused while recording.'),
+								onClick: timingInsights.loop.toggleLoop,
+							}, `↻ ${syncInsightText(I18n, 'syncCreator.loop.toggle', 'Loop line')}`),
+							timingInsights.loop.range && react.createElement('span', {
+								style: { ...s.offsetValue, minWidth: 0, fontWeight: '600', color: 'var(--spice-subtext)' },
+							}, `${formatSyncLoopTime(timingInsights.loop.range.start)} – ${formatSyncLoopTime(timingInsights.loop.range.end)}${timingInsights.loop.enabled && !timingInsights.loop.active ? ` (${syncInsightText(I18n, 'syncCreator.loop.pausedRecording', 'paused while recording')})` : ''}`),
+							timingInsights.loop.isManual && react.createElement('button', {
+								type: 'button', style: s.offsetBtn, onClick: timingInsights.loop.resetLoopRange,
+							}, syncInsightText(I18n, 'syncCreator.loop.reset', 'Reset to line'))
+						),
 					}),
 					renderSyncCreatorLrclibCandidates({
 						react, i18n: I18n, styles: s, formatSeconds, trackName, artistName,
@@ -1569,8 +1648,21 @@ export function createSyncDataCreator({
 							setShowLrclibCandidates, setPreviewLrclibCandidateKey, applySelectedLrclibCandidate, copyLrclibCandidateId,
 						},
 					}),
-					renderStagePanel()
+					renderStagePanel(),
+					lyricsLines.length > 0 && renderSyncCreatorTimingPanel({
+						react, i18n: I18n, styles: s, lyricsText, view: timingInsights.view,
+						model: timingInsights.model, readingCtx: timingInsights.readingCtx,
+						windowRange: timingInsights.loop.range, durationMs: trackDurationMs, trackUri,
+						getPlayer: getEditorPlayer, seekTo: timingInsights.seekTo, edit: timingInsights.edit,
+						onSelectPart: selectParallelPart, onSelectLine: timingInsights.selectLine,
+						onWindowChange: timingInsights.loop.setLoopRange, resize: timingPanelResize,
+					})
 				),
+				showRightRail && renderSyncCreatorResizeHandle({
+					react, styles: s, className: 'sync-creator-inspector-resize-handle',
+					label: syncInsightText(I18n, 'syncCreator.inspectorRailResize', 'Resize inspector panel'),
+					handleProps: railResize.getHandleProps('inspector'),
+				}),
 				showRightRail && renderRightRail()
 			),
 			renderSyncCreatorDialogs({
