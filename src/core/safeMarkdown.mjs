@@ -86,30 +86,35 @@ function renderSafeMarkdownToHTML(markdown, options = {}, getBaseUrl) {
 
   const renderInline = (text) => {
     const tokens = [];
-    const storeToken = (html) => {
+    const storeToken = (html, text) => {
       const token = `\uE000${tokens.length}\uE001`;
-      tokens.push(html);
+      tokens.push({ html, text });
       return token;
     };
+    const readTokens = (value, kind) => value.replace(/\uE000(\d+)\uE001/g, (_, index) => tokens[Number(index)][kind]);
 
-    let source = String(text ?? "");
+    // Characters that mark a token must not come from the text itself.
+    let source = String(text ?? "").replace(/[\uE000\uE001]/g, "");
 
-    source = source.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
-      const safeSrc = sanitizeUrl(src);
+    source = source.replace(/`([^`]+)`/g, (match, code) =>
+      storeToken(`<code${codeStyle}>${escapeHtml(code)}</code>`, match)
+    );
+
+    source = source.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, label, src) => {
+      const alt = readTokens(label, "text");
+      const safeSrc = sanitizeUrl(readTokens(src, "text"));
       if (!safeSrc) {
-        return storeToken(alt ? escapeHtml(alt) : "");
+        return storeToken(alt ? escapeHtml(alt) : "", match);
       }
       return storeToken(
-        `<img src="${escapeAttribute(safeSrc)}" alt="${escapeAttribute(alt)}" style="${escapeAttribute(imageStyle)}" loading="lazy" />`
+        `<img src="${escapeAttribute(safeSrc)}" alt="${escapeAttribute(alt)}" style="${escapeAttribute(imageStyle)}" loading="lazy" />`,
+        match
       );
     });
 
-    source = source.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) =>
-      storeToken(renderLink(url, label))
-    );
-
-    source = source.replace(/`([^`]+)`/g, (_, code) =>
-      storeToken(`<code${codeStyle}>${escapeHtml(code)}</code>`)
+    // A link can be an image, as badges are, or hold code.
+    source = source.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, url) =>
+      storeToken(readTokens(renderLink(readTokens(url, "text"), label), "html"), match)
     );
 
     let html = escapeHtml(source);
@@ -120,7 +125,7 @@ function renderSafeMarkdownToHTML(markdown, options = {}, getBaseUrl) {
       .replace(/~~(.+?)~~/g, "<del>$1</del>")
       .replace(/\n/g, "<br/>");
 
-    return html.replace(/\uE000(\d+)\uE001/g, (_, index) => tokens[Number(index)] || "");
+    return readTokens(html, "html");
   };
 
   const renderCodeBlock = (code, lang) => {
