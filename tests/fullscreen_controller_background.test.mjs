@@ -244,7 +244,7 @@ test("hide animations and the separate portrait, bottom and TV layouts retain th
 });
 
 test("the controls under the album leave with their fade, and the album rests where it did without them", () => {
-  assert.equal(declarations(".hidden").display, "none !important");
+  assert.equal(declarations(":where(.lyrics-lyricsContainer-LyricsContainer) .hidden").display, "none !important");
   const hidden = declarations(left + ".hidden");
   assert.equal(hidden.display, "flex !important", "the general rule would remove them in one frame");
   assert.equal(hidden.visibility, "hidden", "a faded control takes no focus");

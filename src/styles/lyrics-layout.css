@@ -9,50 +9,15 @@ body.ivlyrics-page-active .main-topBar-container {
   display: none !important;
 }
 
-@media (min-width: 768px) {
-  .container {
-    width: 750px;
-  }
-}
-
-@media (min-width: 992px) {
-  .container {
-    width: 970px;
-  }
-}
-
-@media (min-width: 1200px) {
-  .container {
-    width: 1170px;
-  }
-}
-
-@media (min-width: 1500px) {
-  .container {
-    width: 1450px;
-  }
-}
-
-.row {
-  margin-left: -16px;
-  margin-right: -16px;
-}
-
-.container:after,
-.row:after {
-  clear: both;
-}
-
-.hide {
+/* The stylesheet stays loaded on every Spotify page. A class name this common
+   is used by themes and other extensions too, so it counts here only. */
+:where(.lyrics-lyricsContainer-LyricsContainer) .hidden {
   display: none !important;
 }
 
-.show {
-  display: block !important;
-}
-
-.hidden {
-  display: none !important;
+/* Older Spotify versions put the page into this element, which has no height of its own. */
+.main-content-view {
+  height: 100%;
 }
 
 .lyrics-lyricsContainer-LyricsContainer {

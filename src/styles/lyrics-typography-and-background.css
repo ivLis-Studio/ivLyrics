@@ -248,14 +248,15 @@
   66% { transform: translate(66.6667%, 66.6667%) scale(0.9); }
 }
 
-/* Furigana Ruby Styles */
-ruby {
+/* Furigana Ruby Styles, for the elements of ivLyrics only: the stylesheet stays
+   loaded on every page, and other extensions show readings with ruby as well. */
+:where([class*="lyrics-"], [class*="ivl-"]) ruby {
   display: ruby;
   ruby-position: over;
   ruby-align: center;
 }
 
-ruby rt {
+:where([class*="lyrics-"], [class*="ivl-"]) ruby rt {
   font-size: 0.5em;
   line-height: 1;
   text-align: center;

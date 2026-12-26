@@ -135,34 +135,3 @@
 .lyrics-config-button:hover svg {
   transform: none;
 }
-
-.lyrics-config-button-container .main-contextMenu-menu {
-  color: var(--spice-text);
-  padding: 12px 12px 6px;
-}
-
-.split .lyrics-lyricsContainer-LyricsLine {
-  padding-left: 50px;
-  padding-right: 50px;
-}
-
-.main-content-view {
-  height: 100%;
-}
-
-@media (min-width: 1024px) {
-  .split .lyrics-lyricsContainer-LyricsLine {
-    padding-left: 75px;
-    padding-right: 75px;
-  }
-
-}
-
-@media (min-width: 1280px) {
-  .split .lyrics-lyricsContainer-LyricsLine {
-    padding-left: 100px;
-    padding-right: 100px;
-  }
-
-}
-
