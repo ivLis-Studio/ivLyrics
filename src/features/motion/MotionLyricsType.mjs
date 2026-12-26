@@ -291,9 +291,15 @@ const loadCss = (document, load) => {
 			link.href = cssUrl(load);
 			document.head.appendChild(link);
 		}
-		link.addEventListener("load", () => resolve(true), { once: true });
+		link.addEventListener("load", () => {
+			// The answer for the next songs too, when this one stopped waiting before it came.
+			linkLoads.set(id, Promise.resolve(true));
+			resolve(true);
+		}, { once: true });
 		link.addEventListener("error", () => {
+			// A failed link keeps an empty sheet and never loads again, so the next song asks with a new one.
 			linkLoads.delete(id);
+			link.remove();
 			resolve(false);
 		}, { once: true });
 		root.setTimeout(() => resolve(false), FONT_WAIT_MS);

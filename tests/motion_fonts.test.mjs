@@ -7,14 +7,21 @@ import { createStage } from "#ivlyrics/features/motion/motionStage.mjs";
 
 const settle = async () => { for (let turn = 0; turn < 12; turn += 1) await Promise.resolve(); };
 
-/** A document whose stylesheet links load or fail as `answer` says, like Chrome: a failed link keeps an empty sheet. */
-const createDocument = (answer = () => true) => {
+/** A document whose stylesheet links get the event `answer` names, like Chrome: a failed link keeps an empty sheet. */
+const createDocument = (answer = () => "load") => {
 	const links = [];
 	const requested = [];
+	const loaded = [];
+	const settleLink = (link, event) => {
+		link.sheet = {};
+		link.dispatchEvent(new Event(event));
+	};
 	return {
 		requested,
 		links,
-		fonts: Object.assign(new EventTarget(), { load: async () => [] }),
+		loaded,
+		settleLink,
+		fonts: Object.assign(new EventTarget(), { load: async (font, text) => { loaded.push([font, text]); return []; } }),
 		getElementById: (id) => links.find((link) => link.id === id) || null,
 		createElement: (tag) => tag === "canvas"
 			? { getContext: () => ({ font: "", measureText: (text) => ({ width: text.length * 50 }) }) }
@@ -23,11 +30,8 @@ const createDocument = (answer = () => true) => {
 			appendChild(link) {
 				links.push(link);
 				requested.push(link.id);
-				const ok = answer(link);
-				queueMicrotask(() => {
-					link.sheet = {};
-					link.dispatchEvent(new Event(ok ? "load" : "error"));
-				});
+				const event = answer(link);
+				if (event) queueMicrotask(() => settleLink(link, event));
 			},
 		},
 	};
@@ -118,4 +122,37 @@ test("only the edit's own faces set it again when they arrive late", async (t) =
 	assert.equal(await arrive('"Noto Sans KR"', '"Anton"'), 1, "its own display face is measured again");
 	assert.equal(await arrive("Pretendard Variable"), 1, "so is the face it falls back to");
 	assert.equal(await arrive(), 1, "an event without the list of faces may be about any of them");
+});
+
+const needsOf = (spec) => new Map([[spec.key, { spec, sample: "가나다" }]]);
+
+test("a face whose stylesheet failed is asked for again by the next song", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	let online = false;
+	const document = createDocument(() => (online ? "load" : "error"));
+	const needs = needsOf(motionType.fontSpec("ko", "impact"));
+	assert.equal(await motionType.ensureFonts(document, needs), false);
+	assert.equal(document.links.length, 0, "the failed link leaves the page");
+	assert.equal(document.loaded.length, 0);
+
+	online = true;
+	assert.equal(await motionType.ensureFonts(document, needs), true);
+	assert.equal(document.requested.length, 2);
+	assert.deepEqual(document.loaded, [['normal 400 64px "Black Han Sans"', "가나다"]]);
+	assert.equal(await motionType.ensureFonts(document, needs), true);
+	assert.equal(document.requested.length, 2, "one stylesheet serves every song after that");
+});
+
+test("a stylesheet that comes after the wait loads the characters of the next song", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const document = createDocument(() => "");
+	const needs = needsOf(motionType.fontSpec("ko", "round"));
+	const first = motionType.ensureFonts(document, needs);
+	t.mock.timers.tick(3200);
+	assert.equal(await first, false, "the song starts without it");
+	document.settleLink(document.links[0], "load");
+
+	assert.equal(await motionType.ensureFonts(document, needs), true);
+	assert.deepEqual(document.loaded, [['normal 400 64px "Jua"', "가나다"]]);
+	assert.equal(document.requested.length, 1);
 });
