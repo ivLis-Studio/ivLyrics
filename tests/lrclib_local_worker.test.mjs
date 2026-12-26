@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import vm from 'node:vm';
 import { buildLocalDatabaseWorker } from '../.github/scripts/build_lrclib_local_runtime.mjs';
@@ -361,4 +364,59 @@ test('bundled worker supplies the pinned WASM without network loading before eng
     assert.deepEqual(slices, [{ start: 0, end: 100 }]);
     assert.deepEqual(result.bytes.subarray(0, 8), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
     assert.equal(createHash('sha256').update(result.bytes).digest('hex'), WASM_SHA256);
+});
+// Names as lrclib-core stores them for these titles and artists.
+const STORED_TRACKS = [
+    ["Don't Stop Me Now", 'dont stop me now', 'Queen', 'queen'],
+    ['Don’t Look Back', 'dont look back', 'Oasis', 'oasis'],
+    ['사랑하기 때문에', '사랑하기 때문에', '유재하', '유재하'],
+    ['がんばれ!', 'がんばれ', 'ザ・フィクスチャー', 'ザ・フィクスチャー'],
+    ['Straße', 'strase', 'Mø', 'mo'],
+    ['Ænima', 'ænima', 'ＡＢＣ', 'abc'],
+    ['?', '?', 'XXXTENTACION', 'xxxtentacion'],
+];
+
+async function openDatabase(t, tracks) {
+    const folder = mkdtempSync(join(tmpdir(), 'ivlyrics-lrclib-'));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    const path = join(folder, DATABASE_NAME);
+    const database = new DatabaseSync(path);
+    database.exec(`CREATE TABLE tracks (id INTEGER PRIMARY KEY, name TEXT, name_lower TEXT, artist_name TEXT,
+        artist_name_lower TEXT, album_name TEXT, album_name_lower TEXT, duration FLOAT, last_lyrics_id INTEGER);
+        CREATE TABLE lyrics (id INTEGER PRIMARY KEY, plain_lyrics TEXT, synced_lyrics TEXT, track_id INTEGER, instrumental BOOLEAN);
+        CREATE INDEX idx_tracks_name_lower ON tracks (name_lower, artist_name_lower);`);
+    const addTrack = database.prepare('INSERT INTO tracks VALUES (?, ?, ?, ?, ?, NULL, NULL, 200, ?)');
+    const addLyrics = database.prepare('INSERT INTO lyrics VALUES (?, ?, NULL, ?, 0)');
+    tracks.forEach(([name, nameLower, artist, artistLower], index) => {
+        addTrack.run(index + 1, name, nameLower, artist, artistLower, index + 1);
+        addLyrics.run(index + 1, `Lyrics of ${name}`, index + 1);
+    });
+    database.close();
+
+    const bytes = readFileSync(path);
+    const replies = new Map();
+    const self = { location: { href: 'blob:https://ivlyrics.test/local-worker' }, postMessage: message => replies.get(message.id)(message) };
+    const context = vm.createContext({
+        self, atob, URL, TextDecoder, TextEncoder, WebAssembly, importScripts() {},
+        console: { log() {}, warn() {}, error() {} },
+        FileReaderSync: class { readAsArrayBuffer({ start, end }) { return Uint8Array.from(bytes.subarray(start, end)).buffer; } },
+    });
+    evaluate(bundled, context, 'LrclibLocalDatabaseWorker.bundle.js');
+    const send = data => new Promise(resolve => {
+        const id = replies.size + 1;
+        replies.set(id, resolve);
+        self.onmessage({ data: { id, ...data } });
+    });
+    const file = { size: bytes.length, slice: (start, end) => ({ start, end }) };
+    assert.equal((await send({ action: 'open', file })).error, undefined);
+    return async info => (await send({ action: 'lookup', info })).result;
+}
+
+test('a song is found under the spelling in which LRCLIB stores its names', async t => {
+    const lookup = await openDatabase(t, STORED_TRACKS);
+    for (const [title, , artist] of STORED_TRACKS) {
+        assert.equal((await lookup({ title, artist, duration: 200_000 }))?.plainLyrics, `Lyrics of ${title}`, title);
+    }
+    assert.equal(await lookup({ title: '사랑하기', artist: '유재하', duration: 200_000 }), null);
+    assert.equal(await lookup({ title: 'Straße', artist: 'Mø', duration: 300_000 }), null);
 });

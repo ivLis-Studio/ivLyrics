@@ -48,9 +48,26 @@ class ReadOnlyFileVFS extends Base {
 
 let sqlite, db, vfs, hasLyricsfile = false, deadline = 0, trackIndex = '';
 const identifier = name => '"' + String(name).replace(/"/g, '""') + '"';
-const normalize = value => String(value || '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
-  .replace(/[æœøłđðþß]/g, char => ({ æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ß: 'ss' })[char])
-  .replace(/[`~!@#$%^&*()_|+\-=?;:",.<>\{\}\[\]\\\/\x00\n]/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Names are stored in LRCLIB's own spelling (prepare_input in lrclib-core and
+// the letter table of its secular crate), and any other spelling finds nothing.
+// Only Latin letters lose their marks. Hangul, kana and æ stay as they are.
+const MARKLESS_LETTERS = new Map(Object.entries({
+  a: 'ɐẚⱥ', b: 'ƀƃɓ', c: 'ƈȼↄꜿ', d: 'đƌɖɗꝺ', e: 'ǝɇɛ', f: 'ƒꝼ', g: 'ǥɠᵹꝿꞡ', h: 'ħɥⱨⱶ', i: 'ıɨ', j: 'ɉ', k: 'ƙⱪꝁꝃꝅꞣ',
+  l: 'ŀłſƚɫⱡꝇꝉꞁ', m: 'ɯɱ', n: 'ŉƞɲꞑꞥ', o: 'øǿɔɵꝋꝍ', p: 'ƥᵽꝑꝓꝕ', q: 'ɋꝗꝙ', r: 'ɍɽꝛꞃꞧ', s: 'ßȿꞅꞩ', t: 'ŧƭʈⱦꞇ', u: 'ʉ', v: 'ʋʌꝟ',
+  w: 'ⱳ', y: 'ƴɏỿ', z: 'ƶȥɀⱬꝣ',
+}).flatMap(([plain, letters]) => Array.from(letters, letter => [letter, plain])));
+function removeMark(character) {
+  const letter = character.toLowerCase()[0];
+  const parts = letter.normalize(/[\u24d0-\u24e9\uff41-\uff5a]/.test(letter) ? 'NFKD' : 'NFD');
+  return MARKLESS_LETTERS.get(letter) ?? (/^[a-z]\p{M}*$/u.test(parts) ? parts[0] : letter);
+}
+const normalize = value => {
+  const text = String(value || '');
+  return text.replace(/[^\ud800-\udfff]/g, removeMark)
+    .replace(/[`~!@#$%^&*()_|+\-=?;:",.<>\{\}\[\]\\\/\x00\n]/g, ' ').replace(/['’]/g, '')
+    .toLowerCase().replace(/\s+/g, ' ').trim() || text.trim().toLowerCase();
+};
 
 async function rows(sql, bindings = []) {
   const result = [];
