@@ -73,8 +73,8 @@ test("loop range covers the line with a lead-in and tail", () => {
 
 test("drag bounds stop at the neighbouring stamps and the preview moves the previous end", () => {
 	const bounds = getSyncInsightDragBounds(wordBlocks, { kind: "start", index: 1 });
-	assert.equal(+(bounds.base + bounds.lower).toFixed(3), 1.004);
-	assert.equal(+(bounds.base + bounds.upper).toFixed(3), 1.519);
+	assert.equal(+(bounds.base + bounds.lower).toFixed(3), 1.006);
+	assert.equal(+(bounds.base + bounds.upper).toFixed(3), 1.517);
 
 	const preview = applySyncInsightDragPreview(wordBlocks, { kind: "start", index: 1, base: 1.5, delta: -0.2 });
 	assert.equal(+preview[1].time.toFixed(3), 1.3);

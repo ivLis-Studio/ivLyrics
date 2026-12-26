@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Seret untuk menetapkan penghujung suku kata terakhir",
       "audioLoading": "Memuatkan analisis audio…",
       "audioUnavailable": "Tiada analisis audio untuk lagu ini",
-      "audioLaneHint": "Kekuatan bunyi keseluruhan campuran daripada analisis audio Spotify. Garisan = permulaan not, titik = rentak."
+      "audioLaneHint": "Kekuatan bunyi keseluruhan campuran daripada analisis audio Spotify. Garisan = permulaan not, titik = rentak.",
+      "rulerHint": "Klik atau seret untuk beralih masa. Tatal untuk menganjak. Ctrl/Cmd + tatal untuk zum."
     },
     "loop": {
       "hint": "Ulang baris semasa (dengan pendahuluan 1 saat). Seret pemegang pada bar untuk melaraskan. Dijeda semasa merakam.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "dijeda semasa merakam",
       "reset": "Tetap semula ke baris",
       "startHandle": "Mula ulangan",
-      "endHandle": "Tamat ulangan"
+      "endHandle": "Tamat ulangan",
+      "moveHint": "Seret untuk mengalihkan tetingkap, seret tepinya untuk mengubah saiz"
     },
     "exportForLocalTrack": "Eksport untuk trek setempat",
     "localTrackExportErrors": {

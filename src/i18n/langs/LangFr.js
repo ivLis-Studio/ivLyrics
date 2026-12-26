@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Faites glisser pour fixer la fin de la dernière syllabe",
       "audioLoading": "Chargement de l'analyse audio…",
       "audioUnavailable": "Aucune analyse audio pour ce titre",
-      "audioLaneHint": "Volume du mix complet d'après l'analyse audio de Spotify. Traits = attaques de notes, points = temps."
+      "audioLaneHint": "Volume du mix complet d'après l'analyse audio de Spotify. Traits = attaques de notes, points = temps.",
+      "rulerHint": "Cliquez ou faites glisser pour vous positionner. Défilez pour vous déplacer. Ctrl/Cmd + défilement pour zoomer."
     },
     "loop": {
       "hint": "Boucler la ligne actuelle (avec 1 s d'amorce). Faites glisser les poignées de la barre pour ajuster. En pause pendant l'enregistrement.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "en pause pendant l'enregistrement",
       "reset": "Réinitialiser sur la ligne",
       "startHandle": "Début de boucle",
-      "endHandle": "Fin de boucle"
+      "endHandle": "Fin de boucle",
+      "moveHint": "Faites glisser pour déplacer la fenêtre, ou ses bords pour la redimensionner"
     },
     "exportForLocalTrack": "Exporter pour une piste locale",
     "localTrackExportErrors": {

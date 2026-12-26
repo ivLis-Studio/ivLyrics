@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "ドラッグして最後の音節の終了位置を設定",
       "audioLoading": "音声解析を読み込み中…",
       "audioUnavailable": "この曲の音声解析はありません",
-      "audioLaneHint": "Spotify音声解析によるミックス全体の音量です。目盛り = 音の立ち上がり、点 = ビート。"
+      "audioLaneHint": "Spotify音声解析によるミックス全体の音量です。目盛り = 音の立ち上がり、点 = ビート。",
+      "rulerHint": "クリックまたはドラッグで再生位置を移動。スクロールで表示範囲を移動。Ctrl/Cmd + スクロールでズーム。"
     },
     "loop": {
       "hint": "現在の行をループします(1秒の助走付き)。バーのハンドルをドラッグして調整できます。録音中は一時停止します。",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "録音中は一時停止",
       "reset": "行に合わせて戻す",
       "startHandle": "ループ開始",
-      "endHandle": "ループ終了"
+      "endHandle": "ループ終了",
+      "moveHint": "ドラッグで表示範囲を移動、端をドラッグでサイズ変更"
     },
     "exportForLocalTrack": "ローカル曲用に書き出す",
     "localTrackExportErrors": {

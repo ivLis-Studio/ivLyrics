@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "拖动以设置最后一个音节的结束位置",
       "audioLoading": "正在加载音频分析…",
       "audioUnavailable": "此曲目没有音频分析",
-      "audioLaneHint": "来自 Spotify 音频分析的整体混音响度。刻度 = 音符起始,圆点 = 节拍。"
+      "audioLaneHint": "来自 Spotify 音频分析的整体混音响度。刻度 = 音符起始,圆点 = 节拍。",
+      "rulerHint": "点击或拖动以跳转。滚动以平移。Ctrl/Cmd + 滚动以缩放。"
     },
     "loop": {
       "hint": "循环当前行(含 1 秒预备)。拖动进度条上的手柄进行调整。录音时暂停。",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "录音时暂停",
       "reset": "重置为本行",
       "startHandle": "循环开始",
-      "endHandle": "循环结束"
+      "endHandle": "循环结束",
+      "moveHint": "拖动以移动窗口，拖动边缘以调整大小"
     },
     "exportForLocalTrack": "导出供本地曲目使用",
     "localTrackExportErrors": {

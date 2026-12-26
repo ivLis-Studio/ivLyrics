@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Arraste para definir onde a última sílaba termina",
       "audioLoading": "Carregando a análise de áudio…",
       "audioUnavailable": "Sem análise de áudio para esta faixa",
-      "audioLaneHint": "Volume da mixagem completa pela análise de áudio do Spotify. Marcas = ataques de notas, pontos = batidas."
+      "audioLaneHint": "Volume da mixagem completa pela análise de áudio do Spotify. Marcas = ataques de notas, pontos = batidas.",
+      "rulerHint": "Clique ou arraste para ir a um ponto. Role para deslocar. Ctrl/Cmd + rolagem para ampliar."
     },
     "loop": {
       "hint": "Repete a linha atual (com 1 s de entrada). Arraste as alças da barra para ajustar. Pausado durante a gravação.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "pausado durante a gravação",
       "reset": "Redefinir para a linha",
       "startHandle": "Início da repetição",
-      "endHandle": "Fim da repetição"
+      "endHandle": "Fim da repetição",
+      "moveHint": "Arraste para mover a janela; arraste as bordas para redimensionar"
     },
     "exportForLocalTrack": "Exportar para faixa local",
     "localTrackExportErrors": {

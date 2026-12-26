@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Dra för att ange var sista stavelsen slutar",
       "audioLoading": "Läser in ljudanalys…",
       "audioUnavailable": "Ingen ljudanalys för det här spåret",
-      "audioLaneHint": "Hela mixens ljudstyrka från Spotifys ljudanalys. Streck = tonansatser, prickar = taktslag."
+      "audioLaneHint": "Hela mixens ljudstyrka från Spotifys ljudanalys. Streck = tonansatser, prickar = taktslag.",
+      "rulerHint": "Klicka eller dra för att hoppa i låten. Rulla för att panorera. Ctrl/Cmd + rullning för att zooma."
     },
     "loop": {
       "hint": "Upprepa aktuell rad (med 1 s inledning). Dra i handtagen på fältet för att justera. Pausad under inspelning.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "pausad under inspelning",
       "reset": "Återställ till rad",
       "startHandle": "Slingans början",
-      "endHandle": "Slingans slut"
+      "endHandle": "Slingans slut",
+      "moveHint": "Dra för att flytta fönstret, dra i kanterna för att ändra storlek"
     },
     "exportForLocalTrack": "Exportera för lokalt spår",
     "localTrackExportErrors": {

@@ -97,7 +97,7 @@ export function bindSyncCreatorRecordingShortcuts({
 		}
 		if (action === 'toggleLoop') {
 			consume(event);
-			toggleLoop?.();
+			if (!event.repeat) toggleLoop?.();
 			return;
 		}
 

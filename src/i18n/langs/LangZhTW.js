@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "拖曳以設定最後一個音節的結束位置",
       "audioLoading": "正在載入音訊分析…",
       "audioUnavailable": "此曲目沒有音訊分析",
-      "audioLaneHint": "來自 Spotify 音訊分析的整體混音響度。刻度 = 音符起始,圓點 = 節拍。"
+      "audioLaneHint": "來自 Spotify 音訊分析的整體混音響度。刻度 = 音符起始,圓點 = 節拍。",
+      "rulerHint": "點擊或拖曳以跳轉。捲動以平移。Ctrl/Cmd + 捲動以縮放。"
     },
     "loop": {
       "hint": "循環目前這一行(含 1 秒預備)。拖曳進度條上的控點來調整。錄音時暫停。",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "錄音時暫停",
       "reset": "重設為本行",
       "startHandle": "循環開始",
-      "endHandle": "循環結束"
+      "endHandle": "循環結束",
+      "moveHint": "拖曳以移動視窗，拖曳邊緣以調整大小"
     },
     "exportForLocalTrack": "匯出供本機歌曲使用",
     "localTrackExportErrors": {

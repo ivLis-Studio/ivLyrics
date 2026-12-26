@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Kéo để đặt nơi âm tiết cuối kết thúc",
       "audioLoading": "Đang tải phân tích âm thanh…",
       "audioUnavailable": "Không có phân tích âm thanh cho bài này",
-      "audioLaneHint": "Độ lớn của toàn bộ bản phối từ phân tích âm thanh của Spotify. Vạch = điểm bắt đầu nốt, chấm = nhịp."
+      "audioLaneHint": "Độ lớn của toàn bộ bản phối từ phân tích âm thanh của Spotify. Vạch = điểm bắt đầu nốt, chấm = nhịp.",
+      "rulerHint": "Nhấp hoặc kéo để tua. Cuộn để dịch khung. Ctrl/Cmd + cuộn để thu phóng."
     },
     "loop": {
       "hint": "Lặp dòng hiện tại (có 1 giây dẫn vào). Kéo các tay nắm trên thanh để điều chỉnh. Tạm dừng khi đang ghi.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "tạm dừng khi đang ghi",
       "reset": "Đặt lại theo dòng",
       "startHandle": "Điểm đầu vòng lặp",
-      "endHandle": "Điểm cuối vòng lặp"
+      "endHandle": "Điểm cuối vòng lặp",
+      "moveHint": "Kéo để di chuyển khung, kéo mép để đổi kích thước"
     },
     "exportForLocalTrack": "Xuất cho bài hát cục bộ",
     "localTrackExportErrors": {

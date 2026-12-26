@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Son hecenin bittiği yeri belirlemek için sürükleyin",
       "audioLoading": "Ses analizi yükleniyor…",
       "audioUnavailable": "Bu parça için ses analizi yok",
-      "audioLaneHint": "Spotify ses analizinden tüm miksin ses yüksekliği. Çizgiler = nota başlangıçları, noktalar = vuruşlar."
+      "audioLaneHint": "Spotify ses analizinden tüm miksin ses yüksekliği. Çizgiler = nota başlangıçları, noktalar = vuruşlar.",
+      "rulerHint": "Konuma gitmek için tıklayın veya sürükleyin. Kaydırmak için tekerleği çevirin. Yakınlaştırmak için Ctrl/Cmd + tekerlek."
     },
     "loop": {
       "hint": "Geçerli satırı döngüye al (1 sn ön girişle). Ayarlamak için çubuktaki tutamaçları sürükleyin. Kayıt sırasında duraklatılır.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "kayıt sırasında duraklatıldı",
       "reset": "Satıra sıfırla",
       "startHandle": "Döngü başı",
-      "endHandle": "Döngü sonu"
+      "endHandle": "Döngü sonu",
+      "moveHint": "Pencereyi taşımak için sürükleyin, boyutlandırmak için kenarlarını sürükleyin"
     },
     "exportForLocalTrack": "Yerel parça için dışa aktar",
     "localTrackExportErrors": {

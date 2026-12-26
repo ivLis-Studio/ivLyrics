@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "드래그해서 마지막 음절이 끝나는 지점을 지정합니다",
       "audioLoading": "오디오 분석 불러오는 중…",
       "audioUnavailable": "이 곡의 오디오 분석이 없습니다",
-      "audioLaneHint": "Spotify 오디오 분석의 전체 믹스 음량입니다. 눈금 = 음 시작, 점 = 비트."
+      "audioLaneHint": "Spotify 오디오 분석의 전체 믹스 음량입니다. 눈금 = 음 시작, 점 = 비트.",
+      "rulerHint": "클릭하거나 드래그해서 재생 위치를 옮깁니다. 스크롤하면 이동, Ctrl/Cmd + 스크롤하면 확대/축소됩니다."
     },
     "loop": {
       "hint": "현재 줄을 반복합니다 (1초 준비 구간 포함). 바의 핸들을 드래그해 조정하세요. 녹음 중에는 일시 중지됩니다.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "녹음 중 일시 중지",
       "reset": "줄 기준으로 초기화",
       "startHandle": "반복 시작",
-      "endHandle": "반복 끝"
+      "endHandle": "반복 끝",
+      "moveHint": "드래그해서 구간을 옮기고, 가장자리를 드래그해서 크기를 조절합니다"
     },
     "loginRequired": "노래방 싱크 생성은 Discord 로그인이 필요합니다.",
     "title": "노래방 싱크 생성",

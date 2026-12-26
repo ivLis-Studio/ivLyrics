@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Drag to set where the last syllable ends",
       "audioLoading": "Loading audio analysis…",
       "audioUnavailable": "No audio analysis for this track",
-      "audioLaneHint": "Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats."
+      "audioLaneHint": "Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.",
+      "rulerHint": "Click or drag to seek. Scroll to pan. Ctrl/Cmd + scroll to zoom."
     },
     "loop": {
       "hint": "Loop the current line (with 1s lead-in). Drag the handles on the bar to adjust. Paused while recording.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "paused while recording",
       "reset": "Reset to line",
       "startHandle": "Loop start",
-      "endHandle": "Loop end"
+      "endHandle": "Loop end",
+      "moveHint": "Drag to move window, drag edges to resize"
     },
     "loginRequired": "Discord login is required to create karaoke sync.",
     "title": "Create Karaoke Sync",

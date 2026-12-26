@@ -12,6 +12,8 @@ import { findSegmentIndex } from '../player/cdAudioAnalysis.mjs';
 import { createCdAnalysisLoader } from '../player/createCdAnalysisLoader.mjs';
 
 const SYNC_INSIGHT_SAME_STAMP_SEC = 0.002;
+// Stamps closer than SAME_STAMP read as one syllable, so an edit must leave more than that between two.
+const SYNC_INSIGHT_MIN_GAP_SEC = SYNC_INSIGHT_SAME_STAMP_SEC + 0.001;
 const SYNC_INSIGHT_SHORT_SEC = 0.04;
 const SYNC_INSIGHT_LONG_SEC = 2.5;
 const SYNC_INSIGHT_OVERLAP_SEC = 0.05;
@@ -41,6 +43,24 @@ const formatSyncLoopTime = (ms) => {
 	const total = Math.max(0, ms) / 1000;
 	const minutes = Math.floor(total / 60);
 	return `${minutes}:${(total - minutes * 60).toFixed(1).padStart(4, '0')}`;
+};
+// Signed step for a focused slider handle; null leaves the key to the editor's own shortcuts.
+const getSyncInsightSliderDelta = (event, { step, fine, page }) => {
+	if (event.ctrlKey || event.altKey || event.metaKey) return null;
+	switch (event.key) {
+		case 'ArrowRight':
+		case 'ArrowUp':
+			return event.shiftKey ? fine : step;
+		case 'ArrowLeft':
+		case 'ArrowDown':
+			return event.shiftKey ? -fine : -step;
+		case 'PageUp':
+			return page;
+		case 'PageDown':
+			return -page;
+		default:
+			return null;
+	}
 };
 const decodeSyncInsightTimes = (target, length) => {
 	if (!(length > 0)) return null;
@@ -556,9 +576,13 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd })
 		title: T('audioLaneHint', 'Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.')
 	});
 };
-const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range, active, onRangeChange, onRangeMove }) => {
+const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range, active, keyboardEnabled = true, onRangeChange, onRangeMove }) => {
 	const wrapperRef = react.useRef(null);
 	const draggedRef = react.useRef(false);
+	// Playback-follow can change the line during a drag; the drag must write to the line on screen.
+	const callbacksRef = react.useRef(null);
+	callbacksRef.current = { onRangeChange, onRangeMove };
+	const [focusedEdge, setFocusedEdge] = react.useState(null);
 	const [moving, setMoving] = react.useState(false);
 	const duration = Number(durationMs) > 0 ? Number(durationMs) : 0;
 	const percent = (value) => duration > 0 ? Math.max(0, Math.min(100, value / duration * 100)) : 0;
@@ -575,9 +599,11 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 		const move = (moveEvent) => {
 			if (moveEvent.buttons === 0) return stop();
 			const ratio = Math.max(0, Math.min(1, (moveEvent.clientX - rect.left) / rect.width));
-			onRangeChange(edge, Math.round(ratio * duration));
+			callbacksRef.current.onRangeChange(edge, Math.round(ratio * duration));
 		};
 		const stop = () => {
+			// Pointer focus would keep the arrow keys away from line navigation.
+			target.blur?.();
 			target.removeEventListener('pointermove', move);
 			target.removeEventListener('pointerup', stop);
 			target.removeEventListener('pointercancel', stop);
@@ -591,6 +617,7 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 	const startMoveDrag = (event) => {
 		if (!onRangeMove || !range || duration <= 0 || event.button !== 0) return;
 		event.stopPropagation();
+		draggedRef.current = false;
 		const rect = wrapperRef.current?.getBoundingClientRect?.();
 		const target = event.currentTarget;
 		if (!rect || !(rect.width > 0) || !target) return;
@@ -611,7 +638,7 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 			setMoving(true);
 			const deltaMs = dx / rect.width * duration;
 			const nextStart = Math.max(0, Math.min(duration - span, initStart + deltaMs));
-			onRangeMove(Math.round(nextStart), Math.round(nextStart + span));
+			callbacksRef.current.onRangeMove(Math.round(nextStart), Math.round(nextStart + span));
 		};
 		const stop = () => {
 			setMoving(false);
@@ -636,9 +663,23 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 		key: edge,
 		role: 'slider',
 		'aria-label': edge === 'start' ? syncInsightText(i18n, 'syncCreator.loop.startHandle', 'Loop start') : syncInsightText(i18n, 'syncCreator.loop.endHandle', 'Loop end'),
-		'aria-valuenow': edge === 'start' ? range.start : range.end,
-		title: formatSyncLoopTime(edge === 'start' ? range.start : range.end),
+		'aria-valuemin': edge === 'start' ? 0 : range.start + SYNC_LOOP_MIN_MS,
+		'aria-valuemax': edge === 'start' ? range.end - SYNC_LOOP_MIN_MS : duration,
+		'aria-valuenow': range[edge],
+		'aria-valuetext': formatSyncLoopTime(range[edge]),
+		// Recording owns the arrow keys.
+		tabIndex: keyboardEnabled ? 0 : -1,
+		title: formatSyncLoopTime(range[edge]),
 		onPointerDown: startDrag(edge),
+		onKeyDown: (event) => {
+			const delta = keyboardEnabled ? getSyncInsightSliderDelta(event, { step: 100, fine: 10, page: 1000 }) : null;
+			if (delta === null) return;
+			event.preventDefault();
+			event.stopPropagation();
+			onRangeChange(edge, range[edge] + delta);
+		},
+		onFocus: () => setFocusedEdge(edge),
+		onBlur: () => setFocusedEdge(null),
 		onClick: (event) => event.stopPropagation(),
 		style: {
 			position: 'absolute',
@@ -648,6 +689,7 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 			width: '9px',
 			borderRadius: '3px',
 			background: active ? TOSS_BLUE : 'rgba(255,255,255,0.55)',
+			outline: focusedEdge === edge ? '2px solid var(--spice-text)' : 'none',
 			cursor: 'ew-resize',
 			pointerEvents: 'auto',
 			touchAction: 'none'
@@ -801,8 +843,9 @@ function useSyncCreatorTimingInsights({
 	}, [loopActive, getPlayer, seekPlayer]);
 	const toggleLoop = useCallback(() => {
 		const next = !loopEnabled;
-		setLoopEnabled(next);
 		const range = rangeRef.current;
+		if (next && !range) return;
+		setLoopEnabled(next);
 		const player = getPlayer();
 		const position = readSyncCreatorPosition(player?.getProgress?.());
 		if (next && range && mode !== 'record' && position !== null && (position < range.start || position >= range.end)) seekPlayer(player, range.start);
@@ -968,13 +1011,16 @@ const getSyncInsightDragBounds = (blocks, drag) => {
 	const block = blocks[drag.index];
 	if (drag.kind === 'end') {
 		const base = block.end ?? block.displayEnd;
-		return { base, lower: block.lastTime + 0.01 - base, upper: block.lastTime + SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC - base };
+		// A trailing space can be stamped after the last visible character, and the end must follow both.
+		const last = Math.max(block.lastTime, block.lastStamp);
+		return { base, lower: last + 0.01 - base, upper: last + SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC - base };
 	}
-	// Mirrors shiftSyncCreatorSelectionTimes: the moved range is firstIndex..lastIndex, bounded by its neighbouring stamps.
+	// Like shiftSyncCreatorSelectionTimes, the moved range is firstIndex..lastIndex, bounded by its neighbouring stamps.
+	// The gap is wider here: a syllable pushed right up to its neighbour would merge with it and lose its handle.
 	const previous = blocks[drag.index - 1];
 	const following = blocks[drag.index + 1];
-	const lower = previous ? previous.lastStamp + 0.001 - block.firstStamp : -Math.min(block.firstStamp, block.time);
-	const upper = following ? following.firstStamp - 0.001 - block.lastStamp : block.end !== null && block.end !== undefined ? block.end - 0.001 - block.lastStamp : Infinity;
+	const lower = previous ? Math.min(0, previous.lastStamp + SYNC_INSIGHT_MIN_GAP_SEC - block.firstStamp) : -Math.min(block.firstStamp, block.time);
+	const upper = following ? Math.max(0, following.firstStamp - SYNC_INSIGHT_MIN_GAP_SEC - block.lastStamp) : block.end !== null && block.end !== undefined ? block.end - 0.001 - block.lastStamp : Infinity;
 	return { base: block.time, lower, upper };
 };
 const applySyncInsightDragPreview = (blocks, drag) => {
@@ -989,10 +1035,16 @@ const applySyncInsightDragPreview = (blocks, drag) => {
 const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlock, onSetEnd }) => {
 	const containerRef = react.useRef(null);
 	const [drag, setDrag] = react.useState(null);
+	const [focusedHandle, setFocusedHandle] = react.useState(null);
 	const T = (key, fallback, values) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback, values);
 	const span = windowEnd - windowStart;
 	const left = (time) => `${(time - windowStart) / span * 100}%`;
 	const blocks = applySyncInsightDragPreview(sourceBlocks, drag);
+	const commitMove = (kind, index, base, delta) => {
+		if (Math.abs(delta) < 0.001) return;
+		if (kind === 'end') onSetEnd?.(base + delta, targetKey);
+		else onShiftBlock?.(sourceBlocks[index], delta, targetKey);
+	};
 	const startDrag = (kind, index) => (event) => {
 		event.preventDefault();
 		event.stopPropagation();
@@ -1019,9 +1071,9 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 			target.removeEventListener('pointerup', onUp);
 			target.removeEventListener('pointercancel', onCancel);
 			setDrag(null);
-			if (!commit || Math.abs(current.delta) < 0.001) return;
-			if (kind === 'end') onSetEnd?.(current.base + current.delta, targetKey);
-			else onShiftBlock?.(sourceBlocks[index], current.delta, targetKey);
+			// Pointer focus would keep the arrow keys away from line navigation.
+			target.blur?.();
+			if (commit) commitMove(kind, index, current.base, current.delta);
 		};
 		const onUp = () => finish(true);
 		const onCancel = () => finish(false);
@@ -1029,28 +1081,50 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		target.addEventListener('pointerup', onUp);
 		target.addEventListener('pointercancel', onCancel);
 	};
-	const handle = (key, kind, index, time) => react.createElement('div', {
-		key,
-		role: 'slider',
-		'aria-label': kind === 'end' ? T('dragEnd', 'Drag to set where the last syllable ends') : T('dragStart', "Drag to move this syllable's start"),
-		'aria-valuenow': Math.round(time * 1000),
-		title: kind === 'end' ? T('dragEnd', 'Drag to set where the last syllable ends') : T('dragStart', "Drag to move this syllable's start (Shift = fine)"),
-		onPointerDown: startDrag(kind, index),
-		onClick: (event) => event.stopPropagation(),
-		style: {
-			position: 'absolute',
-			top: '-3px',
-			bottom: '-3px',
-			left: left(time),
-			width: '9px',
-			marginLeft: '-4px',
-			cursor: 'col-resize',
-			zIndex: 3,
-			touchAction: 'none',
-			display: 'flex',
-			justifyContent: 'center'
-		}
-	}, react.createElement('div', { style: { width: '2px', height: '100%', borderRadius: '1px', background: drag && drag.kind === kind && drag.index === index ? 'var(--spice-text)' : 'rgba(255,255,255,0.35)' } }));
+	const handle = (key, kind, index, time) => {
+		const hint = kind === 'end' ? T('dragEnd', 'Drag to set where the last syllable ends') : T('dragStart', "Drag to move this syllable's start (Shift = fine)");
+		const bounds = getSyncInsightDragBounds(sourceBlocks, { kind, index });
+		const toMs = (sec) => Math.round(sec * 1000);
+		const focused = focusedHandle === key;
+		const highlighted = focused || (drag && drag.kind === kind && drag.index === index);
+		return react.createElement('div', {
+			key,
+			role: 'slider',
+			tabIndex: 0,
+			'aria-label': `${blocks[index].text}: ${hint}`,
+			'aria-valuemin': toMs(bounds.base + bounds.lower),
+			'aria-valuemax': toMs(Number.isFinite(bounds.upper) ? bounds.base + bounds.upper : Math.max(time, windowEnd)),
+			'aria-valuenow': toMs(time),
+			'aria-valuetext': `${time.toFixed(3)}s`,
+			title: hint,
+			onPointerDown: startDrag(kind, index),
+			onKeyDown: (event) => {
+				const step = getSyncInsightSliderDelta(event, { step: 0.01, fine: 0.001, page: 0.1 });
+				if (step === null || drag) return;
+				event.preventDefault();
+				event.stopPropagation();
+				commitMove(kind, index, bounds.base, Math.round(Math.max(bounds.lower, Math.min(bounds.upper, step)) * 1000) / 1000);
+			},
+			onFocus: () => setFocusedHandle(key),
+			onBlur: () => setFocusedHandle(null),
+			onClick: (event) => event.stopPropagation(),
+			style: {
+				position: 'absolute',
+				top: '-3px',
+				bottom: '-3px',
+				left: left(time),
+				width: '9px',
+				marginLeft: '-4px',
+				cursor: 'col-resize',
+				zIndex: focused ? 4 : 3,
+				touchAction: 'none',
+				display: 'flex',
+				justifyContent: 'center',
+				// The row clips its overflow, so the focus mark is drawn by the bar inside.
+				outline: 'none'
+			}
+		}, react.createElement('div', { style: { width: focused ? '5px' : '2px', height: '100%', borderRadius: '1px', background: highlighted ? 'var(--spice-text)' : 'rgba(255,255,255,0.35)' } }));
+	};
 	const lastIndex = blocks.length - 1;
 	const lastEnd = lastIndex >= 0 ? blocks[lastIndex].end ?? blocks[lastIndex].displayEnd : 0;
 	const dragTime = drag ? drag.base + drag.delta : null;
@@ -1160,7 +1234,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 	);
 };
 const SYNC_INSIGHT_ROW_LABEL_PX = 30;
-const SyncInsightTimelineViewport = ({ react, windowStart, windowEnd, durationMs, labelOffsetPx, onWindowChange, onSeek, children }) => {
+const SyncInsightTimelineViewport = ({ react, i18n, windowStart, windowEnd, durationMs, labelOffsetPx, onWindowChange, onSeek, children }) => {
 	const viewportRef = react.useRef(null);
 	const stateRef = react.useRef({ windowStart, windowEnd, durationMs, onWindowChange });
 	stateRef.current = { windowStart, windowEnd, durationMs, onWindowChange };
@@ -1247,7 +1321,7 @@ const SyncInsightTimelineViewport = ({ react, windowStart, windowEnd, durationMs
 			'div',
 			{
 				onPointerDown: startRulerScrub,
-				title: 'Click or drag to seek. Scroll to pan. Ctrl/Cmd + scroll to zoom.',
+				title: syncInsightText(i18n, 'syncCreator.timing.rulerHint', 'Click or drag to seek. Scroll to pan. Ctrl/Cmd + scroll to zoom.'),
 				style: {
 					position: 'relative',
 					height: '16px',
@@ -1352,7 +1426,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 			null,
 			react.createElement(
 				SyncInsightTimelineViewport,
-				{ react, windowStart, windowEnd, durationMs, labelOffsetPx: multi ? SYNC_INSIGHT_ROW_LABEL_PX : 0, onWindowChange, onSeek: seekTo },
+				{ react, i18n, windowStart, windowEnd, durationMs, labelOffsetPx: multi ? SYNC_INSIGHT_ROW_LABEL_PX : 0, onWindowChange, onSeek: seekTo },
 				Array.isArray(model?.timed) && model.timed.length > 0 && react.createElement(
 					'div',
 					{

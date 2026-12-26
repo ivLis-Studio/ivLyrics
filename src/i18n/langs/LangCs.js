@@ -3129,7 +3129,8 @@ export default {
       "dragEnd": "Tažením nastavíte konec poslední slabiky",
       "audioLoading": "Načítání analýzy zvuku…",
       "audioUnavailable": "Pro tuto skladbu není analýza zvuku",
-      "audioLaneHint": "Hlasitost celého mixu z analýzy zvuku Spotify. Čárky = nástupy tónů, tečky = doby."
+      "audioLaneHint": "Hlasitost celého mixu z analýzy zvuku Spotify. Čárky = nástupy tónů, tečky = doby.",
+      "rulerHint": "Kliknutím nebo tažením přejdete na čas. Kolečkem posouváte. Ctrl/Cmd + kolečko přibližuje."
     },
     "loop": {
       "hint": "Opakovat aktuální řádek (s 1 s náběhem). Úchyty na liště upravíte tažením. Při nahrávání pozastaveno.",
@@ -3137,7 +3138,8 @@ export default {
       "pausedRecording": "pozastaveno při nahrávání",
       "reset": "Obnovit podle řádku",
       "startHandle": "Začátek smyčky",
-      "endHandle": "Konec smyčky"
+      "endHandle": "Konec smyčky",
+      "moveHint": "Tažením posunete okno, tažením okrajů změníte velikost"
     },
     "exportForLocalTrack": "Exportovat pro místní skladbu",
     "localTrackExportErrors": {
