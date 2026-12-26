@@ -1,4 +1,6 @@
 import { getLyricsTypographyStyleVariables } from "#ivlyrics/lyrics/lyricsTypography.mjs";
+import { foldLyricRadicals } from "#ivlyrics/lyrics/lyricRadicals.mjs";
+import { getSyncedLinePlaybackState } from "#ivlyrics/lyrics/lyricPlaybackTimeline.mjs";
 import { getSyncCreatorPlaybackLineIndex } from "./syncCreatorPlaybackTimeline.mjs";
 import { sanitizeSyncCreatorLastCharEnds } from "./timingValidation.mjs";
 import { buildSyncCreatorPreviewLines } from "./syncCreatorPreviewLines.mjs";
@@ -46,6 +48,23 @@ export function getSyncCreatorPreviewVocalRowLine(sourceLine, part) {
 	};
 	previewVocalRowLines.set(part, { sourceLine, line });
 	return line;
+}
+
+// What the lyrics page knows about each line besides its text: the line sung
+// next, when the line finishes, and how long earlier voices keep singing.
+export function buildSyncCreatorPreviewPlayback(previewLines, primitives) {
+	// A merged continuation is no line of its own outside.
+	const lines = previewLines.filter(line => !line.isMergedContinuation);
+	const timedLines = lines.filter(line => Number.isFinite(line.startTime));
+	const windows = primitives?.buildSyncedLinePlaybackWindows?.(timedLines, true) || [];
+	const vocalEndTimes = primitives?.buildKaraokeCumulativeEndTimes?.(timedLines) || [];
+	const playback = new Map(lines.map((line, index) => [line, {
+		nextLine: lines[index + 1] || null, lineIndex: index, lineCount: lines.length,
+	}]));
+	timedLines.forEach((line, index) => Object.assign(playback.get(line), {
+		window: windows[index] || null, precedingFillEndTime: vocalEndTimes[index] ?? null,
+	}));
+	return playback;
 }
 
 export function getSyncCreatorPreviewVariables({
@@ -144,7 +163,9 @@ export function useSyncCreatorLivePreview({
 		}
 		return null;
 	}, [livePreviewKaraokeLines]);
-	const currentLyricText = useMemo(() => currentLineChars.join(''), [currentLineChars]);
+	const previewPlayback = useMemo(() => buildSyncCreatorPreviewPlayback(livePreviewKaraokeLines, showLivePreview ? getRenderer() : null),
+		[showLivePreview, livePreviewKaraokeLines]);
+	const currentLyricText = useMemo(() => foldLyricRadicals(currentLineChars.join('')), [currentLineChars]);
 	useEffect(() => {
 		if (!showLivePreview) return undefined;
 		const handlePreviewEscape = (event) => {
@@ -213,7 +234,9 @@ export function useSyncCreatorLivePreview({
 		const primitives = getRenderer();
 		const previewLiveClock = getLiveClock();
 		let previewBody = null;
-		const renderPreviewLine = (rowLine, isRowActive, rowKey, charReadingsOverride = null) => {
+		// playbackState is the lyrics page's state for this line; null keeps the
+		// row live (an untimed draft, or the dots of an instrumental break).
+		const renderPreviewLine = (rowLine, playbackState, rowKey, charReadingsOverride = null) => {
 			if (!rowLine || !primitives?.LyricsLineBlock) return null;
 			try {
 				let mainText = rowLine?.text || '';
@@ -253,7 +276,10 @@ export function useSyncCreatorLivePreview({
 				} catch (error) {
 					furiganaMapOverride = null;
 				}
-				let lineClassName = `lyrics-lyricsContainer-LyricsLine${isRowActive ? ' lyrics-lyricsContainer-LyricsLine-active' : ''}`;
+				const isHighlighted = playbackState ? playbackState.isHighlighted : true;
+				const isAnimating = playbackState ? playbackState.isAnimating : true;
+				const rowPosition = playbackState ? playbackState.renderPosition : position;
+				let lineClassName = `lyrics-lyricsContainer-LyricsLine${isHighlighted ? ' lyrics-lyricsContainer-LyricsLine-active' : ''}${playbackState?.isComplete ? ' lyrics-lyricsContainer-LyricsLine-complete' : ''}`;
 				try {
 					const metaClass = primitives.getKaraokeLineMetaClass
 						? primitives.getKaraokeLineMetaClass(rowLine)
@@ -283,12 +309,12 @@ export function useSyncCreatorLivePreview({
 					originalText,
 					isKara: true,
 					line: rowLine,
-					position,
-					...(isRowActive && previewLiveClock ? { liveClock: previewLiveClock } : {}),
-					isActive: isRowActive,
-					isCurrentLine: isRowActive,
-					isEffectFocused: isRowActive,
-					isEffectLive: isRowActive,
+					position: rowPosition,
+					...(isAnimating && rowPosition === position && previewLiveClock ? { liveClock: previewLiveClock } : {}),
+					isActive: isAnimating,
+					isCurrentLine: isHighlighted,
+					isEffectFocused: true,
+					isEffectLive: true,
 					furiganaMapOverride,
 					charReadings: rowLine?.phoneticUnits ? null : charReadingsOverride,
 					settingsRevision: previewSettingsRevision,
@@ -310,26 +336,29 @@ export function useSyncCreatorLivePreview({
 		const previewLineIndex = Math.max(0, Math.min(playbackLineIndex >= 0 ? playbackLineIndex : currentLineIndex,
 			livePreviewKaraokeLines.length - 1));
 		const previewLine = livePreviewKaraokeLines[previewLineIndex] || null;
+		const linePlayback = previewPlayback.get(previewLine);
+		const lineWindow = linePlayback?.window;
+		const previewLineState = lineWindow ? {
+			...getSyncedLinePlaybackState(lineWindow, position, getVisualSettings()['karaoke-bounce'] === true),
+			isComplete: position >= lineWindow.contentEndTime,
+		} : null;
 		let interludeDisplayLine = null;
 		let isLeadingPrelude = false;
 		let leadingPreludeDurationMs = 0;
 		try {
 			if (previewLine && primitives?.getInterludeInfo) {
-				const nextPreviewLine = livePreviewKaraokeLines[previewLineIndex + 1] || null;
-				const sourceInterludeInfo = primitives.getInterludeInfo(
-					previewLine,
-					nextPreviewLine,
-					previewLineIndex,
-					livePreviewKaraokeLines.length
-				);
+				const { nextLine = null, lineIndex = previewLineIndex, lineCount = livePreviewKaraokeLines.length,
+					precedingFillEndTime = null } = linePlayback || {};
+				const sourceInterludeInfo = primitives.getInterludeInfo(previewLine, nextLine, lineIndex, lineCount);
 				if (sourceInterludeInfo?.isInterlude) {
 					interludeDisplayLine = { ...previewLine, interludeInfo: sourceInterludeInfo };
 				} else if (primitives.createActiveTrailingKaraokeInterludeLine) {
 					interludeDisplayLine = primitives.createActiveTrailingKaraokeInterludeLine({
 						line: previewLine,
-						nextLine: nextPreviewLine,
-						lineIndex: previewLineIndex,
-						lineCount: livePreviewKaraokeLines.length,
+						nextLine,
+						lineIndex,
+						lineCount,
+						precedingFillEndTime,
 						position,
 						isActiveLine: true,
 						isKara: true
@@ -390,7 +419,7 @@ export function useSyncCreatorLivePreview({
 							partReadings = null;
 						}
 					}
-					const rowElement = renderPreviewLine(buildVocalRowLine(part), true, `vocal-${suffix}`, partReadings);
+					const rowElement = renderPreviewLine(buildVocalRowLine(part), previewLineState, `vocal-${suffix}`, partReadings);
 					if (rowElement) stackRows.push(rowElement);
 				};
 				pushPartRow(vocalLeadPart, 'lead');
@@ -423,7 +452,8 @@ export function useSyncCreatorLivePreview({
 					previewReadings = null;
 				}
 			}
-			const lineElement = renderPreviewLine(displaySourceLine, true, 'main', previewReadings);
+			const lineElement = renderPreviewLine(displaySourceLine,
+				displaySourceLine.isVirtualTrailingInterlude ? null : previewLineState, 'main', previewReadings);
 			if (lineElement) {
 				previewBody = react.createElement('div', { className: 'sync-creator-live-preview-line' }, lineElement);
 			}

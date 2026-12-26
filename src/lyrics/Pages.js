@@ -720,6 +720,8 @@ export function createLyricsRenderer({
 		EMPTY_GLOBAL_CHAR_STATE,
 		getInterludeInfo,
 		createActiveTrailingKaraokeInterludeLine,
+		buildKaraokeCumulativeEndTimes,
+		buildSyncedLinePlaybackWindows,
 		getEmbeddedAuxiliaryDisplayValues,
 		buildLyricDisplayState,
 		getKaraokeLineMetaClass,
