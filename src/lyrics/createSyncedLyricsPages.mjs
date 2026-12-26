@@ -84,7 +84,7 @@ export function createSyncedLyricsPages({
         }, { compact: true, activeLineRef, attachActiveLine, anchorRevision });
         const className = "lyrics-lyricsContainer-SyncedLyricsPage";
         const labelLanguage = page.hasLyrics ? readInterfaceLanguage?.() : null;
-        const localizedLabel = useMemo(() => labelLanguage ? translate("lyricsTitle") : null,
+        const localizedLabel = useMemo(() => labelLanguage ? translate("sections.lyrics") : null,
             [labelLanguage, reRenderLyricsPage]);
         if (!page.hasLyrics) return react.createElement("div", { className }, renderLyricsUnavailable(translate("messages.noLyrics")));
         return react.createElement(
@@ -95,7 +95,7 @@ export function createSyncedLyricsPages({
                 onClick: page.handleContainerClick,
                 tabIndex: 0,
                 role: "region",
-                "aria-label": (localizedLabel ?? translate("lyricsTitle")) || "Synced lyrics",
+                "aria-label": (localizedLabel ?? translate("sections.lyrics")) || "Synced lyrics",
             },
             react.createElement("div", {
                 className: "lyrics-lyricsContainer-SyncedLyrics",
