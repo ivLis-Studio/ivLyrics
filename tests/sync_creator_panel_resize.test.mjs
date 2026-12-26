@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-	getSyncCreatorRailLayout, useSyncCreatorRailResize, useSyncCreatorTimingPanelResize,
+	getSyncCreatorRailLayout, measureSyncCreatorPanelMinWidth, useSyncCreatorRailResize, useSyncCreatorTimingPanelResize,
 } from "#ivlyrics/features/sync/syncCreatorPanelResize.mjs";
 
 const SOURCE_KEY = "ivLyrics:syncCreator:source-rail-width";
@@ -46,6 +46,25 @@ test("a narrow window shrinks the inspector before the source panel and keeps th
 	assert.equal(getSyncCreatorRailLayout(300, 400, 1600, false).inspector, 0);
 });
 
+test("a panel is never narrower than its contents, even when a smaller size was saved", () => {
+	const mins = { source: 244, inspector: 280, center: 400 };
+	const saved = getSyncCreatorRailLayout(190, 250, 1600, true, mins);
+	assert.deepEqual([saved.source, saved.inspector], [244, 280]);
+	const narrow = getSyncCreatorRailLayout(460, 500, 900, true, mins);
+	assert.deepEqual([narrow.source, narrow.inspector], [244, 280]);
+
+	const element = (scrollWidth, clientWidth) => ({ scrollWidth, clientWidth, style: { width: "" }, children: [] });
+	const limits = { min: 190, max: 460 };
+	const panel = element(181, 181);
+	assert.equal(measureSyncCreatorPanelMinWidth(panel, limits), 190);
+	// The inspector's scrolling part clips its own contents, so the panel itself reports no overflow.
+	panel.children = [element(221, 181)];
+	assert.equal(measureSyncCreatorPanelMinWidth(panel, limits), 244);
+	assert.equal(panel.style.width, "");
+	panel.children = [element(2000, 181)];
+	assert.equal(measureSyncCreatorPanelMinWidth(panel, limits), 460);
+});
+
 test("side panels resize in opposite directions, stop at their limits and are remembered", () => {
 	const rails = mount(useSyncCreatorRailResize, { showInspector: true });
 	const drag = (side, distance) => {
@@ -83,6 +102,7 @@ test("the timing panel grows upward, leaves room for the lyrics and resets on do
 		const stage = { getBoundingClientRect: () => ({ height: 400 }) };
 		panel.panelRef.current = {
 			getBoundingClientRect: () => ({ height: timing.render().height ?? 200 }),
+			querySelector: () => ({ style: { minHeight: "" }, getBoundingClientRect: () => ({ height: 186 }) }),
 			parentElement: { querySelector: () => stage },
 		};
 		return panel;
@@ -97,6 +117,10 @@ test("the timing panel grows upward, leaves room for the lyrics and resets on do
 	assert.equal(timing.storage.get(TIMING_KEY), "440");
 	timing.render().handleProps.onKeyDown(key("ArrowDown"));
 	assert.equal(timing.storage.get(TIMING_KEY), "416");
+	timing.render().handleProps.onPointerDown(pointer(0, 0));
+	timing.render().handleProps.onPointerMove(pointer(0, 900));
+	timing.render().handleProps.onPointerUp(pointer(0, 900));
+	assert.equal(timing.storage.get(TIMING_KEY), "196", "stops at the content height");
 	timing.render().handleProps.onDoubleClick();
 	assert.equal(timing.render().height, null);
 	assert.equal(timing.storage.has(TIMING_KEY), false);

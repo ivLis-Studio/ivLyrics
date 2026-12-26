@@ -1600,7 +1600,7 @@ export function createSyncDataCreator({
 					label: syncInsightText(I18n, 'syncCreator.sourceRailResize', 'Resize lyrics source panel'),
 					handleProps: railResize.getHandleProps('source'),
 				}),
-				react.createElement('main', { className: `sync-creator-editor-column${timingPanelResize.height === null ? '' : ' has-sized-timing'}`, style: s.centerRail },
+				react.createElement('main', { className: 'sync-creator-editor-column', style: s.centerRail },
 					renderSyncCreatorPlaybackPanel({
 						react, i18n: I18n, styles: s, lyricsText, syncData, globalOffset,
 						durationMs: lyricsText ? trackDurationMs : 0,

@@ -157,8 +157,8 @@ body.ivlyrics-sync-creator-covering > #main {
   background: rgba(var(--iv-sync-accent-rgb, 30, 215, 96), 0.72) !important;
 }
 
-/* A resized timing panel shrinks before the lyrics above it disappear. */
-.ivlyrics-sync-creator-shell .sync-creator-editor-column.has-sized-timing > .sync-creator-stage {
+/* In a short window the timing panel scrolls before the lyrics above it disappear. */
+.ivlyrics-sync-creator-shell .sync-creator-editor-column > .sync-creator-stage {
   min-height: 160px !important;
 }
 

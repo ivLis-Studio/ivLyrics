@@ -1,4 +1,4 @@
-import { renderSyncCreatorResizeHandle } from '#ivlyrics/features/sync/syncCreatorPanelResize.mjs';
+import { RESIZE_HANDLE_HEIGHT, renderSyncCreatorResizeHandle } from '#ivlyrics/features/sync/syncCreatorPanelResize.mjs';
 import {
 	decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity, roundSyncCreatorTime,
 } from './timingGranularity.mjs';
@@ -572,7 +572,7 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd, f
 		return react.createElement('div', { style: { ...style, flex: 'none' }, onPointerDown }, react.createElement('div', { style: { fontSize: '10.5px', color: 'var(--spice-subtext)', padding: '6px 0', opacity: 0.8 } }, analysis.loading ? T('audioLoading', 'Loading audio analysis…') : T('audioUnavailable', 'No audio analysis for this track')), children);
 	}
 	// Out of flow, so the bitmap size set while drawing cannot feed back into the lane's height.
-	return react.createElement('div', { style: { ...style, ...fill ? { flex: '3 0 20px' } : { height: '44px' } }, onPointerDown }, react.createElement('canvas', {
+	return react.createElement('div', { style: { ...style, ...fill ? { flex: '3 0 44px' } : { height: '44px' } }, onPointerDown }, react.createElement('canvas', {
 		ref: canvasRef,
 		style: { position: 'absolute', inset: 0, width: '100%', height: '100%', borderRadius: '6px', background: 'rgba(255,255,255,0.03)' },
 		title: T('audioLaneHint', 'Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.')
@@ -1417,7 +1417,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 		{
 			ref: resize?.panelRef,
 			className: 'sync-creator-section sync-creator-timing-section',
-			style: { ...s.panel, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: fill ? `0 1 ${Math.round(height)}px` : 'none', minHeight: fill ? '110px' : 0, borderTop: `1px solid ${TOSS_BORDER}`, borderBottom: 'none', padding: resize ? 0 : '10px 0 0' }
+			style: { ...s.panel, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: '0 1 auto', minHeight: 0, borderTop: `1px solid ${TOSS_BORDER}`, borderBottom: 'none', padding: resize ? 0 : '10px 0 0' }
 		},
 		resize && renderSyncCreatorResizeHandle({
 			react, styles: s, className: 'sync-creator-timing-resize-handle',
@@ -1425,7 +1425,11 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 			title: syncInsightText(i18n, 'syncCreator.timingPanelResizeHint', 'Drag up or down to resize. Double-click to reset.'),
 			handleProps: resize.handleProps
 		}),
-		react.createElement('div', { style: { padding: '1px 18px 12px', ...fill ? { flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column' } : null } },
+		react.createElement('div', { style: { flex: '0 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden' } }, react.createElement('div', {
+			className: 'sync-creator-timing-content',
+			// A minimum, so contents that need more than the chosen height still show in full.
+			style: { boxSizing: 'border-box', padding: '1px 18px 12px', ...fill ? { minHeight: `${Math.round(height) - RESIZE_HANDLE_HEIGHT - 1}px`, display: 'flex', flexDirection: 'column' } : null }
+		},
 		react.createElement(
 			'div',
 			{ style: { flex: 'none', display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' } },
@@ -1605,7 +1609,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 				react.createElement('span', null, '⬚ ', T('legendOpen', 'no end set')),
 				react.createElement('span', null, '┆ ', T('legendNeighbours', 'neighbour lines'))
 			)
-		))
+		)))
 	);
 };
 

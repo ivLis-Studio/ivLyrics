@@ -1,8 +1,10 @@
 const SOURCE_RAIL = { min: 190, max: 460, fallback: 260, storageKey: 'ivLyrics:syncCreator:source-rail-width' };
 const INSPECTOR_RAIL = { min: 250, max: 500, fallback: 340, storageKey: 'ivLyrics:syncCreator:inspector-rail-width' };
-const CENTER_COLUMN_MIN_WIDTH = 360;
+const CENTER_COLUMN = { min: 360, max: 560 };
+const CONTENT_MARGIN = 14;
 const RAIL_HANDLE_WIDTH = 9;
 const TIMING_PANEL_MIN_HEIGHT = 110;
+export const RESIZE_HANDLE_HEIGHT = 9;
 // Matches the stage's min-height in sync-creator-workspace.css.
 const STAGE_MIN_HEIGHT = 160;
 const TIMING_PANEL_STORAGE_KEY = 'ivLyrics:syncCreator:timing-panel-height';
@@ -37,20 +39,35 @@ const releaseHandle = (event) => {
 	target?.blur?.();
 };
 
-// Saved widths are preferences: a narrow window shrinks the inspector first, then the source panel.
-export function getSyncCreatorRailLayout(sourcePreference, inspectorPreference, workspaceWidth, showInspector) {
+// The width at which nothing in the panel is cut off. It depends on the song, language and font, so
+// the panel is laid out at its smallest width and widened by whatever still sticks out.
+export const measureSyncCreatorPanelMinWidth = (node, { min, max }) => {
+	if (!node) return min;
+	const previous = node.style.width;
+	node.style.width = `${min}px`;
+	const overflow = Math.max(...[node, ...node.children].map(element => element.scrollWidth - element.clientWidth));
+	node.style.width = previous;
+	return overflow > 0 ? Math.min(max, Math.ceil(min + overflow + CONTENT_MARGIN)) : min;
+};
+
+const DEFAULT_MIN_WIDTHS = { source: SOURCE_RAIL.min, inspector: INSPECTOR_RAIL.min, center: CENTER_COLUMN.min };
+
+// Saved widths are preferences: contents that need more room widen a panel, and a narrow window
+// shrinks the inspector first, then the source panel.
+export function getSyncCreatorRailLayout(sourcePreference, inspectorPreference, workspaceWidth, showInspector, minWidths = DEFAULT_MIN_WIDTHS) {
 	const available = Math.max(0, (workspaceWidth > 0 ? workspaceWidth : 1280) - RAIL_HANDLE_WIDTH * (showInspector ? 2 : 1));
-	const inspectorMin = showInspector ? INSPECTOR_RAIL.min : 0;
-	const railsMax = Math.max(SOURCE_RAIL.min + inspectorMin, available - CENTER_COLUMN_MIN_WIDTH);
-	let source = clamp(sourcePreference, SOURCE_RAIL.min, SOURCE_RAIL.max);
-	let inspector = showInspector ? clamp(inspectorPreference, INSPECTOR_RAIL.min, INSPECTOR_RAIL.max) : 0;
+	const sourceMin = minWidths.source;
+	const inspectorMin = showInspector ? minWidths.inspector : 0;
+	const railsMax = Math.max(sourceMin + inspectorMin, available - minWidths.center);
+	let source = clamp(sourcePreference, sourceMin, SOURCE_RAIL.max);
+	let inspector = showInspector ? clamp(inspectorPreference, inspectorMin, INSPECTOR_RAIL.max) : 0;
 	inspector -= clamp(source + inspector - railsMax, 0, inspector - inspectorMin);
-	source -= clamp(source + inspector - railsMax, 0, source - SOURCE_RAIL.min);
+	source -= clamp(source + inspector - railsMax, 0, source - sourceMin);
 	return {
 		source,
 		inspector,
-		sourceMax: clamp(railsMax - inspector, SOURCE_RAIL.min, SOURCE_RAIL.max),
-		inspectorMax: showInspector ? clamp(railsMax - source, INSPECTOR_RAIL.min, INSPECTOR_RAIL.max) : 0,
+		sourceMax: clamp(railsMax - inspector, sourceMin, SOURCE_RAIL.max),
+		inspectorMax: showInspector ? clamp(railsMax - source, inspectorMin, INSPECTOR_RAIL.max) : 0,
 	};
 }
 
@@ -61,24 +78,51 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 		inspector: readStoredSize(getStorage, INSPECTOR_RAIL.storageKey, INSPECTOR_RAIL.min, INSPECTOR_RAIL.max, INSPECTOR_RAIL.fallback),
 	}));
 	const [workspaceWidth, setWorkspaceWidth] = useState(() => globalThis.innerWidth || 1280);
+	const [minWidths, setMinWidths] = useState(DEFAULT_MIN_WIDTHS);
 	const workspaceRef = useRef(null);
 	const dragRef = useRef(null);
 	useEffect(() => {
 		const node = workspaceRef.current;
 		if (!node) return undefined;
+		const rails = {
+			source: node.querySelector('.sync-creator-source-rail'),
+			inspector: node.querySelector('.sync-creator-inspector-rail'),
+		};
 		const update = () => {
 			const width = Math.round(node.clientWidth || 0);
-			if (width > 0) setWorkspaceWidth(width);
+			if (width <= 0) return;
+			setWorkspaceWidth(width);
+			const next = {
+				source: measureSyncCreatorPanelMinWidth(rails.source, SOURCE_RAIL),
+				inspector: measureSyncCreatorPanelMinWidth(rails.inspector, INSPECTOR_RAIL),
+				center: measureSyncCreatorPanelMinWidth(node.querySelector('.sync-creator-editor-column'), CENTER_COLUMN),
+			};
+			setMinWidths(prev => Object.keys(next).every(key => prev[key] === next[key]) ? prev : next);
 		};
 		update();
+		let frame = 0;
+		const schedule = () => {
+			frame ||= requestAnimationFrame(() => {
+				frame = 0;
+				update();
+			});
+		};
 		const ResizeObserver = getResizeObserver();
-		if (typeof ResizeObserver !== 'function') return undefined;
-		const observer = new ResizeObserver(update);
-		observer.observe(node);
-		return () => observer.disconnect();
-	}, []);
+		const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+		resizeObserver?.observe(node);
+		// Only text and element changes can alter what fits; the editor column changes during playback and is not watched.
+		const contentObserver = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : null;
+		for (const rail of Object.values(rails)) {
+			if (rail) contentObserver?.observe(rail, { childList: true, characterData: true, subtree: true });
+		}
+		return () => {
+			cancelAnimationFrame(frame);
+			resizeObserver?.disconnect();
+			contentObserver?.disconnect();
+		};
+	}, [showInspector]);
 
-	const layout = getSyncCreatorRailLayout(widths.source, widths.inspector, workspaceWidth, showInspector);
+	const layout = getSyncCreatorRailLayout(widths.source, widths.inspector, workspaceWidth, showInspector, minWidths);
 	// Start from what is on screen, so a panel squeezed by a narrow window does not jump while the other is resized.
 	const shownWidths = () => ({ source: layout.source, inspector: showInspector ? layout.inspector : widths.inspector });
 	const persist = (next) => {
@@ -86,7 +130,7 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 		writeStoredSize(getStorage, INSPECTOR_RAIL.storageKey, next.inspector);
 	};
 	const getHandleProps = (side) => {
-		const rail = side === 'source' ? SOURCE_RAIL : INSPECTOR_RAIL;
+		const min = minWidths[side];
 		const max = side === 'source' ? layout.sourceMax : layout.inspectorMax;
 		// The inspector grows as its handle moves left.
 		const direction = side === 'source' ? 1 : -1;
@@ -103,7 +147,7 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 		};
 		return {
 			'aria-orientation': 'vertical',
-			'aria-valuemin': rail.min,
+			'aria-valuemin': min,
 			'aria-valuemax': Math.round(max),
 			'aria-valuenow': Math.round(layout[side]),
 			onPointerDown: (event) => {
@@ -116,7 +160,7 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 			onPointerMove: (event) => {
 				const drag = getDrag(event);
 				if (!drag) return;
-				const width = clamp(drag.start[side] + direction * (event.clientX - drag.startX), rail.min, drag.max);
+				const width = clamp(drag.start[side] + direction * (event.clientX - drag.startX), min, drag.max);
 				if (width === (drag.next || drag.start)[side]) return;
 				drag.next = { ...drag.start, [side]: width };
 				setWidths(drag.next);
@@ -135,7 +179,7 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 				event.preventDefault();
 				event.stopPropagation();
 				const delta = (event.key === 'ArrowRight' ? 1 : -1) * direction * KEYBOARD_STEP;
-				const next = { ...shownWidths(), [side]: clamp(layout[side] + delta, rail.min, max) };
+				const next = { ...shownWidths(), [side]: clamp(layout[side] + delta, min, max) };
 				setWidths(next);
 				persist(next);
 			},
@@ -146,21 +190,31 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 	return { workspaceRef, gridTemplateColumns: columns.join(' '), getHandleProps };
 }
 
-// A null height keeps the panel as tall as its content.
+// A null height keeps the panel as tall as its content, and a saved height never makes it shorter than that.
 export function useSyncCreatorTimingPanelResize({ react, getStorage, getResizeObserver }) {
 	const { useState, useRef, useEffect } = react;
 	const [height, setHeight] = useState(() => readStoredSize(getStorage, TIMING_PANEL_STORAGE_KEY, TIMING_PANEL_MIN_HEIGHT, Infinity, null));
 	const panelRef = useRef(null);
 	const dragRef = useRef(null);
 	// Observed instead of measured while rendering, which would force a layout on every editor render.
-	const sizeRef = useRef({ now: TIMING_PANEL_MIN_HEIGHT, max: TIMING_PANEL_MIN_HEIGHT });
+	const sizeRef = useRef({ now: TIMING_PANEL_MIN_HEIGHT, min: TIMING_PANEL_MIN_HEIGHT, max: TIMING_PANEL_MIN_HEIGHT });
 	const observedRef = useRef({ panel: null, observer: null });
-	const measure = () => {
+	const measureMinHeight = () => {
+		const content = panelRef.current?.querySelector('.sync-creator-timing-content');
+		if (!content) return TIMING_PANEL_MIN_HEIGHT;
+		const previous = content.style.minHeight;
+		content.style.minHeight = '0';
+		const natural = content.getBoundingClientRect().height;
+		content.style.minHeight = previous;
+		return Math.ceil(natural) + RESIZE_HANDLE_HEIGHT + 1;
+	};
+	const measure = (min = sizeRef.current.min) => {
 		const panel = panelRef.current;
 		const now = panel?.getBoundingClientRect().height || TIMING_PANEL_MIN_HEIGHT;
 		// The stage gives up the space that the panel takes.
 		const stage = panel?.parentElement?.querySelector('.sync-creator-stage')?.getBoundingClientRect().height || 0;
-		sizeRef.current = { now, max: Math.max(TIMING_PANEL_MIN_HEIGHT, now + stage - STAGE_MIN_HEIGHT) };
+		const max = Math.max(TIMING_PANEL_MIN_HEIGHT, now + stage - STAGE_MIN_HEIGHT);
+		sizeRef.current = { now, min: Math.min(min, max), max };
 		return sizeRef.current;
 	};
 	useEffect(() => {
@@ -197,20 +251,20 @@ export function useSyncCreatorTimingPanelResize({ react, getStorage, getResizeOb
 	};
 	const handleProps = {
 		'aria-orientation': 'horizontal',
-		'aria-valuemin': TIMING_PANEL_MIN_HEIGHT,
+		'aria-valuemin': Math.round(sizeRef.current.min),
 		'aria-valuemax': Math.round(sizeRef.current.max),
 		'aria-valuenow': Math.round(height ?? sizeRef.current.now),
 		onPointerDown: (event) => {
 			if (event.button !== 0 || !panelRef.current) return;
 			event.preventDefault();
-			const { now, max } = measure();
-			dragRef.current = { pointerId: event.pointerId, startY: event.clientY, before: height, start: now, max, next: null };
+			const { now, min, max } = measure(measureMinHeight());
+			dragRef.current = { pointerId: event.pointerId, startY: event.clientY, before: height, start: now, min, max, next: null };
 			event.currentTarget.setPointerCapture?.(event.pointerId);
 		},
 		onPointerMove: (event) => {
 			const drag = getDrag(event);
 			if (!drag) return;
-			const next = clamp(drag.start + drag.startY - event.clientY, TIMING_PANEL_MIN_HEIGHT, drag.max);
+			const next = clamp(drag.start + drag.startY - event.clientY, drag.min, drag.max);
 			if (next === (drag.next ?? drag.start)) return;
 			drag.next = next;
 			setHeight(next);
@@ -232,8 +286,8 @@ export function useSyncCreatorTimingPanelResize({ react, getStorage, getResizeOb
 			if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
 			event.preventDefault();
 			event.stopPropagation();
-			const { now, max } = measure();
-			const next = clamp(now + (event.key === 'ArrowUp' ? KEYBOARD_STEP : -KEYBOARD_STEP), TIMING_PANEL_MIN_HEIGHT, max);
+			const { now, min, max } = measure(measureMinHeight());
+			const next = clamp(now + (event.key === 'ArrowUp' ? KEYBOARD_STEP : -KEYBOARD_STEP), min, max);
 			setHeight(next);
 			writeStoredSize(getStorage, TIMING_PANEL_STORAGE_KEY, next);
 		},
