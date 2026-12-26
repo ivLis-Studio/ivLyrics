@@ -75,7 +75,11 @@ export function installPageUrlCallbacks(host, { getHistory, onAlert, onDiscordLo
             const token = params.get("loginToken");
             if (token && startup.lastLoginToken !== token) {
                 startup.lastLoginToken = token;
-                Promise.resolve(onDiscordLogin(token)).catch(onError);
+                Promise.resolve(onDiscordLogin(token)).then((signedIn) => {
+                    // The link can be opened again after a lost connection.
+                    if (signedIn || startup.lastLoginToken !== token) return;
+                    startup.lastLoginToken = startup.lastRouteKey = null;
+                }).catch(onError);
             }
         } catch (error) {
             onError(error);

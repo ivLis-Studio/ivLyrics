@@ -133,6 +133,28 @@ test("cold ivLyrics links deliver each callback once and decode the alert as a q
     assert.equal(events.length, 2, "reopening the same OAuth link does not redeem its token again");
 });
 
+test("a Discord link can be opened again only after its sign-in failed", async () => {
+    let open, signedIn = false;
+    const tokens = [];
+    installPageUrlCallbacks({}, {
+        getHistory: () => ({
+            location: { pathname: "/ivLyrics", search: "?action=discord-auth&loginToken=test" },
+            listen: listener => { open = listener; },
+        }),
+        onAlert: assert.fail, onError: assert.fail,
+        onDiscordLogin: async token => { tokens.push(token); return signedIn; },
+    });
+    open();
+    assert.deepEqual(tokens, ["test"], "a running sign-in is not repeated");
+    await new Promise(setImmediate);
+    signedIn = true;
+    open();
+    assert.deepEqual(tokens, ["test", "test"]);
+    await new Promise(setImmediate);
+    open();
+    assert.equal(tokens.length, 2);
+});
+
 test("route startup uses the latest handlers and releases replaced History subscriptions", () => {
     const host = {};
     const events = [];
