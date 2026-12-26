@@ -133,7 +133,10 @@ export function createLyricsSearchBar({ react, browser, readPathname, getSearchI
             const rect = this.range.getBoundingClientRect();
             const relativeTop = rect.top - root.getBoundingClientRect().top - root.clientTop;
             const top = relativeTop + root.scrollTop;
-            if (scroll) root.scrollBy(0, relativeTop - SEARCH_SCROLL_INSET);
+            if (scroll) {
+                this.props.onNavigate?.();
+                root.scrollBy(0, relativeTop - SEARCH_SCROLL_INSET);
+            }
             return { top, height: rect.height };
         }
 

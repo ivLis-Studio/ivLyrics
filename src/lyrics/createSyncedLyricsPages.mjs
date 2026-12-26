@@ -36,7 +36,7 @@ export function createSyncedLyricsPages({
         const liveClock = useKaraokeLiveClock(isKara, advance);
         const transitionClass = isKara && readKaraokeLineTransition() ? " karaoke-line-transition-enabled" : "";
         const lyricsId = trackUri || lyrics[0]?.originalText || lyrics[0]?.text || "no-lyrics";
-        const { isScrolling, handleContainerClick, renderItems, compactOffset } = useSyncedLyricsEngine({
+        const { isScrolling, handleContainerClick, beginBrowsing, renderItems, compactOffset } = useSyncedLyricsEngine({
             lyrics,
             position: karaokePosition,
             compact,
@@ -64,7 +64,7 @@ export function createSyncedLyricsPages({
         const hasLyrics = Array.isArray(lyrics) && lyrics.length > 0;
         useLyricsTrackReveal(pageRef, trackRevealKey, hasLyrics);
         return {
-            pageRef, attachContainer, lyricsId, isScrolling, handleContainerClick, renderedItems, compactOffset, transitionClass, hasLyrics,
+            pageRef, attachContainer, lyricsId, isScrolling, handleContainerClick, beginBrowsing, renderedItems, compactOffset, transitionClass, hasLyrics,
         };
     }
 
@@ -127,7 +127,7 @@ export function createSyncedLyricsPages({
             react.createElement("p", { className: "lyrics-lyricsContainer-LyricsUnsyncedPadding" }),
             ...page.renderedItems,
             react.createElement("p", { className: "lyrics-lyricsContainer-LyricsUnsyncedPadding" }),
-            react.createElement(SearchBar, { key: trackUri, lyricsRoot: page.pageRef, lyricsRevision: lyrics }),
+            react.createElement(SearchBar, { key: trackUri, lyricsRoot: page.pageRef, lyricsRevision: lyrics, onNavigate: page.beginBrowsing }),
             react.createElement(LyricsBackdropLayer, null)
         );
     });

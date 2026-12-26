@@ -275,6 +275,7 @@ function trackExpandedLyricsScrolling({
 	}
 	return {
 		finish,
+		browse: navigate,
 		destroy() {
 			for (const [target, event, callback] of listeners) target.removeEventListener(event, callback);
 			cancelAutoScroll(container);
@@ -309,6 +310,7 @@ export function createLyricsScrollActivityHook({ react, getPlayer, getReturnPosi
 			if (controllerRef.current) controllerRef.current.finish();
 			else if (isScrolling) setIsScrolling(false);
 		}, [isScrolling, preserveLayout]);
-		return { isScrolling, handleContainerClick };
+		const beginBrowsing = useCallback(() => controllerRef.current?.browse?.(), []);
+		return { isScrolling, handleContainerClick, beginBrowsing };
 	};
 }

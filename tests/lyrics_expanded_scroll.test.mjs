@@ -138,6 +138,14 @@ test("expanded lyrics preserve the browsing position and follow the new host aft
 	assert.equal(render(first, 1).isScrolling, false);
 	assert.deepEqual(centers.at(-1), [first, activeLineRef.current, "smooth"], "idle return centers the offscreen row");
 
+	const centered = centers.length;
+	render(first).beginBrowsing();
+	assert.equal(render(first, 2).isScrolling, true);
+	assert.equal(centers.length, centered, "a found line stays in view while playback goes on");
+	timers.values().next().value();
+	assert.equal(render(first, 2).isScrolling, false);
+	assert.equal(centers.length, centered + 1);
+
 	wheel(first);
 	render(first).handleContainerClick();
 	render(first);

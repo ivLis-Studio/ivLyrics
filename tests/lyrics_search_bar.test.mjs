@@ -48,7 +48,7 @@ function fixture(platform = "MacIntel") {
     const SearchBar = createLyricsSearchBar({
         react, browser, readPathname: () => pathname, getSearchIcon: () => "", translate: key => key,
     });
-    const mount = ({ visible = true, rows = [] } = {}) => {
+    const mount = ({ visible = true, rows = [], onNavigate } = {}) => {
         const root = {
             visible, rows: [], moves: [], scrollTop: 0, clientTop: 2,
             getClientRects() { return this.visible ? [{}] : []; },
@@ -63,7 +63,7 @@ function fixture(platform = "MacIntel") {
             }));
         };
         update(rows);
-        const view = new SearchBar({ lyricsRoot: { current: root }, lyricsRevision: rows });
+        const view = new SearchBar({ lyricsRoot: { current: root }, lyricsRevision: rows, onNavigate });
         const input = {
             focus: () => { activeElement = input; },
             blur: () => { if (activeElement === input) activeElement = null; },
@@ -155,5 +155,23 @@ test("match navigation targets the scrollable lyrics, ignores controls and reuse
     view.handleChange({ target: { value: "" } });
     assert.equal(root.scrollTop, 0);
     assert.equal(view.state.highlight, null);
+    view.componentWillUnmount();
+});
+
+test("every jump to a found line reports itself before the view moves", () => {
+    const h = fixture();
+    const navigations = [];
+    const { view, root } = h.mount({
+        rows: [{ data: "First match", top: 210 }, { data: "Second match", top: 410 }],
+        onNavigate: () => navigations.push(root.scrollTop),
+    });
+    h.open();
+    assert.deepEqual(navigations, [], "opening the search leaves playback in charge");
+    view.handleChange({ target: { value: "match" } });
+    h.key("Enter");
+    assert.deepEqual(navigations, [0, 110]);
+    view.handleChange({ target: { value: "nothing" } });
+    view.handleChange({ target: { value: "" } });
+    assert.equal(navigations.length, 2);
     view.componentWillUnmount();
 });

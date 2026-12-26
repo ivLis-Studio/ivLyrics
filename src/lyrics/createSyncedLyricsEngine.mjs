@@ -37,7 +37,7 @@ export function createSyncedLyricsEngine({
         anchorRevision = 0,
     }) {
         const leadingEmptyLines = getSyncedLeadingEmptyLineCount(compact);
-        const { isScrolling, handleContainerClick } = useScrollActivity({
+        const { isScrolling, handleContainerClick, beginBrowsing } = useScrollActivity({
             container, lyricsId, preserveLayout: compact,
             settingsRevision: compact ? settingsRevision : undefined,
         });
@@ -539,7 +539,7 @@ export function createSyncedLyricsEngine({
 
         return {
             isScrolling,
-            handleContainerClick,
+            handleContainerClick, beginBrowsing,
             renderItems,
             compactOffset,
             activeLineIndex,
