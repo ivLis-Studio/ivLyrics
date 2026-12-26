@@ -181,6 +181,9 @@ export function createYouTubeBackgroundPlayerControls({ document, registerRestor
         if (!player) return;
         const state = getPlayerControlState(player);
         if (state.disposed || !state.mutedPlayback || isAdPlayback(player)) return;
+        // The requested load plays now. A later seek corrects it, and must not
+        // be taken for another sync tick of that load.
+        if (playerState === 1) state.pendingMutedSeek = null;
         // A play/pause sent during an asynchronous positioned cue can be ignored.
         // Reapply it once the new cue has actually arrived, without another load.
         if (state.mutedPlaybackIntent === true && playerState === 5 && !state.cuePlayRequested) {
