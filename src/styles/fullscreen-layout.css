@@ -48,6 +48,10 @@
 /* Fullscreen Mode Styles */
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-active {
   --ivfs-lyrics-anchor-ratio: 0.5;
+  /* In right-to-left languages Spotify turns the whole page around. The columns
+     keep the sides of the layout setting there: the lyrics region is measured
+     for them, and a mirrored grid left it a strip as wide as one letter. */
+  direction: ltr;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: minmax(0, 1fr);
@@ -92,6 +96,11 @@
 
 .lyrics-lyricsContainer-LyricsContainer.fullscreen-active.layout-reversed>* {
   direction: ltr;
+}
+
+/* Inside the columns, text keeps the direction of the page. */
+:root:dir(rtl) .lyrics-lyricsContainer-LyricsContainer.fullscreen-active:not(.layout-reversed)>* {
+  direction: rtl;
 }
 
 /* Left Panel (Album Art & Info) */

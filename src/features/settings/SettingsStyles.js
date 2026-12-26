@@ -72,7 +72,7 @@ export const createSettingsModalCss = (APP_NAME) => getSettingsSurfaceTokenCss(`
   font-family: var(--font);
   font-size: 14px;
   line-height: 1.5;
-  text-align: left;
+  text-align: start;
   -webkit-font-smoothing: antialiased;
 }
 #${APP_NAME}-config-container *, #${APP_NAME}-config-container *::before, #${APP_NAME}-config-container *::after { box-sizing: border-box; }
@@ -336,6 +336,10 @@ export const createSettingsModalCss = (APP_NAME) => getSettingsSurfaceTokenCss(`
 #${APP_NAME}-config-container .lyrics-provider-toggle input:checked + .toggle-slider { background: var(--accent); }
 #${APP_NAME}-config-container .lyrics-provider-toggle input:checked + .toggle-slider::before { transform: translateX(12px); }
 #${APP_NAME}-config-container .lyrics-provider-toggle input:focus-visible + .toggle-slider { box-shadow: var(--focus); }
+
+/* The highlight, the slider fill and the drag direction are measured from the left.
+   In a right-to-left Spotify the options and the native slider turned around alone. */
+#${APP_NAME}-config-container :is(.settings-seg, .settings-range, .settings-scrub) { direction: ltr; }
 
 /* ---------------------------------------------------------------- segmented */
 #${APP_NAME}-config-container .settings-seg { --count: 2; --index: 0; position: relative; display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); min-width: 0; padding: 2px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line-2); isolation: isolate; }

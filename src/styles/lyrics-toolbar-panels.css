@@ -1178,6 +1178,13 @@
   margin-inline-start: auto;
 }
 
+/* Signs stay in front of the number, and right means faster, in every language. */
+.ivl-tb-offset-value,
+.ivl-tb-offset-quick,
+.ivl-tb-range {
+  direction: ltr;
+}
+
 .ivl-tb-offset-value {
   display: block;
   padding: 0;

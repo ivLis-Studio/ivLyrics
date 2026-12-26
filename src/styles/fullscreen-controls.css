@@ -374,6 +374,16 @@
     gap var(--iv-motion-duration-medium) var(--iv-motion-ease-standard);
 }
 
+/* Playback runs from left to right in every language: the bars fill from the
+   left, and the elapsed time and the previous button belong on that side. */
+.fullscreen-player-controls,
+.fullscreen-progress-standalone,
+.fullscreen-lyrics-progress,
+.fullscreen-tv-controls,
+.fullscreen-tv-progress {
+  direction: ltr;
+}
+
 .fullscreen-time {
   font-size: 13px;
   color: var(--spice-subtext);
