@@ -596,6 +596,13 @@ test("the focus bar keeps the stage dock's bottom-left, hide-until-hovered revea
   assert.equal(strip["pointer-events"], "auto");
 });
 
+test("the timeline of the hidden focus bar does not animate", () => {
+  assert.match(declarations(".fullscreen-progress-fill").transition, /^transform /);
+  const hidden = styles.indexOf(focus + ":not(:is(:hover, :focus-visible, :has(:focus-visible))) .fullscreen-progress-fill {");
+  assert.ok(hidden > 0);
+  assert.match(styles.slice(hidden, styles.indexOf("}", hidden)), /transition: none;/);
+});
+
 test("the narrow focus bar keeps both safe-area insets inside the viewport", () => {
   const focusIndex = styles.indexOf(`${focus} {`);
   const mediaIndex = styles.indexOf("@media (max-width: 620px)", focusIndex);

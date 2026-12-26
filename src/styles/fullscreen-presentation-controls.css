@@ -347,6 +347,11 @@ html.is-lp-view-switch::view-transition-new(root) {
   transform: translateY(0) scale(1);
 }
 
+/* While the bar is hidden, its timeline keeps the position without animating to it in every frame. */
+.fullscreen-focus-controls:not(:is(:hover, :focus-visible, :has(:focus-visible))) .fullscreen-progress-fill {
+  transition: none;
+}
+
 @media (max-width: 620px) {
   .fullscreen-focus-controls {
     bottom: max(16px, env(safe-area-inset-bottom));
