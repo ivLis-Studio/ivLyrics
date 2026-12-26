@@ -622,7 +622,7 @@ body.ivlyrics-page-active .main-topBar-container {
   > .lyrics-lyricsContainer-LyricsLine {
   padding-inline: var(--lyrics-side-margin, 0px);
 }
-+
+
 /* Optional blur behind the lyric column (Settings > Appearance). The layer is
    mounted in every lyrics page but only drawn with the enabled class. Its mask
    follows the lyric alignment and side margin, so only the area around the

@@ -108,6 +108,8 @@ test("every lyrics page mounts one hidden backdrop layer that only the enabled c
 	assert.equal(syncedPages.match(/react\.createElement\(LyricsBackdropLayer, null\)/g)?.length, 2);
 	const styles = readPcStylesheet();
 	assert.match(styles, /\.lyrics-lyricsContainer-LyricsBackdrop \{\s+display: none;\s+\}/);
+	const rules = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+	assert.doesNotMatch(rules, /[{};]\s*[+>~]/, "a combinator before a rule makes the browser drop it");
 	assert.match(styles, /\.lyrics-backdrop-blur-enabled \.lyrics-lyricsContainer-LyricsBackdrop \{[^}]*backdrop-filter: blur\(var\(--lyrics-backdrop-blur, 0px\)\);/);
 	const view = readFileSync(new URL("../src/lyrics/lyricsPageView.mjs", import.meta.url), "utf8");
 	assert.match(view, /Number\(visual\["lyrics-backdrop-blur"\]\) > 0 \? " lyrics-backdrop-blur-enabled" : ""/);
