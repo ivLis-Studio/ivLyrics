@@ -3,6 +3,7 @@ import {
     inferKaraokeGranularity, applyKaraokeGranularity, filterProviderCandidateResult,
 } from "./lyricsProviderTypes.mjs";
 import { canApplyLrcRedWordTiming, normalizeLrcRedIsrc } from "./lrcRedWordTiming.mjs";
+import { withPlayableLrclibRows } from "./lrclibPlayableRows.mjs";
 import { createLyricsProviderTimingEnrichment } from "./enrichLyricsProviderTiming.mjs";
 import { readMarketplaceLyricsCacheRevision } from "../../features/marketplace/marketplaceRuntime.mjs";
 
@@ -265,10 +266,14 @@ export function createLyricsProviderCandidateLoader({
             }
         }
 
+        const showsLrclibRows = provider.id === 'lrclib' && !info?.lrclibOfficialOnly
+            && hasSynced && !hasKaraoke && !finalResult.syncDataApplied;
         return {
             provider,
             cacheHit,
-            result: finalResult,
+            result: showsLrclibRows
+                ? normalizeProviderInstrumentalBreaks(withPlayableLrclibRows(finalResult), info).result
+                : finalResult,
             hasKaraoke,
             hasCharacterKaraoke,
             hasWordKaraoke,
