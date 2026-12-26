@@ -5,6 +5,15 @@ const KEY_ALIASES = new Map(Object.entries({
   spacebar: "space", return: "enter", escape: "esc", del: "delete", ins: "insert",
   slash: "/", divide: "numpaddivide", "num /": "numpaddivide", "num/": "numpaddivide", "+": "plus",
 }));
+// With Korean input on, macOS reports the letter that a key types instead of
+// its Latin one. Shortcuts name the same key in both states.
+const KOREAN_KEYS = [
+  ["ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "qwertyuiop"], ["ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "asdfghjkl"], ["ㅋㅌㅊㅍㅠㅜㅡ", "zxcvbnm"],
+  ["ㅃㅉㄸㄲㅆㅒㅖ", "qwertop"], ["₩", "`"],
+];
+for (const [typed, latin] of KOREAN_KEYS) {
+  Array.from(typed).forEach((letter, index) => KEY_ALIASES.set(letter, latin[index]));
+}
 const COMPOSITION_KEYS = new Set(["dead", "process", "altgraph", "compose"]);
 const UNASSIGNABLE_KEYS = new Set(["", "unidentified", ...COMPOSITION_KEYS]);
 const SHIFTED_PUNCTUATION = new Map(Object.entries({
