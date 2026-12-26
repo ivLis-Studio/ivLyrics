@@ -46,7 +46,7 @@ function getPanelTypographyVariables(typography) {
     } = typography;
     const base = `'${fontFamily}', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif`;
     const withDefault = (font) => font ? `${font}, ${base}` : base;
-    return {
+    const variables = {
         "--ivlyrics-panel-width": `${panelWidth}px`,
         "--ivlyrics-panel-font-family": base,
         "--ivlyrics-panel-original-font": withDefault(originalFont),
@@ -59,6 +59,10 @@ function getPanelTypographyVariables(typography) {
         "--ivlyrics-panel-phonetic-outline-shadow": createOutsideTextOutlineShadow(phoneticOutlineWidth, phoneticOutlineColor),
         "--ivlyrics-panel-translation-outline-shadow": createOutsideTextOutlineShadow(translationOutlineWidth, translationOutlineColor),
     };
+    // Settings can come from an imported file and end up in a stylesheet for
+    // the whole window, so no value may close its own declaration.
+    for (const name in variables) variables[name] = variables[name].replace(/[{};\\]|\/\*/g, "");
+    return variables;
 }
 
 function renderPanelLyricsStyles(typography, { activeBodyClass, transitionDurationMs, transitionEasing }) {
