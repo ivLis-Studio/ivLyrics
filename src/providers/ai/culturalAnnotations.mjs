@@ -1,5 +1,16 @@
 import { getProviderPromptLanguageInfo } from './promptLanguages.mjs';
 
+// "St. Valentine's Day", "the U.S. holiday" and "z. B." go on after the period.
+const ABBREVIATION_END = /(?<!\p{L})(?:(?:\p{L}\.)*\p{L}|\p{Lu}\p{Ll}{1,2}|vs|etc|bzw|cf|ca)\.$/u;
+
+function readFirstSentence(text) {
+    for (const { index, 0: mark } of text.matchAll(/[.!?。！？](?=\s)/gu)) {
+        const sentence = text.slice(0, index + 1);
+        if (mark !== '.' || !ABBREVIATION_END.test(sentence)) return sentence;
+    }
+    return text;
+}
+
     function buildCulturalAnnotationsPrompt({ sourceLang = 'auto', targetLang = 'ko', lines = [] } = {}) {
         const targetLangInfo = getProviderPromptLanguageInfo(targetLang || 'ko');
         const payload = (Array.isArray(lines) ? lines : [])
@@ -114,7 +125,7 @@ ${JSON.stringify(payload)}`;
             const normalized = String(value ?? '').replace(/\s+/g, ' ').trim();
             if (!normalized) return '';
 
-            const firstSentence = normalized.match(/^.*?[.!?。！？](?=\s|$)/u)?.[0] || normalized;
+            const firstSentence = readFirstSentence(normalized);
             const characters = Array.from(firstSentence);
             if (characters.length <= 72) return firstSentence;
 
