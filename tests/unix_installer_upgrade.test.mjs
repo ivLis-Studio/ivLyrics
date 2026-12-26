@@ -347,6 +347,9 @@ fi
         runProtocolRegistration: () => spawnSync('bash', [
             join(app, 'updater/unix/register-updater-protocol.sh'), app,
         ], { encoding: 'utf8', timeout: 15000, env }),
+        // In a window of its own, which closes when the installer ends.
+        runInWindow: overrides => runInTerminal({ ...env, ...overrides, IVL_TEST_SCRIPT: installer },
+            'exec bash "$IVL_TEST_SCRIPT"', 'nothing is asked', ''),
         // Spicetify refuses every apply with this message until something removes the file.
         blockApply: message => writeFileSync(join(root, 'apply-blocked'), message),
         allowApply: () => rmSync(join(root, 'apply-blocked')),
@@ -1009,6 +1012,19 @@ test('the Spotify that Spicetify starts does not keep the Unix installer locked'
     const repeated = fx.run(['--force']);
     assert.equal(repeated.status, 0, repeated.stdout + repeated.stderr);
 });
+
+test('the Spotify that Spicetify starts outlives the window of the update',
+    { skip: !canRunUninstall || process.platform !== 'linux' }, async context => {
+        const fx = installerFixture(context);
+        const result = fx.runInWindow({ IVL_TEST_SPOTIFY_STAYS_OPEN: 'true' });
+        assert.equal(result.status, 0, result.output);
+        const spotify = readFileSync(join(fx.root, 'spotify-pid'), 'utf8').trim();
+        await wait(200);
+        const state = existsSync(`/proc/${spotify}/stat`) ? readFileSync(`/proc/${spotify}/stat`, 'utf8').split(') ')[1][0] : 'gone';
+        if (state === 'S') process.kill(Number(spotify), 'SIGKILL');
+        assert.equal(state, 'S', 'Spotify closed together with the window');
+        assert.equal(installerFixture(context, { failApply: true }).runInWindow().status, 1, 'a refused apply is still noticed');
+    });
 
 test('a guard inherited by the running Spotify does not stop a Unix upgrade', { skip: !canHoldInstallerGuard }, async context => {
     const fx = installerFixture(context);

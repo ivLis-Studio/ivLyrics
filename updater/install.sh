@@ -500,9 +500,12 @@ set_ivlyrics_registration() {
 
 apply_spicetify() {
     local log_file="$INSTALL_LOCK/apply.log"
-    # On Linux this starts Spotify, which would keep the installer guard locked
-    # for as long as it runs if it inherited the descriptor.
-    spicetify apply 8>&- 2>&1 | tee "$log_file"
+    local -a own_session=()
+    # On Linux this starts Spotify. If it inherited the installer guard, that would
+    # stay locked for as long as Spotify runs. In the session of the window that the
+    # update button opens, Spotify would close together with that window.
+    if command -v setsid >/dev/null 2>&1; then own_session=(setsid); fi
+    "${own_session[@]}" spicetify apply 8>&- 2>&1 | tee "$log_file"
     local -a pipeline_status=("${PIPESTATUS[@]}")
     # Spicetify can skip a custom app and still report success.
     [ "${pipeline_status[0]}" -eq 0 ] && [ "${pipeline_status[1]}" -eq 0 ] &&
