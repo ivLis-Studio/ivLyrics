@@ -102,19 +102,9 @@ export function createNoticeRepository({ request, getStorage }) {
         }
     };
 
-    // 모든 공지 닫기 (가장 최신 날짜로 저장)
-    const dismissAllNotices = async () => {
-        const data = await fetchNotices();
-        if (!data || !data.notices || data.notices.length === 0) return;
-
-        // 가장 최신 날짜 찾기
-        const latestDate = data.notices.reduce((max, notice) => {
-            return notice.date > max ? notice.date : max;
-        }, "");
-
-        if (latestDate) {
-            setLastSeenDate(latestDate);
-        }
+    // 표시된 공지 모두 닫기 (가장 최신 날짜로 저장)
+    const dismissAllNotices = (notices) => {
+        for (const notice of notices) dismissNotice(notice.date);
     };
 
     return {

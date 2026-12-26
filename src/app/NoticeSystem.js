@@ -189,7 +189,7 @@ export function createNoticeSystem({
         };
 
         const handleDismissAll = () => {
-            NoticeSystem.dismissAllNotices();
+            NoticeSystem.dismissAllNotices(notices);
             onClose();
         };
 
