@@ -174,3 +174,21 @@ test('a failed lookup says so and opens the local copy instead of an empty song'
         { notices: ['syncCreator.publishedLoadError'], opened: ['local copy'] });
     assert.deepEqual(await open(async () => null), { notices: [], opened: [null] }, 'a song without a sync starts empty');
 });
+test('undo after an import leads back to the replaced work', async t => {
+    const h = createHarness(t);
+    const published = syncData([1, 2]), recorded = syncData([3, 4]);
+    const baselineSnapshot = { syncData: published, editor: { currentLineIndex: 0 } };
+    const keep = data => {
+        const record = h.createRecord('1', data);
+        return h.store.appendCheckpoint(record, { kind: 'manual', onlyNewWork: true, snapshot: record.draft, baselineSnapshot });
+    };
+    assert.equal(await keep(published), null, 'an untouched source needs no copy');
+    await h.save('1', published);
+    assert.deepEqual((await keep(published)).history.map(entry => entry.kind), ['source']);
+    await h.save('1', recorded, published);
+    assert.deepEqual((await keep(recorded)).history.map(entry => entry.kind), ['source', 'manual'], 'the working state becomes the checkpoint');
+    assert.deepEqual((await keep(recorded)).history.map(entry => entry.kind), ['source', 'manual'], 'a saved checkpoint is not repeated');
+    const imported = await h.save('1', syncData([8, 9]), published);
+    assert.deepEqual(imported.history.map(entry => entry.kind), ['source', 'manual', 'working']);
+    assert.deepEqual(syncDataCodec.decode(imported.history[1].snapshot.syncData).lines[0].chars, [3, 4]);
+});

@@ -224,10 +224,33 @@ export function createSyncCreatorSessionLifecycle({
 		return deletion.done;
 	};
 
+	// Undo leads back to the work that an import into the same source replaces.
+	const keepWorkInHistory = () => {
+		try {
+			const record = syncCreatorDraftStore && readSyncCreatorWorkingRecord(refs);
+			if (!record) return null;
+			return syncCreatorDraftStore.appendCheckpoint({ ...record, clientRevision: nextSessionClientRevision() }, {
+				kind: 'manual', onlyNewWork: true, snapshot: record.draft,
+				lineIndex: Number(record.draft?.editor?.currentLineIndex) || 0,
+				baselineSnapshot: readSyncCreatorDraftBaseline(refs, record.draftKey),
+			}).catch(reportOutgoingWriteError);
+		} catch (error) {
+			reportOutgoingWriteError(error);
+			return null;
+		}
+	};
+
 	const beginDraftImport = (draftKey) => {
 		const replacesSource = Boolean(draftKey && draftKey !== activeSessionDraftKeyRef.current);
 		if (replacesSource) sessionSourceChangeRequestRef.current++;
+		const kept = replacesSource ? null : keepWorkInHistory();
 		retireWorkingDraft(replacesSource);
+		const ownsDraft = captureDraftOwnership();
+		kept?.then(saved => {
+			if (!saved || !ownsDraft()) return;
+			setSessionHistory(saved.history);
+			setSessionHistoryCursorId(saved.historyCursorId);
+		});
 	};
 
 	const adoptImportedDraftKey = (draftKey) => {

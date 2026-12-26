@@ -1055,3 +1055,32 @@ test('a draft counts as saved when only the position in the song differs', async
 	assert.equal(await store.isDraftSaved(record([1, 2.5])), false);
 	assert.equal(await store.isDraftSaved(null), false);
 });
+test('an import into the same source keeps the replaced work in the history', async () => {
+	const kept = [];
+	const h = createSession({
+		appendCheckpoint: async (record, checkpoint) => {
+			kept.push([record, checkpoint]);
+			return { ...record, history: ['source', 'kept'], historyCursorId: 'kept' };
+		},
+	});
+	const edit = { ...sourceA, clientRevision: 42, draft: { lines: ['last edit'], editor: { currentLineIndex: 3 } } };
+	h.refs.activeSessionDraftKeyRef.current = 'A';
+	h.refs.latestSessionRecordRef.current = sourceA;
+	h.refs.sessionBaselineDraftRef.current = { draftKey: 'A', snapshot: sourceA.draft };
+	h.refs.sessionPendingSnapshotRef.current = { draftKey: 'A', buildRecord: () => edit };
+	h.actions.beginDraftImport('A');
+	assert.equal(h.refs.latestSessionRecordRef.current, null, 'the imported state starts a new record');
+	assert.equal(kept.length, 1);
+	const [[record, checkpoint]] = kept;
+	assert.deepEqual(record.draft, edit.draft);
+	assert.ok(record.clientRevision > edit.clientRevision, 'also stored when autosave already wrote this revision');
+	assert.deepEqual(checkpoint, {
+		kind: 'manual', onlyNewWork: true, snapshot: edit.draft, lineIndex: 3, baselineSnapshot: sourceA.draft,
+	});
+	await settle();
+	assert.deepEqual([h.attrs.sessionHistory, h.attrs.sessionHistoryCursorId], [['source', 'kept'], 'kept']);
+
+	h.refs.latestSessionRecordRef.current = null;
+	h.actions.beginDraftImport('A');
+	assert.equal(kept.length, 1, 'without a working record there is nothing to keep');
+});

@@ -439,8 +439,9 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     const entry = createHistoryEntry(checkpoint.snapshot || incoming.draft, checkpoint);
     if (!entry) throw new Error("Invalid Sync Creator checkpoint.");
     const current = history[cursorIndex];
-    const promotesWorking = current?.kind === "working"
-      && hasSameWork(current.snapshot, entry.snapshot);
+    const repeatsCurrent = Boolean(current) && hasSameWork(current.snapshot, entry.snapshot);
+    if (checkpoint.onlyNewWork && repeatsCurrent && current.kind !== "working") return existing;
+    const promotesWorking = repeatsCurrent && current.kind === "working";
     history = history.slice(0, cursorIndex + (promotesWorking ? 0 : 1));
     history.push(entry);
     history = trimHistory(history);
