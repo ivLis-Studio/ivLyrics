@@ -550,6 +550,14 @@ const styles = `
   display: flex;
   flex-direction: column;
   gap: 14px;
+  /* The settings and the button at its end must stay reachable in low windows.
+     The scroll area takes in the space around the column, up to the edges of the
+     panel, so focus rings are not cut and the resting view stays the same. */
+  --iv-study-edge: clamp(18px, 3vw, 36px);
+  margin: calc(-1 * var(--iv-study-edge)) -8px;
+  padding: var(--iv-study-edge) 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .ivlyrics-study-tabs {
@@ -2451,14 +2459,19 @@ const styles = `
 }
 
 @media (max-width: 860px) {
+  /* One column: the lesson gets a readable height below the tabs, and the
+     whole panel scrolls when the window cannot show both. */
   .ivlyrics-study-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content minmax(min(420px, 100%), 1fr);
+    overflow: hidden auto;
   }
 
   .ivlyrics-study-rail {
     gap: 10px;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
   }
 
   .ivlyrics-study-tabs {
