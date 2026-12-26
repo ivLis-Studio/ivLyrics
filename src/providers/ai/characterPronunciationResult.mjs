@@ -49,7 +49,11 @@ export function buildWordPronunciationUnits(text) {
 
 export function normalizeCharacterPronunciationLine(text, lineIndex, unitMode, resultLines, resultLinesByIndex, { repairSlots, slotError, buildWordUnits }) {
     const sourceChars = Array.from(text);
-    const resultLine = resultLinesByIndex.get(lineIndex) || resultLines[lineIndex] || {};
+    // A numbered entry in this position belongs to another line, because the
+    // answer left this one out.
+    const entry = resultLines[lineIndex];
+    const isNumbered = Number.isInteger(Number(entry?.i ?? entry?.index));
+    const resultLine = resultLinesByIndex.get(lineIndex) || (isNumbered ? null : entry) || {};
     const resultChars = Array.isArray(resultLine?.c)
         ? resultLine.c
         : (Array.isArray(resultLine?.chars) ? resultLine.chars : []);

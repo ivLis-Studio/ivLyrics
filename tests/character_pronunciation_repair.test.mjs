@@ -129,3 +129,11 @@ test("prompt requires exact counts and forbids omitting slots", async () => {
 	assert.match(prompt, /Never omit array slots/);
 	assert.match(prompt, /never omit the slot/);
 });
+test("a line that the answer left out does not get the readings of the next one", async () => {
+	const manager = await loadManager();
+	const lines = ["ab", "cd", "ef"];
+	const read = l => manager._normalizeCharacterPronunciationResult({ l }, lines, { unitMode: "char" })
+		.lines.map(line => line.chars.map(item => item.pronunciation).join(""));
+	assert.deepEqual(read([{ i: 0, p: ["A", "B"] }, { i: 2, p: ["E", "F"] }]), ["AB", "", "EF"]);
+	assert.deepEqual(read([{ p: ["A", "B"] }, { p: ["C", "D"] }, { p: ["E", "F"] }]), ["AB", "CD", "EF"]);
+});
