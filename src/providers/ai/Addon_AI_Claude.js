@@ -307,7 +307,8 @@ export default function initializeClaudeAddon(services = createBuiltinAiProvider
                     && block?.content?.type === 'web_search_tool_result_error'
                     ? block.content
                     : null;
-                if (toolError) {
+                // After its last allowed search, Claude writes the answer from what it found.
+                if (toolError && toolError.error_code !== 'max_uses_exceeded') {
                     throw new Error(`[Claude] Web search failed: ${toolError.error_code || 'unknown_error'}`);
                 }
                 return;

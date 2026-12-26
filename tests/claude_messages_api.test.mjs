@@ -107,3 +107,12 @@ test("Claude caches the settings assistant's system prompt and sends other syste
     await addon.translateLyrics({ ...lyrics, translationPrompt: { systemPrompt: "Translate.", userPrompt: lyrics.text } });
     assert.equal(requests[1].body.system, "Translate.");
 });
+test("Claude research keeps the answer that follows the last allowed web search", async () => {
+    const searchError = error_code => frame("content_block_start", {
+        content_block: { type: "web_search_tool_result", content: { type: "web_search_tool_result_error", error_code } },
+    });
+    const research = code => loadAddon(() => stream(searchError(code), delta('{"summary":"Found"}'), stop("end_turn"), frame("message_stop")))
+        .addon.generateTMI({ title: "Song", artist: "Artist", tmiPrompt: "Research" });
+    assert.deepEqual(await research("max_uses_exceeded"), { summary: "Found" });
+    await assert.rejects(research("unavailable"), /Web search failed: unavailable/);
+});
