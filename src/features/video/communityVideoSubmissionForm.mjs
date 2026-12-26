@@ -239,7 +239,8 @@ export function createCommunityVideoSubmissionForm({ react, i18n: I18n, SimpleVi
       formPreviewVideoId &&
       react.createElement(SimpleVideoPreview, {
         videoId: formPreviewVideoId,
-        startTime: submitStartTime,
+        // The field holds what is typed so far ("12,", "."), and a player takes only a number.
+        startTime: normalizeCommunityVideoStartTime(submitStartTime),
         skipSegments: submitSkipSegments,
       }),
 

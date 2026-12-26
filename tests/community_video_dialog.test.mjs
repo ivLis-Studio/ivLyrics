@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCommunityVideoSubmission } from "../src/features/video/communityVideoSubmission.mjs";
+import { createCommunityVideoSubmissionForm } from "../src/features/video/communityVideoSubmissionForm.mjs";
 import { createCommunityVideoService } from "../src/features/video/communityVideoService.mjs";
 import { createCommunityVideoList, normalizeCommunityVideoList } from "../src/features/video/communityVideoList.mjs";
 import { createCommunityVideoSelectionRequest } from "../src/features/video/communityVideoSelection.mjs";
@@ -249,4 +250,16 @@ test("closing the draft during account verification prevents an unsent submissio
   authorization.resolve();
   await assert.rejects(pending, { name: "AbortError" });
   assert.deepEqual(posts, []);
+});
+
+test("the preview of the video form follows the start time while it is typed", () => {
+  const SimpleVideoPreview = () => null;
+  const elements = node => Array.isArray(node) ? node.flatMap(elements)
+    : node?.type ? [node, ...elements(node.children)] : [];
+  const Form = createCommunityVideoSubmissionForm({
+    react: { createElement: (type, props, ...children) => ({ type, props, children }) }, i18n: { t: key => key }, SimpleVideoPreview,
+  });
+  const started = submitStartTime => elements(Form({ form: { submitStartTime, submitSkipSegments: [], formPreviewVideoId: firstId } }))
+    .find(({ type }) => type === SimpleVideoPreview).props.startTime;
+  assert.deepEqual(["", "1", "12", "12,", "12,5", "12.5", ".", "-", "abc"].map(started), [0, 1, 12, 12, 12.5, 12.5, 0, 0, 0]);
 });
