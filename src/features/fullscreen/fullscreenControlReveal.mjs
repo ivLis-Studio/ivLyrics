@@ -1,5 +1,5 @@
 export function useFullscreenAutoHide({
-    react: { useState, useEffect, useRef }, document, enabled, delay, timers = globalThis,
+    react: { useState, useEffect, useRef }, document, enabled, delay, isHeld = () => false, timers = globalThis,
 }) {
     const [visible, setVisible] = useState(true);
     const visibleRef = useRef(true);
@@ -22,7 +22,8 @@ export function useFullscreenAutoHide({
             if (timer !== null) timers.clearTimeout(timer);
             timer = timers.setTimeout(() => {
                 timer = null;
-                updateVisibility(false);
+                if (isHeld()) scheduleHide();
+                else updateVisibility(false);
             }, delay);
         }
 

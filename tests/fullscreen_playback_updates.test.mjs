@@ -489,6 +489,29 @@ test("an idle fullscreen overlay stays hidden through a song change and releases
   h.unmount();
 });
 
+test("idle controls wait while the playlist menu is open", () => {
+  const timeouts = [];
+  let menuOpen = true;
+  const h = createHarness({
+    visual: { "fullscreen-auto-hide-ui": true },
+    documentOverrides: {
+      addEventListener() {}, removeEventListener() {},
+      querySelector: selector => selector === ".fullscreen-playlist-popover" && menuOpen ? {} : null,
+    },
+    timers: { setTimeout: handle => timeouts.push(handle), clearTimeout() {} },
+  });
+  const isHiddenAfterDelay = () => {
+    timeouts.splice(0).forEach(handle => handle());
+    h.flush();
+    return byClass(h.tree, "fullscreen-top-right").props.className.includes("hidden");
+  };
+  assert.equal(isHiddenAfterDelay(), false);
+  assert.equal(isHiddenAfterDelay(), false);
+  menuOpen = false;
+  assert.equal(isHiddenAfterDelay(), true, "the controls hide once the menu is closed");
+  h.unmount();
+});
+
 test("LP labels follow existing metadata modes, simplification and track ownership", () => {
   const translatedMetadata = {
     translated: { title: "번역 제목 (리마스터)", artist: "번역 가수 [피처링]" },

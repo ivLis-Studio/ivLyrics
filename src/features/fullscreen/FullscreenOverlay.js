@@ -92,6 +92,9 @@ export function createFullscreenOverlay({
         ),
     });
 
+    // Reading or scrolling the playlist menu does not move the pointer.
+    const isPlaylistMenuOpen = () => !!document.querySelector?.(".fullscreen-playlist-popover");
+
     const Overlay = ({
         coverUrl,
         title,
@@ -240,6 +243,7 @@ export function createFullscreenOverlay({
 
         const uiVisible = useFullscreenAutoHide({
             react, document, enabled: isFullscreen && autoHideUI && !showResearchConsent, delay: autoHideDelay,
+            isHeld: isPlaylistMenuOpen,
         });
 
         const {
