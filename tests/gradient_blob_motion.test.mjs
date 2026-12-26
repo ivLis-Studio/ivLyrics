@@ -28,3 +28,20 @@ test("blob translation matches the former container-relative position", () => {
   assert.equal(Number(first[1]) * size, -20);
   assert.equal(Number(first[2]) * size, -20);
 });
+
+test("colour-gradient blur is drawn once with the blob, not on every frame", () => {
+  const blob = /^\.gradient-blob \{([^}]*)\}/m.exec(css)[1];
+  assert.doesNotMatch(blob, /filter|background/);
+  assert.match(blob, /will-change: transform;/);
+  const layer = /\.gradient-blob::before \{([^}]*)\}/.exec(css)[1];
+  assert.match(layer, /background: var\(--iv-blob-fill\);/);
+  assert.match(layer, /filter: blur\(var\(--iv-blob-blur, 80px\)\);/);
+  // An inherited radius would style the layer again on every frame of the blob.
+  assert.match(layer, /border-radius: 50%;/);
+  const blurs = [1, 2, 3, 4, 5, 6].map((id) => {
+    const rule = new RegExp("\\.color-gradient-bg \\.blob-" + id + " \\{([^}]*)\\}").exec(css)[1];
+    assert.match(rule, /--iv-blob-fill: rgba\(var\(--c[23]\), /);
+    return /--iv-blob-blur: (\d+)px/.exec(rule)?.[1] ?? "80";
+  });
+  assert.deepEqual(blurs, ["80", "80", "60", "60", "50", "70"]);
+});

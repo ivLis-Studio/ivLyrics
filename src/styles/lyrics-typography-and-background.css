@@ -141,58 +141,68 @@
   /* Blobs sit at the container origin; their keyframes move them with transform only. */
   top: 0;
   left: 0;
-  border-radius: 50%;
-  filter: blur(80px);
   opacity: 0.85;
   mix-blend-mode: screen;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  will-change: transform, filter;
+  will-change: transform;
+}
+
+/* The blur sits on an unanimated layer inside the blob, so it is drawn once
+   with the blob. On the moving blob itself the compositor blurred all six
+   again on every frame. Same pixels and path. */
+.gradient-blob::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--iv-blob-fill);
+  filter: blur(var(--iv-blob-blur, 80px));
 }
 
 .color-gradient-bg .blob-1 {
   width: 80%;
   height: 80%;
-  background: rgba(var(--c2), 1);
+  --iv-blob-fill: rgba(var(--c2), 1);
   animation: blob-move-1 18s ease-in-out infinite;
 }
 
 .color-gradient-bg .blob-2 {
   width: 70%;
   height: 70%;
-  background: rgba(var(--c3), 1);
+  --iv-blob-fill: rgba(var(--c3), 1);
   animation: blob-move-2 22s ease-in-out infinite;
 }
 
 .color-gradient-bg .blob-3 {
   width: 55%;
   height: 55%;
-  background: rgba(var(--c2), 0.9);
-  filter: blur(60px);
+  --iv-blob-fill: rgba(var(--c2), 0.9);
+  --iv-blob-blur: 60px;
   animation: blob-move-3 15s ease-in-out infinite;
 }
 
 .color-gradient-bg .blob-4 {
   width: 75%;
   height: 75%;
-  background: rgba(var(--c3), 0.8);
-  filter: blur(60px);
+  --iv-blob-fill: rgba(var(--c3), 0.8);
+  --iv-blob-blur: 60px;
   animation: blob-move-4 25s ease-in-out infinite;
 }
 
 .color-gradient-bg .blob-5 {
   width: 50%;
   height: 50%;
-  background: rgba(var(--c2), 0.7);
-  filter: blur(50px);
+  --iv-blob-fill: rgba(var(--c2), 0.7);
+  --iv-blob-blur: 50px;
   animation: blob-move-5 16s ease-in-out infinite;
 }
 
 .color-gradient-bg .blob-6 {
   width: 90%;
   height: 90%;
-  background: rgba(var(--c3), 0.6);
-  filter: blur(70px);
+  --iv-blob-fill: rgba(var(--c3), 0.6);
+  --iv-blob-blur: 70px;
   animation: blob-move-6 20s ease-in-out infinite;
 }
 
