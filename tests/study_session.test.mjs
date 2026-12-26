@@ -168,3 +168,116 @@ test("parallel quiz chunks retain source order when the final chunks arrive firs
     assert.equal(result.difficulty, "normal");
     assert.equal(result.quizDifficulty, "hard");
 });
+// Requests are answered by the test. Every lesson part covers one category and a few lines.
+function createLesson(lineCount, { save = async pack => pack } = {}) {
+    let state = {};
+    const requests = [], saved = [];
+    const generation = createStudyGeneration({
+        getGenerationSnapshot: () => state,
+        setGenerationState: patch => { state = { ...state, ...patch }; },
+        notifyGeneration() {}, detectSourceLanguage: () => "en", showSuccess() {},
+        t: (key, fallback) => (key === "generateFailed" ? key : fallback),
+        repository: { async replaceStudySession(pack) { const stored = await save(pack); saved.push(stored); return stored; } },
+        requestStudy(params) {
+            const response = Promise.withResolvers();
+            requests.push({ ...response, category: params.category, lines: params.lines.map(line => line.index) });
+            return response.promise;
+        },
+    });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const answer = ({ category, lines }) => ({
+        ...(category === "summary" ? { summary: "A song" } : {}),
+        ...(category === "lines" ? { lines: lines.map(index => ({ index, meaning: `Meaning ${index}` })) } : {}),
+        ...(category === "quiz" ? { quiz: [{ question: `Question ${lines[0]}`, lineIndex: lines[0], choices: ["Good", "Wrong"], answerIndex: 0 }] } : {}),
+    });
+    const start = (kind = "startGenerationJob") => generation[kind]({
+        normalizedLyrics: Array.from({ length: lineCount }, (_, index) => ({ index, text: `Lyric line ${index}` })),
+        basePack: pack("first", "Saved quiz"), cacheKey: "first", trackId: "first", targetLang: "ko", difficulty: "normal",
+    });
+    // Answers every open request until the job ends.
+    const finish = async (job, respond = answer) => {
+        let done = false;
+        const ended = job.then(() => { done = true; }, () => { done = true; });
+        for (let index = 0; !done; index++) {
+            while (requests.length <= index && !done) await settle();
+            if (!done) requests[index].resolve(respond(requests[index]));
+        }
+        await ended;
+        return job;
+    };
+    return { generation, requests, saved, settle, answer, start, finish, snapshot: () => state };
+}
+
+test("a lesson that failed continues with the answers it already has", async t => {
+    t.mock.method(console, "warn", () => {});
+    const complete = createLesson(30);
+    await complete.finish(complete.start());
+    const total = complete.requests.length;
+    assert.ok(total > 6);
+
+    const h = createLesson(30);
+    const failed = assert.rejects(h.start(), /quota/);
+    h.requests[0].resolve(h.answer(h.requests[0]));
+    await h.settle();
+    const [, first, second, third] = h.requests;
+    assert.equal(h.requests.length, 4, "three parts run at once after the summary");
+    first.resolve(h.answer(first));
+    await h.settle();
+    second.reject(new Error("quota"));
+    await failed;
+    third.resolve(h.answer(third));
+    await h.settle();
+    const sent = h.requests.length;
+
+    const lesson = h.start();
+    await h.settle();
+    assert.deepEqual(h.snapshot().progress, { done: 3, total }, "answers from before and after the failure count");
+    h.requests.splice(0, sent);
+    await h.finish(lesson);
+    assert.equal(h.requests.length, total - 3);
+    assert.deepEqual(h.saved[0].lines.map(line => line.index), complete.saved[0].lines.map(line => line.index));
+
+    h.requests.length = 0;
+    await h.finish(h.start());
+    assert.equal(h.requests.length, total, "a saved lesson is generated anew");
+});
+
+test("half of a part that was split after a timeout does not count as answered", async t => {
+    t.mock.method(console, "warn", () => {});
+    const h = createLesson(12);
+    const failed = assert.rejects(h.start("startQuizGenerationJob"), /quota/);
+    await h.settle();
+    assert.equal(h.requests.length, 2);
+    h.requests[0].reject(new Error("request timeout"));
+    await h.settle();
+    const firstHalf = h.requests[2];
+    h.requests[1].reject(new Error("quota"));
+    await failed;
+    firstHalf.resolve(h.answer(firstHalf));
+    await h.settle();
+    h.requests.length = 0;
+    await h.finish(h.start("startQuizGenerationJob"));
+    assert.equal(h.requests.length, 2);
+});
+
+test("answers without any content do not replace a saved lesson", async t => {
+    t.mock.method(console, "warn", () => {});
+    const h = createLesson(6);
+    await assert.rejects(h.finish(h.start(), () => ({})), /generateFailed/);
+    assert.deepEqual(h.saved, []);
+    assert.equal(h.snapshot().status, "error");
+    h.requests.length = 0;
+    await h.finish(h.start());
+    assert.equal(h.saved.length, 1, "the empty answers are asked for again");
+});
+
+test("a lesson that could not be stored is stored again without new requests", async t => {
+    t.mock.method(console, "warn", () => {});
+    let full = true;
+    const h = createLesson(6, { save: async pack => { if (full) throw new Error("storage full"); return pack; } });
+    await assert.rejects(h.finish(h.start()), /storage full/);
+    full = false;
+    h.requests.length = 0;
+    await h.start();
+    assert.deepEqual([h.requests.length, h.saved.length], [0, 1]);
+});
