@@ -629,7 +629,7 @@ export function createSyncDataCreator({
 			lyricsLanguage, currentGranularityRanges, currentWordBoundaryStartIndexes, getGranularityRangeForIndex, getGranularityEndIndex,
 		} = useSyncCreatorLineInput({
 			react, currentLineChars, lyricsLines, trackName, artistName, utils: Utils, getLyricsService,
-			syncGranularity, getSyncCreatorGranularityRanges,
+			syncGranularity, getSyncCreatorGranularityRanges, activeParallelPart, currentFullLineChars, currentLineStart,
 		});
 		const isCurrentLineRtl = currentLineDirection === 'rtl';
 		const {

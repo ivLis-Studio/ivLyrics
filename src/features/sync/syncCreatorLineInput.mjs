@@ -2,6 +2,7 @@ import {
 	getSyncCreatorCodeUnitOffsets, getSyncCreatorTextLayout, resolveSyncCreatorLyricsLanguage,
 } from './syncCreatorLyricText.mjs';
 import { buildLineSyllableSegments } from './syncCreatorRecordingTiming.mjs';
+import { getSyncCreatorDisplayCodeUnitOffsets, getSyncCreatorParallelPartDisplayItems } from './syncCreatorVocalLayout.mjs';
 
 // Granularity ranges are sorted and disjoint, including when punctuation or
 // spaces are attached to adjacent words by the segmenter.
@@ -23,14 +24,18 @@ function findRangeAtIndex(ranges, index) {
 
 export function useSyncCreatorLineInput({
 	react, currentLineChars, lyricsLines, trackName, artistName, utils, getLyricsService,
-	syncGranularity, getSyncCreatorGranularityRanges,
+	syncGranularity, getSyncCreatorGranularityRanges, activeParallelPart, currentFullLineChars, currentLineStart,
 }) {
 	const { useMemo, useCallback } = react;
 	const currentLineText = useMemo(() => currentLineChars.join(''), [currentLineChars]);
 	const { direction: currentLineDirection, useTextRun: useCurrentLineTextRun } = useMemo(
 		() => getSyncCreatorTextLayout(currentLineText), [currentLineText],
 	);
-	const currentLineCodeUnitOffsets = useMemo(() => getSyncCreatorCodeUnitOffsets(currentLineChars), [currentLineChars]);
+	const hasDrawnJoins = syncGranularity !== 'word' && activeParallelPart?.ranges?.length > 1;
+	const currentLineCodeUnitOffsets = useMemo(() => (hasDrawnJoins
+		? getSyncCreatorDisplayCodeUnitOffsets(getSyncCreatorParallelPartDisplayItems(activeParallelPart, currentFullLineChars, currentLineStart))
+		: getSyncCreatorCodeUnitOffsets(currentLineChars)
+	), [hasDrawnJoins, activeParallelPart, currentFullLineChars, currentLineStart, currentLineChars]);
 	const currentLineSyllableSegments = useMemo(() => buildLineSyllableSegments(currentLineChars), [currentLineChars]);
 	const lyricsLanguage = useMemo(() => resolveSyncCreatorLyricsLanguage({
 		lyricsLines, trackName, artistName, utils, getLyricsService,

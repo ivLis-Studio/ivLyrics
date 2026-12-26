@@ -111,6 +111,18 @@ export const getSyncCreatorParallelPartDisplayItems = (part, lineChars, lineStar
 	return items;
 };
 
+// Where each letter starts in the drawn text, which has a space at every join.
+export const getSyncCreatorDisplayCodeUnitOffsets = (displayItems) => {
+	const offsets = [];
+	let offset = 0;
+	for (const item of displayItems) {
+		if (item.type === 'char') offsets.push(offset);
+		offset += (item.text || item.char || '').length;
+	}
+	offsets.push(offset);
+	return offsets;
+};
+
 export const formatSyncCreatorParallelPreviewLines = (parallel, lineChars, lineStart = 0) => (
 	Array.isArray(parallel?.parts)
 		? parallel.parts

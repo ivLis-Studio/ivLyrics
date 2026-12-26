@@ -2,6 +2,10 @@ import {
     normalizeStandaloneParentheticalLines as normalizeSyncCreatorStandaloneParentheticalLines,
     stripStandaloneParentheticalCharRange as stripSyncCreatorStandaloneParentheticalCharRange,
 } from "./syncParentheticalText.mjs";
+import { createKaraokeGraphemes } from "../../lyrics/karaokeGraphemes.mjs";
+
+// Visible letters. One can consist of several code points: vowel signs, accents, joined emoji.
+const { splitKaraokeGraphemes: splitSyncCreatorLetters } = createKaraokeGraphemes();
 
 const SYNC_CREATOR_PARALLEL_HINT_REGEX = /[()（）/|／｜]/u;
 const SYNC_CREATOR_JAPANESE_KANA_REGEX = /[\u3040-\u30ff\uff66-\uff9f]/u;
@@ -128,6 +132,7 @@ const getSyncCreatorCharIndexFromCodeUnitOffset = (offsets, offset) => {
 };
 
 export {
+    splitSyncCreatorLetters,
     getSyncCreatorTextLayout,
     getSyncCreatorCodeUnitOffsets,
     getSyncCreatorCharIndexFromCodeUnitOffset,

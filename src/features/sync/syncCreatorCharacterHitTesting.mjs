@@ -1,4 +1,4 @@
-import { getSyncCreatorCharIndexFromCodeUnitOffset } from './syncCreatorLyricText.mjs';
+import { getSyncCreatorCharIndexFromCodeUnitOffset, splitSyncCreatorLetters } from './syncCreatorLyricText.mjs';
 
 const TEXT_NODE = 3;
 const SHOW_TEXT = 4;
@@ -8,20 +8,37 @@ function getTextOffset(document, element, node, offset) {
 	const walker = document.createTreeWalker(element, SHOW_TEXT);
 	let totalOffset = 0;
 	for (let textNode = walker.nextNode(); textNode; textNode = walker.nextNode()) {
-		if (textNode === node) return totalOffset + offset;
-		totalOffset += textNode.nodeValue?.length || 0;
+		// Separators are drawn between the lyric's own text and are not part of it.
+		const isSeparator = textNode.parentElement?.getAttribute('aria-hidden') === 'true';
+		if (textNode === node) return totalOffset + (isSeparator ? 0 : offset);
+		if (!isSeparator) totalOffset += textNode.nodeValue?.length || 0;
 	}
 	return null;
 }
 
+// The caret sits at the nearer edge of a letter, so in its second half the
+// caret is already at the next one. Step back when the pointer is still on it.
+function getPointedOffset(document, node, offset, clientX) {
+	if (node?.nodeType !== TEXT_NODE || !(offset > 0)) return offset;
+	const previous = splitSyncCreatorLetters(node.nodeValue.slice(0, offset)).at(-1);
+	const range = document.createRange();
+	range.setStart(node, offset - previous.length);
+	range.setEnd(node, offset);
+	const rect = range.getBoundingClientRect();
+	return rect.width > 0 && clientX >= rect.left && clientX <= rect.right ? offset - previous.length : offset;
+}
+
 function getTextRunIndex(document, element, charCount, codeUnitOffsets, isRtl, clientX, clientY) {
+	const readOffset = (node, offset) => (
+		getTextOffset(document, element, node, getPointedOffset(document, node, offset || 0, clientX))
+	);
 	const caret = typeof document.caretPositionFromPoint === 'function'
 		? document.caretPositionFromPoint(clientX, clientY)
 		: null;
-	let offset = getTextOffset(document, element, caret?.offsetNode, caret?.offset || 0);
+	let offset = readOffset(caret?.offsetNode, caret?.offset);
 	if (offset === null && typeof document.caretRangeFromPoint === 'function') {
 		const range = document.caretRangeFromPoint(clientX, clientY);
-		offset = getTextOffset(document, element, range?.startContainer, range?.startOffset || 0);
+		offset = readOffset(range?.startContainer, range?.startOffset);
 	}
 	if (offset !== null) return getSyncCreatorCharIndexFromCodeUnitOffset(codeUnitOffsets, offset);
 
@@ -32,19 +49,31 @@ function getTextRunIndex(document, element, charCount, codeUnitOffsets, isRtl, c
 	return Math.max(0, Math.min(charCount - 1, Math.floor(ratio * charCount)));
 }
 
+const toHitBox = ({ left, right, top, bottom, width }) => ({ left, right, top, bottom, centerX: left + width / 2 });
+
 function containsPoint(rect, x, y) {
 	return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
-function getCachedHitIndex(boxes, x, y) {
+const getRowDistance = (box, y) => Math.max(box.top - y, y - box.bottom, 0);
+
+// A vocal can wrap onto several rows. Next to its letters the pointer belongs to
+// the nearest row, and within that row to the nearest letter.
+function getNearestIndex(boxes, x, y) {
+	let nearest = null;
+	for (const box of boxes) {
+		if (box && (!nearest || getRowDistance(box, y) < getRowDistance(nearest, y))) nearest = box;
+	}
+	if (!nearest) return null;
+	const rowDistance = getRowDistance(nearest, y);
+	const isInRow = box => getRowDistance(box, y) === rowDistance || (box.top < nearest.bottom && box.bottom > nearest.top);
 	let firstIndex = -1;
 	let lastIndex = -1;
 	let closestIndex = 0;
 	let closestDistance = Infinity;
 	for (let i = 0; i < boxes.length; i++) {
 		const box = boxes[i];
-		if (!box) continue;
-		if (containsPoint(box, x, y)) return i;
+		if (!box || !isInRow(box)) continue;
 		if (firstIndex === -1) firstIndex = i;
 		lastIndex = i;
 		const distance = Math.abs(x - box.centerX);
@@ -53,33 +82,25 @@ function getCachedHitIndex(boxes, x, y) {
 			closestIndex = i;
 		}
 	}
-	if (firstIndex === -1) return null;
 	if (x < boxes[firstIndex].left) return firstIndex;
 	if (x > boxes[lastIndex].right) return lastIndex;
 	return closestIndex;
 }
 
+function getCachedHitIndex(boxes, x, y) {
+	const direct = boxes.findIndex(box => box && containsPoint(box, x, y));
+	return direct >= 0 ? direct : getNearestIndex(boxes, x, y);
+}
+
 function getRenderedHitIndex(elements, x, y) {
-	const lastIndex = elements.length - 1;
-	let firstRect;
-	let lastRect;
-	let closestIndex = 0;
-	let closestDistance = Infinity;
+	const boxes = [];
 	for (let i = 0; i < elements.length; i++) {
 		const rect = elements[i]?.getBoundingClientRect();
-		if (!rect) continue;
-		if (containsPoint(rect, x, y)) return i;
-		if (i === 0) firstRect = rect;
-		if (i === lastIndex) lastRect = rect;
-		const distance = Math.abs(x - (rect.left + rect.width / 2));
-		if (distance < closestDistance) {
-			closestDistance = distance;
-			closestIndex = i;
-		}
+		if (rect && containsPoint(rect, x, y)) return i;
+		boxes.push(rect ? toHitBox(rect) : null);
 	}
-	if (!firstRect || !lastRect || x < firstRect.left) return 0;
-	if (x > lastRect.right) return lastIndex;
-	return closestIndex;
+	if (!boxes[0] || !boxes.at(-1)) return 0;
+	return getNearestIndex(boxes, x, y);
 }
 
 export function createSyncCreatorCharacterHitTesting({
@@ -97,13 +118,7 @@ export function createSyncCreatorCharacterHitTesting({
 					continue;
 				}
 				const rect = element.getBoundingClientRect();
-				boxes.push({
-					left: rect.left,
-					right: rect.right,
-					top: rect.top,
-					bottom: rect.bottom,
-					centerX: rect.left + rect.width / 2,
-				});
+				boxes.push(toHitBox(rect));
 				const width = element.offsetWidth || rect.width || 0;
 				scrollMetrics.push({ center: (element.offsetLeft || 0) + width / 2 });
 			}
