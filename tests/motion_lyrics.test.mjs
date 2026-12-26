@@ -2297,6 +2297,44 @@ test("the camera punches on loud beats by the viewer's intensity, not in quiet p
 	assert.ok(during.some((time) => punchAt(sung, time) > 0), "the singing punches");
 });
 
+test("the light on chrome words moves only while the words can be seen", () => {
+	const { motion, director, type } = load();
+	const lyrics = [line(["Silver", "morning"], 6000), line(["Other", "evening"], 12000)];
+	const model = motion.buildModel(lyrics);
+	const direction = director.normalizeDirection({ shots: [{ from: 0, to: 1, layout: "column", accent: "chrome", fx: "rise" }], lines: [{ n: 0, emph: [0] }, { n: 1, emph: [0] }] }, model, { seed: 2 });
+	const plan = compose(motion, type, model, direction, 2, "en");
+	let time = 0;
+	let tick;
+	const camera = makeEngineNode();
+	const engine = createMotionEngine({ stage: makeEngineNode(), viewport: makeEngineNode(), camera, flash: makeEngineNode(), wash: makeEngineNode(), subtitle: makeEngineNode() }, {
+		document: { createElement: makeEngineNode, createElementNS: makeEngineNode },
+		readTime: () => time, now: () => time, isTrackCurrent: () => true,
+		scheduleTimer: (next) => { tick = next; return 1; }, cancelTimer() {},
+	});
+	engine.setLyrics(lyrics);
+	engine.setPlan(plan, "track");
+	const all = (node) => [node, ...(node.children || []).flatMap(all)];
+	// The words set in chrome on the stage at a position, each with whether its light moves.
+	const lightAt = (position) => {
+		time = position;
+		tick();
+		const words = all(camera).filter((node) => /ivlyrics-motion-word/.test(node.className || "") && /is-emph/.test(node.className));
+		return words.map((node) => node.classList.contains("is-lit"));
+	};
+	assert.deepEqual(plain(plan.boards.map((board) => board.accent)), ["chrome"]);
+	assert.deepEqual(lightAt(5000), [false, false], "nothing is sung yet");
+	assert.deepEqual(lightAt(5400), [true, false], "an entrance may show the word this early");
+	assert.deepEqual(lightAt(6600), [true, false]);
+	assert.equal(lightAt(12100)[1], true);
+	assert.deepEqual(lightAt(5000), [false, false], "and after a seek back");
+	engine.destroy();
+
+	const css = readPcStylesheet();
+	const moving = css.split("}").filter((rule) => rule.includes("animation: ivlyrics-motion-sheen"));
+	assert.equal(moving.length, 1);
+	assert.ok(moving[0].split("{")[0].split(",").every((selector) => selector.includes(".is-lit ")));
+});
+
 test("the renderer recomputes visible scene windows when a paused direction is replaced", () => {
 	const makeNode = makeEngineNode;
 	const { motion, director, type } = load();

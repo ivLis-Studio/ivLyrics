@@ -463,6 +463,11 @@
   color: transparent;
   text-shadow: none;
   filter: drop-shadow(0 0.05em 0.12em rgba(0, 0, 0, 0.45));
+}
+
+/* The engine lights a chrome word from just before it is sung until it has left. */
+.accent-chrome .ivlyrics-motion-word.is-emph.is-lit .ivlyrics-motion-solid:not(.has-letters),
+.accent-chrome .ivlyrics-motion-word.is-emph.is-lit .ivlyrics-motion-char {
   animation: ivlyrics-motion-sheen 2.6s linear infinite;
 }
 

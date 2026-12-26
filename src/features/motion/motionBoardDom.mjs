@@ -124,7 +124,7 @@ export function createBoardMount({ document, camera, outlineOf = () => "" }) {
 		}
 		lineEl.appendChild(wordEl);
 		// Glowing words throb with the beat.
-		return { el: wordEl, solid, box, spark, chars, word, index: wordIndex, size: spot.size, emph: spot.emph, sourceColor, pulse: spot.emph && (board.accent === "glow" || board.accent === "neon"), flex: flexOf(spot.spec), cache: {} };
+		return { el: wordEl, solid, box, spark, chars, word, index: wordIndex, size: spot.size, emph: spot.emph, sourceColor, pulse: spot.emph && (board.accent === "glow" || board.accent === "neon"), sheen: spot.emph && !sourceColor && board.accent === "chrome", flex: flexOf(spot.spec), cache: {} };
 	};
 
 	const mountBoard = (plan, index) => {

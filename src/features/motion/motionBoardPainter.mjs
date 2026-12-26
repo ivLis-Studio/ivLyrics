@@ -10,6 +10,8 @@ import {
 const NEAR = [240, 660, 0.86];
 // Diving through a line lets it grow much closer before it fades.
 const NEAR_THROUGH = [600, 980, 0.97];
+// The earliest any entrance shows a word or a letter of it before it is sung.
+const SHEEN_LEAD_MS = 700;
 /** Things fade as they come up to the lens instead of filling the screen. */
 const closenessOf = (depth, near) => (depth > PERSPECTIVE_PX * near[2] ? 0 : 1 - clamp01((depth - near[0]) / (near[1] - near[0])));
 
@@ -189,6 +191,10 @@ export function createBoardPainter({ write, isLite }) {
 			if (shown) write(lineEntry.cache, "hold", lineMotion(board, line, time, beat, plan.F), (value) => { lineEntry.el.style.transform = lineEntry.base + value; });
 			if (time >= line.start - 900 && time <= lineEntry.animateUntil) paintWords(plan, board, lineEntry, time, distance, beat, fxPace);
 			else settleLine(lineEntry, time > line.end);
+			// The light on chrome words sweeps only while they can be seen: before and after, it kept a paused screen drawing.
+			for (const word of lineEntry.words) {
+				if (word.sheen) write(word.cache, "sheen", time >= word.word.start - SHEEN_LEAD_MS && time <= line.exitAt + line.exitSpan, (value) => word.el.classList.toggle("is-lit", value));
+			}
 		}
 		for (const item of entry.motifs) {
 			const motif = item.motif;
