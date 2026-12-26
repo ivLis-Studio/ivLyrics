@@ -1178,6 +1178,7 @@ export function createSyncDataCreator({
 				},
 				cancelSourceLoading,
 			}),
+			confirmOtherLyrics: () => window.confirm(I18n.t('syncCreator.importDifferentTrack')),
 			toast: Toast,
 			translate: key => I18n.t(key),
 		}), [

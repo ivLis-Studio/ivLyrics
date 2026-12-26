@@ -243,3 +243,22 @@ test('a replacement file import aborts the previous file’s LRCLIB lookup', asy
 	assert.deepEqual(h.applied.map(value => value.name), ['replacement']);
 	assert.deepEqual(h.errors, []);
 });
+test('a file without its lyrics source asks first when its rows do not fit the song', async () => {
+	const h = fixture();
+	const questions = [];
+	let accept = false;
+	const importRows = lines => h.choose({
+		lyricsText: 'abc\ndefgh', confirmOtherLyrics: () => { questions.push(lines.length); return accept; },
+	})(async () => JSON.stringify({ version: 5, lines }));
+	const row = (start, end) => ({ start, end, chars: [] });
+	await importRows([row(0, 2)]);
+	await importRows([row(0, 7)]);
+	await importRows([row(0, 2), row(3, 7)]);
+	assert.deepEqual([h.applied.length, questions], [3, []], 'single, merged and complete rows fit');
+	for (const other of [[row(0, 4)], [row(0, 2), row(4, 7)], [row(8, 9)]]) await importRows(other);
+	assert.deepEqual([h.applied.length, questions], [3, [1, 2, 1]]);
+	accept = true;
+	await importRows([row(0, 4)]);
+	assert.equal(h.applied.length, 4);
+	assert.deepEqual(h.errors, []);
+});

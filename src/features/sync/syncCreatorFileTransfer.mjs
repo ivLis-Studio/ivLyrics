@@ -112,7 +112,7 @@ export function createSyncCreatorImportPicker({ captureDraftOwnership, isEditorO
 }
 
 async function importSyncCreatorFile(file, {
-	lyricsText, currentSource, timing, prepareLrclibSource, applyImport, toast, translate, isCurrent, signal,
+	lyricsText, currentSource, timing, prepareLrclibSource, applyImport, confirmOtherLyrics, toast, translate, isCurrent, signal,
 }) {
 	let committing = false;
 	try {
@@ -122,7 +122,7 @@ async function importSyncCreatorFile(file, {
 		if (!Array.isArray(data.lines)) throw new Error('Invalid sync data format');
 
 		const prepared = await prepareSyncCreatorFileImport(data, {
-			lyricsText, currentSource, timing, prepareLrclibSource, isCurrent, signal,
+			lyricsText, currentSource, timing, prepareLrclibSource, confirmOtherLyrics, isCurrent, signal,
 		});
 		if (!prepared || !isCurrent()) return;
 		committing = true;
@@ -135,7 +135,22 @@ async function importSyncCreatorFile(file, {
 	}
 }
 
-async function prepareSyncCreatorFileImport(data, { lyricsText, currentSource, timing, prepareLrclibSource, isCurrent, signal }) {
+// Saved rows cover whole lyric rows. A merged row ends with a later one.
+function coversWholeLyricRows(lines, lineCharCounts) {
+	const starts = new Set();
+	const ends = new Set();
+	let position = 0;
+	for (const count of lineCharCounts) {
+		starts.add(position);
+		position += count;
+		ends.add(position - 1);
+	}
+	return lines.every(line => starts.has(line.start) && ends.has(line.end));
+}
+
+async function prepareSyncCreatorFileImport(data, {
+	lyricsText, currentSource, timing, prepareLrclibSource, confirmOtherLyrics, isCurrent, signal,
+}) {
 	let target = currentSource;
 	const source = data.source;
 	const currentShape = getSyncCreatorLrclibTextShape(lyricsText);
@@ -161,6 +176,9 @@ async function prepareSyncCreatorFileImport(data, { lyricsText, currentSource, t
 	}
 	const sanitized = timing.sanitize(data, target.lyricsChars);
 	timing.validate(sanitized);
+	// Older exports do not name their lyrics. Only their rows can tell.
+	if (!isCompleteSyncCreatorLrclibSource(source)
+		&& !coversWholeLyricRows(sanitized.lines, currentShape.lineCharCounts) && !confirmOtherLyrics()) return null;
 	const imported = { ...sanitized };
 	if (lrclibSource) imported.source = lrclibSource;
 	else delete imported.source;
