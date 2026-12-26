@@ -101,6 +101,7 @@ export function useSyncCreatorSourceChange({
 		if (lrclibId && !lrclibIdInputEditedRef.current) setLrclibIdInput(String(lrclibId));
 	};
 
+	// Null means that nothing is published, false that the lookup failed.
 	const readPublishedSync = useCallback(async (provider) => {
 		const syncService = readSyncCreatorSyncService();
 		if (syncService && trackId) {
@@ -117,15 +118,16 @@ export function useSyncCreatorSourceChange({
 				}
 			} catch (e) {
 				console.warn('[SyncDataCreator] Failed to load existing sync data:', e);
+				return false;
 			}
 		}
 		return null;
 	}, [readSyncCreatorSyncService, trackId, trackIsrc, trackName, artistName, albumName, debugSyncCreatorSource]);
 
 	const preparePublishedBaseline = (body, lyricsText) => (
-		body && prepareSyncCreatorPublishedSync(body, lyricsText, {
+		body ? prepareSyncCreatorPublishedSync(body, lyricsText, {
 			getCodec: readSyncCreatorCodec, sanitize: sanitizeSyncCreatorSyncData, debug: debugSyncCreatorSource,
-		})
+		}) : null
 	);
 
 	const applyLoadedLyricsResult = useCallback(async (result, usedProvider, sourceChangeRequestId, { publishedSync } = {}) => {
@@ -134,6 +136,7 @@ export function useSyncCreatorSourceChange({
 		const source = describeSyncCreatorLoadedSource(result, usedProvider);
 		const published = publishedSync === undefined ? await readPublishedSync(source.provider) : publishedSync;
 		if (!ownsEditor()) return false;
+		if (published === false) Toast.error(I18n.t('syncCreator.publishedLoadError'));
 
 		const text = extractLyricsText(result.synced || result.unsynced);
 		const loadedSyncBody = preparePublishedBaseline(published, text);
@@ -152,6 +155,7 @@ export function useSyncCreatorSourceChange({
 					readDraft: readSourceDraft,
 					readTrackDrafts,
 					allowUntimedExactDraft: !hasPublishedSyncLines(loadedSyncBody),
+					includeUntouched: published === false,
 					isStaleSource: () => !ownsEditor(),
 					validateRecord: candidate => applySyncCreatorSessionRecord(candidate, { validateOnly: true }),
 				});

@@ -15,7 +15,7 @@ export function describeSyncCreatorLoadedSource(result, addonId) {
 }
 
 export function requestSyncCreatorPublishedSync(syncService, trackId, provider, { isrc, title, artist, album }) {
-	return syncService.getSyncData(trackId, provider, { isrc: isrc || undefined, title, artist, album });
+	return syncService.getSyncData(trackId, provider, { isrc: isrc || undefined, title, artist, album, throwOnFailure: true });
 }
 
 export function prepareSyncCreatorPublishedSync(body, lyricsText, { getCodec, sanitize, debug }) {

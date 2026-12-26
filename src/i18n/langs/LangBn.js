@@ -3350,6 +3350,7 @@ export default {
     "reverting": "সিঙ্ক ফিরিয়ে আনা হচ্ছে...",
     "reverted": "প্রকাশিত সিঙ্ক ফিরিয়ে আনা হয়েছে।",
     "noPublishedSync": "কোনো প্রকাশিত সিঙ্ক নেই।",
+    "publishedLoadError": "এই গানের প্রকাশিত সিঙ্ক আছে কি না তা যাচাই করা যায়নি। একটু পরে লিরিক্স আবার লোড করুন।",
     "unsubmittedChanges": "না পাঠানো পরিবর্তন",
     "previewUnavailable": "প্রিভিউ উপলব্ধ নয়।",
     "lrclibBadgeInstrumental": "যন্ত্রসংগীত",

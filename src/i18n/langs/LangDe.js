@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Sync wird wiederhergestellt...",
     "reverted": "Veröffentlichter Sync wiederhergestellt.",
     "noPublishedSync": "Kein veröffentlichter Sync verfügbar.",
+    "publishedLoadError": "Es konnte nicht geprüft werden, ob es für diesen Song einen veröffentlichten Sync gibt. Lade den Songtext gleich noch einmal.",
     "unsubmittedChanges": "Nicht eingereichte Änderungen",
     "previewUnavailable": "Vorschau nicht verfügbar.",
     "lrclibBadgeInstrumental": "Instrumental",

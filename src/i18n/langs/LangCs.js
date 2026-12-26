@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Obnovování synchronizace...",
     "reverted": "Zveřejněná synchronizace obnovena.",
     "noPublishedSync": "Žádná zveřejněná synchronizace není dostupná.",
+    "publishedLoadError": "Nepodařilo se ověřit, zda má tato skladba zveřejněnou synchronizaci. Za chvíli načtěte texty znovu.",
     "unsubmittedChanges": "Neodeslané změny",
     "previewUnavailable": "Náhled není dostupný.",
     "lrclibBadgeInstrumental": "Instrumentální",

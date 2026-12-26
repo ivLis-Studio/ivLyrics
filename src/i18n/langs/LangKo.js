@@ -3350,6 +3350,7 @@ export default {
     "reverting": "싱크를 되돌리는 중...",
     "reverted": "게시된 싱크로 되돌렸습니다.",
     "noPublishedSync": "게시된 싱크가 없습니다.",
+    "publishedLoadError": "이 곡에 게시된 싱크가 있는지 확인하지 못했습니다. 잠시 후 가사를 다시 불러와 주세요.",
     "unsubmittedChanges": "미제출 변경 사항이 있습니다.",
     "previewUnavailable": "미리보기를 사용할 수 없습니다.",
     "lrclibBadgeInstrumental": "연주곡",

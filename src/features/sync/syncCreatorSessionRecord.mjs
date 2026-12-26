@@ -119,7 +119,8 @@ export function findRecoverableSyncCreatorSession(records, { store, validateReco
 }
 
 export async function findUnsubmittedSyncCreatorSession({
-  store, trackKey, text, provider, addonId, lrclibSource, isStaleSource, validateRecord, allowUntimedExactDraft = false,
+  store, trackKey, text, provider, addonId, lrclibSource, isStaleSource, validateRecord,
+  allowUntimedExactDraft = false, includeUntouched = false,
   readDraft = key => store.getDraft(key), readTrackDrafts = key => store.getDraftsForTrack(key),
 }) {
   if (!store || !trackKey || !text || (!provider && !addonId)) return null;
@@ -133,7 +134,7 @@ export async function findUnsubmittedSyncCreatorSession({
   const validate = (record, allowUntimed = false) => {
     if (!record || String(record.lrclibSource?.lrclibId ?? '') !== sourceId
       || normalizeSyncCreatorLrclibText(record.lyricsText) !== currentText
-      || store.isUntouchedDraft?.(record)) return null;
+      || (!includeUntouched && store.isUntouchedDraft?.(record))) return null;
     try {
       const validated = validateRecord(record);
       return hasTiming(validated) || (allowUntimed && validated?.draft) ? validated : null;

@@ -137,3 +137,40 @@ test('an untouched copy opens the song only without a connection', async t => {
     await recover({ includeUntouched: true });
     assert.deepEqual(applied, ['1000', '1001']);
 });
+test('a failed lookup says so and opens the local copy instead of an empty song', async t => {
+    const h = createHarness(t);
+    await h.save('1', syncData([1, 2]));
+    const open = async getSyncData => {
+        const notices = [], opened = [];
+        const setters = new Proxy({}, { get: (_, name) => value => { if (name === 'setSyncData') opened.push(value); } });
+        const editor = useSyncCreatorSourceChange({
+            react: { useCallback: callback => callback, useMemo: create => create(), useRef: current => ({ current }) },
+            i18n: { t: key => key }, toast: { error: key => notices.push(key), success() {} },
+            track: { trackId: 'fixture', sessionTrackKey: 'spotify:track:fixture' },
+            lrclib: new Proxy({ lrclibCandidates: [], lrclibIdInputEditedRef: { current: false }, searchRequests: { cancel() {} } }, {
+                get: (target, name) => target[name] ?? setters[name],
+            }),
+            editor: setters,
+            session: {
+                scoreInputRef: { current: null }, scorePendingEffectsRef: { current: null }, sessionEditorRevisionRef: { current: 0 },
+                beginDraftSourceChange: () => 1, isCurrentSyncCreatorSourceChange: () => true,
+                syncCreatorDraftStore: h.store, announceRecoveredSession() {},
+                applySyncCreatorSessionRecord: (record, { validateOnly }) => {
+                    if (!validateOnly) opened.push('local copy');
+                    return record;
+                },
+            },
+            services: {
+                readSyncCreatorSyncService: () => ({ getSyncData }), readSyncCreatorCodec: () => syncDataCodec,
+                sanitizeSyncCreatorSyncData: data => data, debugSyncCreatorSource() {},
+            },
+        });
+        const lyrics = { provider: 'lrclib', lrclibSource: { provider: 'lrclib', lrclibId: '1' }, unsynced: [{ text: TEXT }] };
+        await editor.applyLoadedLyricsResult(lyrics, 'lrclib', editor.beginSyncCreatorSourceChange());
+        return { notices, opened };
+    };
+    t.mock.method(console, 'warn', () => {});
+    assert.deepEqual(await open(async () => { throw new Error('API Error: 503'); }),
+        { notices: ['syncCreator.publishedLoadError'], opened: ['local copy'] });
+    assert.deepEqual(await open(async () => null), { notices: [], opened: [null] }, 'a song without a sync starts empty');
+});

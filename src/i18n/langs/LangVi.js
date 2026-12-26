@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Đang khôi phục đồng bộ...",
     "reverted": "Đã khôi phục đồng bộ đã đăng.",
     "noPublishedSync": "Không có đồng bộ đã đăng.",
+    "publishedLoadError": "Không thể kiểm tra bài hát này có đồng bộ đã đăng hay không. Hãy tải lại lời bài hát sau giây lát.",
     "unsubmittedChanges": "Thay đổi chưa gửi",
     "previewUnavailable": "Không có bản xem trước.",
     "lrclibBadgeInstrumental": "Không lời",

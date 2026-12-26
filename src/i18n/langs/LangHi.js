@@ -3350,6 +3350,7 @@ export default {
     "reverting": "सिंक बहाल हो रहा है...",
     "reverted": "प्रकाशित सिंक बहाल किया गया।",
     "noPublishedSync": "कोई प्रकाशित सिंक उपलब्ध नहीं है।",
+    "publishedLoadError": "यह जाँचा नहीं जा सका कि इस गाने का प्रकाशित सिंक है या नहीं। थोड़ी देर बाद लिरिक्स फिर से लोड करें।",
     "unsubmittedChanges": "बिना भेजे बदलाव",
     "previewUnavailable": "पूर्वावलोकन उपलब्ध नहीं है।",
     "lrclibBadgeInstrumental": "वाद्य संगीत",

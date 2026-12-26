@@ -189,12 +189,14 @@ export async function revertSyncCreatorEdits({
 		const { id, isrc, title, artist, album } = track;
 		const provider = track.provider || track.getProvider?.() || null;
 		let publishedBody = null;
+		let lookupFailed = false;
 		const service = getSyncService();
 		if (service && id) {
 			try {
 				const existing = await requestSyncCreatorPublishedSync(service, id, provider, { isrc, title, artist, album });
 				if (existing?.syncData?.lines) publishedBody = existing.syncData;
 			} catch (error) {
+				lookupFailed = true;
 				console.warn('[SyncDataCreator] Failed to reload the published sync data:', error);
 			}
 		}
@@ -202,7 +204,7 @@ export async function revertSyncCreatorEdits({
 		if (!isDraftCurrent()) return;
 		publishedBody ||= readBaseline();
 		if (!hasPublishedSyncLines(publishedBody)) {
-			toast.error(translate('syncCreator.noPublishedSync') || 'No published sync found for this song.');
+			toast.error(translate(lookupFailed ? 'syncCreator.publishedLoadError' : 'syncCreator.noPublishedSync'));
 			return;
 		}
 		const restored = prepareSyncCreatorPublishedSync(publishedBody, lyricsText, timing);

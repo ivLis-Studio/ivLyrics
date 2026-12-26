@@ -482,6 +482,7 @@ export function createSyncDataService({
             if (!inflightRequest || inflightRequest === fetchPromise) {
                 inflight.delete(inflightKey);
             }
+            if (metadata?.throwOnFailure && !redactedCachedFallback) throw e;
             return redactedCachedFallback;
         }
     }

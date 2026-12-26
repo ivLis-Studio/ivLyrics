@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Återställer synkronisering...",
     "reverted": "Publicerad synkronisering återställd.",
     "noPublishedSync": "Ingen publicerad synkronisering finns.",
+    "publishedLoadError": "Det gick inte att kontrollera om låten har en publicerad synkronisering. Ladda om sångtexten om en stund.",
     "unsubmittedChanges": "Oskickade ändringar",
     "previewUnavailable": "Förhandsvisning saknas.",
     "lrclibBadgeInstrumental": "Instrumental",

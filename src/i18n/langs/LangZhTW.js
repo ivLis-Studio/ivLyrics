@@ -3350,6 +3350,7 @@ export default {
     "reverting": "正在還原同步...",
     "reverted": "已還原已發布的同步。",
     "noPublishedSync": "沒有已發布的同步。",
+    "publishedLoadError": "無法確認這首歌是否有已發布的同步。請稍後重新載入歌詞。",
     "unsubmittedChanges": "有未提交的變更。",
     "previewUnavailable": "無法使用預覽。",
     "lrclibBadgeInstrumental": "純音樂",

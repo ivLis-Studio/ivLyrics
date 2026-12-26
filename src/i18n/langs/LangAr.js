@@ -3350,6 +3350,7 @@ export default {
     "reverting": "جارٍ استعادة المزامنة...",
     "reverted": "تمت استعادة المزامنة المنشورة.",
     "noPublishedSync": "لا توجد مزامنة منشورة.",
+    "publishedLoadError": "تعذر التحقق من وجود مزامنة منشورة لهذه الأغنية. أعد تحميل الكلمات بعد قليل.",
     "unsubmittedChanges": "تغييرات غير مرسلة",
     "previewUnavailable": "المعاينة غير متاحة.",
     "lrclibBadgeInstrumental": "موسيقى بلا كلمات",

@@ -93,6 +93,33 @@ test("clearing one ISRC invalidates its running request without displacing the r
     assert.equal(current.contributors[0].name, "New author");
 });
 
+test("a caller that asks for it learns that a lookup failed", async () => {
+    const h = serviceHarness();
+    const read = (forceContributorRefresh = true) => h.service.getSyncData(trackId, "spotify", {
+        isrc, forceContributorRefresh, throwOnFailure: true,
+    });
+    const failed = read();
+    await flush();
+    h.requests[0].resolve(new Response("", { status: 503 }));
+    await assert.rejects(failed, /503/);
+
+    const missing = read();
+    await flush();
+    h.requests[1].resolve(new Response("", { status: 404 }));
+    assert.equal(await missing, null, "a song without a sync is an answer");
+
+    const loaded = read();
+    await flush();
+    h.requests[2].resolve(liveResponse("Author"));
+    await loaded;
+    h.advance(15_000);
+    const refresh = read(false);
+    await flush();
+    h.requests[3].resolve(new Response("", { status: 503 }));
+    assert.equal((await refresh).syncData.lines.length, 1, "known timing is still returned");
+    assert.equal(h.warnings.length, 2);
+});
+
 test("a sync request without an answer ends after 15 seconds and can be asked again", async t => {
     const deadlines = [];
     t.mock.method(AbortSignal, "timeout", delay => {

@@ -3350,6 +3350,7 @@ export default {
     "reverting": "正在恢复同步...",
     "reverted": "已恢复已发布的同步。",
     "noPublishedSync": "没有已发布的同步。",
+    "publishedLoadError": "无法确认这首歌是否有已发布的同步。请稍后重新加载歌词。",
     "unsubmittedChanges": "有未提交的更改。",
     "previewUnavailable": "预览不可用。",
     "lrclibBadgeInstrumental": "纯音乐",

@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Reverting sync...",
     "reverted": "Restored the published sync.",
     "noPublishedSync": "No published sync is available.",
+    "publishedLoadError": "Could not check whether this song has a published sync. Reload the lyrics in a moment.",
     "unsubmittedChanges": "Unsubmitted changes",
     "previewUnavailable": "Preview is unavailable.",
     "lrclibBadgeInstrumental": "Instrumental",

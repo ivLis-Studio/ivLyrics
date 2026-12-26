@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Memulihkan sinkronisasi...",
     "reverted": "Sinkronisasi yang diterbitkan dipulihkan.",
     "noPublishedSync": "Tidak ada sinkronisasi yang diterbitkan.",
+    "publishedLoadError": "Tidak dapat memeriksa apakah lagu ini memiliki sinkronisasi yang diterbitkan. Muat ulang lirik sebentar lagi.",
     "unsubmittedChanges": "Perubahan belum dikirim",
     "previewUnavailable": "Pratinjau tidak tersedia.",
     "lrclibBadgeInstrumental": "Instrumental",

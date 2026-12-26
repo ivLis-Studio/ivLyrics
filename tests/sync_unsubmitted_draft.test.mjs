@@ -358,7 +358,7 @@ test('revert prefers the published sync, falls back to the cached baseline, and 
 		assert.equal(summary.success, 'syncCreator.reverted');
 		assert.equal(summary.error, undefined);
 		assert.deepEqual(JSON.parse(JSON.stringify(calls.find(([key]) => key === 'published'))), [
-			'published', 'fixture', 'lrclib', { isrc: 'GBARL1901205', title: 'Track', artist: 'Artist', album: 'Album' },
+			'published', 'fixture', 'lrclib', { isrc: 'GBARL1901205', title: 'Track', artist: 'Artist', album: 'Album', throwOnFailure: true },
 		]);
 		assert.deepEqual(summary.deleteDraft, { resumeAutosave: true });
 		const resetIndex = calls.findIndex(([key]) => key === 'resetRecordingInput');

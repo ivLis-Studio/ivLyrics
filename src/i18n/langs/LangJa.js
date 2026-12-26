@@ -3350,6 +3350,7 @@ export default {
     "reverting": "同期を復元中...",
     "reverted": "公開済みの同期に戻しました。",
     "noPublishedSync": "公開済みの同期がありません。",
+    "publishedLoadError": "この曲に公開済みの同期があるか確認できませんでした。しばらくしてから歌詞を再読み込みしてください。",
     "unsubmittedChanges": "未送信の変更があります。",
     "previewUnavailable": "プレビューを利用できません。",
     "lrclibBadgeInstrumental": "インスト",

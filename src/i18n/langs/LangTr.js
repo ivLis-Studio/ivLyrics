@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Senkronizasyon geri yükleniyor...",
     "reverted": "Yayımlanan senkronizasyon geri yüklendi.",
     "noPublishedSync": "Yayımlanmış senkronizasyon yok.",
+    "publishedLoadError": "Bu şarkının yayımlanmış bir senkronizasyonu olup olmadığı kontrol edilemedi. Sözleri birazdan yeniden yükleyin.",
     "unsubmittedChanges": "Gönderilmemiş değişiklikler",
     "previewUnavailable": "Önizleme kullanılamıyor.",
     "lrclibBadgeInstrumental": "Enstrümantal",

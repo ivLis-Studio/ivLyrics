@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Ripristino in corso...",
     "reverted": "Sincronizzazione pubblicata ripristinata.",
     "noPublishedSync": "Nessuna sincronizzazione pubblicata disponibile.",
+    "publishedLoadError": "Impossibile verificare se questo brano ha una sincronizzazione pubblicata. Ricarica il testo tra poco.",
     "unsubmittedChanges": "Modifiche non inviate",
     "previewUnavailable": "Anteprima non disponibile.",
     "lrclibBadgeInstrumental": "Strumentale",

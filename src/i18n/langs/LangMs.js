@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Memulihkan penyegerakan...",
     "reverted": "Penyegerakan yang diterbitkan telah dipulihkan.",
     "noPublishedSync": "Tiada penyegerakan yang diterbitkan.",
+    "publishedLoadError": "Tidak dapat menyemak sama ada lagu ini mempunyai penyegerakan yang diterbitkan. Muat semula lirik sebentar lagi.",
     "unsubmittedChanges": "Perubahan belum dihantar",
     "previewUnavailable": "Pratonton tidak tersedia.",
     "lrclibBadgeInstrumental": "Instrumental",

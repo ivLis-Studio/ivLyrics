@@ -3350,6 +3350,7 @@ export default {
     "reverting": "در حال بازیابی همگام‌سازی...",
     "reverted": "همگام‌سازی منتشرشده بازیابی شد.",
     "noPublishedSync": "همگام‌سازی منتشرشده‌ای موجود نیست.",
+    "publishedLoadError": "نشد بررسی کنیم که این آهنگ همگام‌سازی منتشرشده دارد یا نه. کمی بعد متن را دوباره بارگذاری کنید.",
     "unsubmittedChanges": "تغییرات ارسال‌نشده",
     "previewUnavailable": "پیش‌نمایش در دسترس نیست.",
     "lrclibBadgeInstrumental": "بی‌کلام",

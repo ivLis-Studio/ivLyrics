@@ -3350,6 +3350,7 @@ export default {
     "reverting": "Restaurando sincronização...",
     "reverted": "Sincronização publicada restaurada.",
     "noPublishedSync": "Nenhuma sincronização publicada disponível.",
+    "publishedLoadError": "Não foi possível verificar se esta música tem uma sincronização publicada. Recarregue a letra em instantes.",
     "unsubmittedChanges": "Alterações não enviadas",
     "previewUnavailable": "Prévia indisponível.",
     "lrclibBadgeInstrumental": "Instrumental",
