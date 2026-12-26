@@ -312,7 +312,13 @@ test("shortcuts with a modifier and Enter on a button do not answer the quiz", (
     for (const modifier of ["metaKey", "ctrlKey", "altKey"]) assert.equal(open({ key: "c", [modifier]: true }), false);
     const answered = render({ 0: { choiceIndex: 0, correct: true } });
     assert.equal(answered({ key: "Enter" }), true);
-    assert.equal(answered({ key: "Enter", target: { closest: () => ({}) } }), false, "the focused button acts itself");
+    const focused = (...classes) => ({ closest: selector => {
+        const excluded = [...selector.matchAll(/(?:\.[\w-]+)+/g)].map(([names]) => names.slice(1).split("."));
+        return excluded.some(names => names.every(name => classes.includes(name))) ? null : {};
+    } });
+    assert.equal(answered({ key: "Enter", target: focused("ivlyrics-study-quiz-choice") }), false, "the focused button acts itself");
+    assert.equal(answered({ key: "Enter", target: focused("ivlyrics-study-tab") }), false, "another tab opens");
+    assert.equal(answered({ key: "Enter", target: focused("ivlyrics-study-tab", "active") }), true, "the tab that opened the quiz keeps the focus");
     assert.equal(answered({ key: "ArrowRight" }), true);
     assert.equal(open({ key: "ㅊ" }), true, "the same key with Korean input on");
     assert.equal(open({ key: "Escape", isComposing: true, stopPropagation: assert.fail }), false, "Escape ends a typed word first");

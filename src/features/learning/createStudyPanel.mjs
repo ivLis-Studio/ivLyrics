@@ -444,8 +444,8 @@ export function createStudyPanel({
             if (activeTab !== "quiz" || !currentQuiz || quizFinished) return;
             if (event.metaKey || event.ctrlKey || event.altKey) return;
             const key = captureKeyboardShortcut({ key: event.key });
-            // A focused button reacts to Enter itself.
-            if (key === "enter" && event.target?.closest?.("button:not(:disabled)")) return;
+            // A focused button reacts to Enter itself. The tab that opened the quiz has nothing left to do.
+            if (key === "enter" && event.target?.closest?.("button:not(:disabled, .ivlyrics-study-tab.active)")) return;
             const letterIndex = ["a", "b", "c", "d"].indexOf(key);
             const numberIndex = ["1", "2", "3", "4"].indexOf(key);
             const choiceIndex = letterIndex >= 0 ? letterIndex : numberIndex;
