@@ -320,6 +320,14 @@
   display: none;
 }
 
+/* After the fade the running time would still cost a layout every second. */
+@supports (transition-behavior: allow-discrete) {
+  .fullscreen-left-controls.hidden > * {
+    display: none;
+    transition: display 1000ms allow-discrete;
+  }
+}
+
 /* Lyrics progress container (bottom right) */
 .fullscreen-lyrics-progress-container {
   --iv-lyrics-progress-right: 24px;

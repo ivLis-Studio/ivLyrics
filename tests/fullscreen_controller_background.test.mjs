@@ -252,6 +252,8 @@ test("the controls under the album leave with their fade, and the album rests wh
     const { transition } = declarations(`.lyrics-fullscreen-left-panel${state} ${left}`);
     assert.match(transition, new RegExp(`opacity ${fade} .*visibility ${fade} linear`));
   }
+  // Their running time would cost a layout every second if they stayed any longer.
+  assert.deepEqual(declarations(left + ".hidden > *"), { display: "none", transition: "display 1000ms allow-discrete" });
   // The empty row still has the gap of the column above it.
   const content = findClass(render(), "lyrics-fullscreen-left-content").props.style;
   assert.equal(content["--iv-fullscreen-info-gap"], content.gap);
