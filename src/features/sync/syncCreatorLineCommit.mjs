@@ -225,6 +225,8 @@ export function prepareSyncCreatorLineCommit({
 				hiddenRanges: currentParallelData.hiddenRanges || [],
 				parts
 			}));
+			// The vocals now carry the held end themselves; an old one on the line would come back when they are rejoined.
+			delete lineData.lastCharEnd;
 		} else {
 			delete lineData.parallel;
 		}

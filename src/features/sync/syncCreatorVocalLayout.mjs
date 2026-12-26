@@ -1,8 +1,9 @@
 import {
-	countSyncCreatorRangeChars, decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity,
+	countSyncCreatorRangeChars, decodeSyncCreatorCompactTiming, normalizeSyncCreatorGranularity,
 } from './timingGranularity.mjs';
 import {
-	areSyncCreatorParallelRangesEqual, getSyncCreatorConcurrentParallelParts, preserveSyncCreatorParallelTimingRuns,
+	areSyncCreatorParallelRangesEqual, getSyncCreatorConcurrentParallelParts, getSyncCreatorInheritedLastCharEnd,
+	getSyncCreatorPartEnd, preserveSyncCreatorParallelTimingRuns,
 } from './parallelTiming.mjs';
 import { repairSyncCreatorLineCharsFromParallel, SYNC_CREATOR_MAX_PART_ID_LENGTH } from './timingValidation.mjs';
 import { SYNC_CREATOR_DEFAULT_KIND, SYNC_CREATOR_DEFAULT_SPEAKER } from './syncCreatorVocalStyles.mjs';
@@ -192,11 +193,15 @@ export function createSyncCreatorVocalLayout({
 	const mergeSyncCreatorParallelTemplate = (template, existingLine) => {
 		if (!template) return null;
 		const existingParallel = existingLine?.parallel;
+		const tailEnd = Math.max(...template.parts.map(getSyncCreatorPartEnd));
 		const parallel = sanitizeSyncCreatorParallel({
 			layout: existingParallel?.layout || template.layout || 'stack',
 			...(Array.isArray(template.manualSplitPoints) ? { manualSplitPoints: template.manualSplitPoints } : {}),
 			hiddenRanges: Array.isArray(template.hiddenRanges) ? template.hiddenRanges : [],
 			parts: resolveSyncCreatorParallelTemplateParts(template.parts, existingLine).map(({ part, sourcePart: existing, chars: reusableChars }) => {
+				const heldEnd = getSyncCreatorInheritedLastCharEnd(part, reusableChars, existingLine, {
+					sourcePart: existing, isTail: getSyncCreatorPartEnd(part) === tailEnd,
+				});
 				const sourceSpeaker = existing?.speaker || part.speaker;
 				const speaker = normalizeSyncCreatorSpeaker(sourceSpeaker) || SYNC_CREATOR_DEFAULT_SPEAKER;
 				const speakerFallback = sanitizeSyncCreatorSpeakerFallback(
@@ -219,11 +224,7 @@ export function createSyncCreatorVocalLayout({
 					kind: normalizeSyncCreatorKind(existing?.kind || part.kind) || SYNC_CREATOR_DEFAULT_KIND,
 					granularity: normalizeSyncCreatorGranularity(existing?.granularity || existingLine?.granularity),
 					chars: reusableChars,
-					// The held end stays with the same saved vocal and its marks.
-					...(isFiniteSyncCreatorTime(existing?.lastCharEnd) && reusableChars === existing.chars
-						&& areSyncCreatorParallelRangesEqual(part.ranges, existing.ranges)
-						? { lastCharEnd: existing.lastCharEnd }
-						: {})
+					...(heldEnd === undefined ? {} : { lastCharEnd: heldEnd })
 				});
 			})
 		});

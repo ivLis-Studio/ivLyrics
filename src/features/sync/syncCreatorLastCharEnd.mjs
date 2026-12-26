@@ -1,4 +1,4 @@
-import { areSyncCreatorParallelRangesEqual } from './parallelTiming.mjs';
+import { areSyncCreatorParallelRangesEqual, findSyncCreatorTailPart } from './parallelTiming.mjs';
 import {
 	countSyncCreatorRangeChars, decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, roundSyncCreatorTime,
 } from './timingGranularity.mjs';
@@ -13,14 +13,17 @@ export function createSyncCreatorLastCharEnd({
 }) {
 	// Held end of the current target's last character (lastCharEnd): a final note
 	// that lasts longer than the natural last-character duration.
+	// A rejoined line can still store its vocals, and then the last one keeps the held end.
+	const getTargetPart = line => activeParallelPart || findSyncCreatorTailPart(line?.parallel?.parts);
 	const getCurrentLastCharEndInfo = () => {
 		const line = currentExistingLineData;
 		if (!line) return null;
-		const target = activeParallelPart
-			? line.parallel?.parts?.find(part => matchesPart(part, activeParallelPart))
+		const targetPart = getTargetPart(line);
+		const target = targetPart
+			? line.parallel?.parts?.find(part => matchesPart(part, targetPart))
 			: line;
 		if (!target) return null;
-		const times = activeParallelPart
+		const times = targetPart
 			? decodeSyncCreatorCompactTiming(target, countSyncCreatorRangeChars(target.ranges))?.chars
 			: getSyncCreatorRejoinedLineChars(decodeSyncCreatorCompactTiming(line, Number(line.end) - Number(line.start) + 1));
 		const lastTime = Array.isArray(times) ? times[times.length - 1] : null;
@@ -38,7 +41,6 @@ export function createSyncCreatorLastCharEnd({
 		}
 		claimSessionForLocalEditing();
 		const lineStart = currentLineStart;
-		const part = activeParallelPart;
 		const apply = (target) => {
 			const next = { ...target };
 			if (nextValue === null) delete next.lastCharEnd;
@@ -51,6 +53,7 @@ export function createSyncCreatorLastCharEnd({
 				...prev,
 				lines: prev.lines.map(line => {
 					if (line.start !== lineStart) return line;
+					const part = getTargetPart(line);
 					if (!part) return apply(line);
 					if (!Array.isArray(line.parallel?.parts)) return line;
 					return {
