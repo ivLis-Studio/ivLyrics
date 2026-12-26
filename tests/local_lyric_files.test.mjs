@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseLocalLyrics } from "#ivlyrics/lyrics/lyricFileFormats.mjs";
+import { createLocalLyricsStore, LOCAL_LYRICS_STORAGE_KEY } from "#ivlyrics/lyrics/localLyricsStore.mjs";
+
+const DURATION = 20_000;
+const parse = text => parseLocalLyrics(text, () => DURATION);
+const rows = lyrics => lyrics.map(({ text, startTime }) => [text, startTime]);
+const syllables = row => row.syllables.map(({ text, startTime, endTime }) => [text, startTime, endTime]);
+
+test("word times of an LRC file become karaoke rows that the renderers can draw", () => {
+	const files = [
+		"[00:01.00] <00:01.00> Hello <00:01.50> big <00:02.00> world <00:03.00>\n[00:09.00]No word times",
+		"[00:01.00]Hello <00:01.50>big <00:02.00>world <00:03.00>\n[00:09.00]No word times",
+	];
+	for (const file of files) {
+		const { synced, unsynced, karaoke } = parse(file);
+		assert.deepEqual(rows(synced), [["Hello big world", 1000], ["No word times", 9000]]);
+		assert.deepEqual(unsynced.map(row => row.text), ["Hello big world", "No word times"]);
+		assert.deepEqual(rows(karaoke), rows(synced));
+		assert.deepEqual(syllables(karaoke[0]), [["Hello ", 1000, 1500], ["big ", 1500, 2000], ["world", 2000, 3000]]);
+		assert.equal(karaoke[0].endTime, 3000);
+		assert.deepEqual(syllables(karaoke[1]), [["No word times", 9000, DURATION]]);
+	}
+
+	const characters = parse("[00:01.00]<00:01.00>君<00:01.20>の<00:01.40>名\n[00:04.00]♪").karaoke[0];
+	assert.equal(characters.text, "君の名");
+	assert.deepEqual(syllables(characters), [["君", 1000, 1200], ["の", 1200, 1400], ["名", 1400, 4000]]);
+});
+
+test("a line with several times is shown at each of them", () => {
+	const plain = parse("[00:01.00]Verse one\n[00:04.00][00:12.00]Chorus\n[00:08.00]Verse two");
+	const inOrder = [["Verse one", 1000], ["Chorus", 4000], ["Verse two", 8000], ["Chorus", 12_000]];
+	assert.deepEqual(rows(plain.synced), inOrder);
+	assert.deepEqual(plain.unsynced.map(row => row.text), inOrder.map(([text]) => text));
+	assert.equal(plain.karaoke, null);
+
+	const timed = parse("[00:04.00][00:12.00]<00:04.00>Cho<00:04.50>rus<00:05.00>");
+	assert.deepEqual(timed.karaoke.map(syllables), [
+		[["Cho", 4000, 4500], ["rus", 4500, 5000]],
+		[["Cho", 12_000, 12_500], ["rus", 12_500, 13_000]],
+	]);
+	assert.deepEqual(rows(parse("[00:09.00]Last\n[00:01.00]First").synced), [["First", 1000], ["Last", 9000]]);
+});
+
+test("a title line, a year or an impossible time does not cost a file its timing", () => {
+	const { synced, unsynced } = parse("My Song - Artist\n[2024]\n[99999999999999999999:00.00]Broken\n[00:01.00]One\n[00:02.00]");
+	assert.deepEqual(rows(synced), [["One", 1000], ["♪", 2000]]);
+	assert.deepEqual(unsynced.map(row => row.text), ["My Song - Artist", "[2024]", "[99999999999999999999:00.00]Broken", "One", "♪"]);
+	assert.equal(parse("One\nTwo").synced, null);
+});
+
+test("a small file cannot stand for more lyrics than the app can hold", () => {
+	assert.throws(() => parse("[00:01.00]".repeat(20_001) + "a"), /too many lyrics/);
+	assert.throws(() => parse("[00:01.00]".repeat(2000) + "a".repeat(1000)), /too many lyrics/);
+	assert.throws(() => parse("a\n".repeat(20_001)), /too many lyrics/);
+	assert.equal(parse("a\n".repeat(20_000)).unsynced.length, 20_000);
+});
+
+test("word-timed files saved by an earlier version are drawn again", () => {
+	const saved = {
+		provider: "local", karaokeGranularity: "character",
+		synced: [{ text: "Hello  big  world", startTime: 1000 }, { text: "No word times", startTime: 9000 }],
+		karaoke: [
+			{ text: [{ word: "Hello ", time: 500 }, { word: "big ", time: 500 }, { word: "world ", time: 1000 }], startTime: 1000, karaokeGranularity: "character" },
+			{ text: [{ word: "times", time: 11_000 }], startTime: 9000, karaokeGranularity: "character" },
+		],
+	};
+	const current = { synced: [{ text: "Row", startTime: 0 }], karaoke: [{ text: "Row", startTime: 0, endTime: 1, syllables: [] }] };
+	const stored = JSON.stringify({ saved, current });
+	const store = createLocalLyricsStore({ readStorage: () => ({ getItem: key => key === LOCAL_LYRICS_STORAGE_KEY ? stored : null }) });
+
+	const { karaoke, karaokeGranularity, synced } = store.get("saved");
+	assert.equal(karaokeGranularity, "word");
+	assert.deepEqual(synced, saved.synced);
+	assert.deepEqual(rows(karaoke), [["Hello big world", 1000], ["No word times", 9000]]);
+	assert.deepEqual(syllables(karaoke[0]), [["Hello ", 1000, 1500], ["big ", 1500, 2000], ["world ", 2000, 3000]]);
+	assert.deepEqual(syllables(karaoke[1]), [["No word times", 9000, DURATION]]);
+	assert.deepEqual(store.get("current"), current);
+	assert.equal(store.get("missing"), null);
+});

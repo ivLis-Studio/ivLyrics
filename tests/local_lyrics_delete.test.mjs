@@ -181,7 +181,7 @@ test("file picker preserves the chosen track through file reading and timing gen
 	assert.equal(page.state.title, "Next");
 	assert.equal(page.state.lyricsStatus, undefined);
 	assert.equal(storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI].synced[0].text, "Imported lyric");
-	assert.equal(storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI].karaoke[0].text.at(-1).time, 213000);
+	assert.equal(storage.read(LOCAL_LYRICS_STORAGE_KEY)[LOCAL_URI].karaoke[0].syllables.at(-1).endTime, 215000);
 	assert.equal(storage.read(LOCAL_LYRICS_STORAGE_KEY)[OTHER_URI].synced[0].text, "line");
 	assert.equal(snapshots[0].trackInfo.title, "Original");
 });
