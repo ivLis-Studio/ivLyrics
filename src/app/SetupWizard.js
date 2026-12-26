@@ -1,6 +1,7 @@
 import { SETTINGS_LYRICS_PREVIEW_TEXT as WIZARD_LYRICS_PREVIEW_TEXT } from "#ivlyrics/features/settings/createSettingsLyricsPreview.mjs";
 import { createFluentModalHost as createSetupWizardModalHost } from "#ivlyrics/app/modal/fluentModalHost.mjs";
 import { getSettingsSurfaceTheme as getSetupWizardTheme } from "#ivlyrics/features/settings/settingsSurfaceTheme.mjs";
+import { canMountReactDom, createReactDomMount } from "#ivlyrics/spicetify/routeReactDom.mjs";
 import { ensureSetupWizardStyles } from "./setupWizardStyles.mjs";
 import { createSetupWizardVideoSteps } from "./setupWizardVideoSteps.mjs";
 import { createSetupWizardWelcome } from "./setupWizardWelcome.mjs";
@@ -292,16 +293,19 @@ export function createSetupWizard({
   function openSetupWizard() {
     if (document.getElementById("ivLyrics-setup-wizard-overlay")) return;
     const dom = getReactDOM();
-    if (!dom?.render) return;
+    if (!canMountReactDom(dom)) return;
     ensureSetupWizardStyles(document);
     const previousLanguage = I18n.getCurrentLanguage();
     let completed = false;
     let host;
+    let mount;
     host = createSetupWizardModalHost({
       overlayId: "ivLyrics-setup-wizard-overlay", shellClassName: "ivlyrics-setup-shell",
       closeOnBackdrop: false,
+      // Each page moves the focus to its own heading.
+      autoFocus: false,
       onBeforeClose: () => {
-        dom.unmountComponentAtNode?.(host.shell);
+        mount?.unmount();
         if (!completed) I18n.setLanguage(previousLanguage, { persist: false });
       },
     });
@@ -312,10 +316,11 @@ export function createSetupWizard({
       host.closeModal(true);
       reload(openSettings ? { initialTab: "general" } : undefined);
     };
-    dom.render(react.createElement(SetupWizard, {
+    mount = createReactDomMount(dom, host.shell);
+    mount.render(react.createElement(SetupWizard, {
       onComplete: complete, onDismiss: () => host.closeModal(),
       onThemeChange: (theme) => { host.overlay.dataset.uiTheme = theme; host.shell.dataset.uiTheme = theme; },
-    }), host.shell);
+    }));
   }
   function isSetupNeeded() {
     return !StorageManager.getItem(SETUP_STORAGE_KEY);

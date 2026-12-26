@@ -6,6 +6,7 @@ import { waitForAppUpdateDialogClose } from "#ivlyrics/features/updates/updateDi
 import { createNoticeRepository } from "./noticeRepository.mjs";
 import { NOTICE_STYLES } from "./noticeStyles.mjs";
 import { compareDottedVersions } from "../core/compareDottedVersions.mjs";
+import { canMountReactDom, createReactDomMount } from "../spicetify/routeReactDom.mjs";
 import { cycleDialogTabFocus, getNotificationFocusableElements } from "./modal/dialogTabFocus.mjs";
 import { createNotificationIcon, getNotificationTheme, NOTIFICATION_ICON_SHAPES } from "./notificationPresentation.mjs";
 
@@ -398,6 +399,11 @@ export function createNoticeSystem({
                 return;
             }
 
+            const dom = getReactDOM();
+            if (!canMountReactDom(dom)) {
+                return;
+            }
+
             // 모달 컨테이너 생성
             let container = document.getElementById("ivLyrics-notice-container");
             if (!container) {
@@ -406,13 +412,11 @@ export function createNoticeSystem({
                 document.body.appendChild(container);
             }
             moduleState.activeContainer = container;
+            const mount = createReactDomMount(dom, container);
 
             const closeModal = () => {
                 if (container && container.parentNode) {
-                    const dom = getReactDOM();
-                    if (dom && dom.unmountComponentAtNode) {
-                        dom.unmountComponentAtNode(container);
-                    }
+                    mount.unmount();
                     container.remove();
                     container = null;
                 }
@@ -420,13 +424,7 @@ export function createNoticeSystem({
             };
 
             // 모달 렌더링
-            const dom = getReactDOM();
-            if (dom && dom.render) {
-                dom.render(
-                    getNoticeReact().createElement(NoticeModal, { notices, onClose: closeModal }),
-                    container
-                );
-            }
+            mount.render(getNoticeReact().createElement(NoticeModal, { notices, onClose: closeModal }));
         } catch (error) {
             console.error("[NoticeSystem] Error showing notice:", error);
         }
