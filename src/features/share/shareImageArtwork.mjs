@@ -297,15 +297,17 @@ export function drawHeader(ctx, cfg, coverImg, trackName, artistName, width, sta
 // 곡 정보만 그리기 (커버 없이)
 function drawTrackInfoOnly(ctx, cfg, trackName, artistName, width, startY, fontFamily) {
   const { titleSize, artistSize } = trackTextSizes(cfg);
+  // Long titles are condensed to the width, as beside and under a cover.
+  const maxWidth = width - cfg.padding * 2;
   ctx.fillStyle = cfg.trackTitleColor || '#ffffff';
   ctx.font = `${cfg.trackTitleWeight || '700'} ${titleSize}px ${fontFamily}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(trackName, width / 2, startY);
+  ctx.fillText(trackName, width / 2, startY, maxWidth);
 
   ctx.fillStyle = hexToRgba(cfg.trackArtistColor, cfg.trackArtistOpacity ?? 0.65);
   ctx.font = `${cfg.trackArtistWeight || '500'} ${artistSize}px ${fontFamily}`;
-  ctx.fillText(artistName, width / 2, startY + titleSize + 8);
+  ctx.fillText(artistName, width / 2, startY + titleSize + 8, maxWidth);
 
   return startY + titleSize + 8 + artistSize + 24;
 }
