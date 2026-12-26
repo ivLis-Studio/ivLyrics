@@ -4,11 +4,13 @@ import {
 } from "./motionDomEffects.mjs";
 import { motionShapes } from "./MotionLyricsShapes.mjs";
 import { hashString, round } from "./motionMath.mjs";
-import { CHAR_FX, LETTER_EXITS, flexOf } from "./motionTypeEffects.mjs";
+import { CHAR_FX, LETTER_EXITS, flexOf, isMasked } from "./motionTypeEffects.mjs";
 import { FALLBACK_SPEC } from "./motionTypesetting.mjs";
 
 // Accents that draw the emphasised word itself hollow: its letters go into an outline (outlineHolder).
 const HOLLOW_ACCENTS = new Set(["outline", "neon"]);
+// Accents without a soft glow, or that paint the word's own box: a mask clips the word itself.
+const UNLIT_ACCENTS = new Set(["outline", "gradient", "chrome", "extrude", "sticker", "spectrum"]);
 // Half an outline's width, in em of the word, where style.css stroked it before (half the stroke).
 const RING_EM = Object.freeze({ outline: 0.0225, neon: 0.025, trail: 0.014 });
 
@@ -81,6 +83,17 @@ export function createBoardMount({ document, camera, outlineOf = () => "" }) {
 		// in its source's colours stays filled (style.css), as do other voices.
 		const hollow = spot.emph && !sourceColor && HOLLOW_ACCENTS.has(board.accent);
 		const ink = hollow ? outlineHolder(document, solid, outlineOf(Math.max(0.75, spot.size * RING_EM[board.accent]))) : solid;
+		// A mask clips the letters in a child of their own, and the word glows from what the mask shows
+		// (style.css, .is-masked): clipped together, the mask's edge would cut the glow off in a straight line.
+		// A neon tube drawn as a stroke (no ring filter) glows from its whole letters, which only a text shadow can do.
+		let reveal = null;
+		if (isMasked(line.fx, board.exit) && (sourceColor || !spot.emph || (!UNLIT_ACCENTS.has(board.accent) && (board.accent !== "neon" || ink !== solid)))) {
+			reveal = document.createElement("span");
+			reveal.className = "ivlyrics-motion-reveal";
+			if (ink !== solid) reveal.appendChild(ink);
+			solid.appendChild(reveal);
+		}
+		const letters = ink === solid && reveal ? reveal : ink;
 		const cased = (spot.text || word.text) !== word.text;
 		const textOf = char => cased ? char.ch.toLocaleUpperCase() : char.ch;
 		let chars = null;
@@ -94,7 +107,7 @@ export function createBoardMount({ document, camera, outlineOf = () => "" }) {
 				charEl.className = "ivlyrics-motion-char";
 				charEl.textContent = textOf(char);
 				if (mixedColors && char.color) charEl.style.color = char.color;
-				ink.appendChild(charEl);
+				letters.appendChild(charEl);
 				return { el: charEl, char, text: charEl.textContent, cache: { text: charEl.textContent } };
 			});
 		} else if (mixedColors) {
@@ -107,12 +120,12 @@ export function createBoardMount({ document, camera, outlineOf = () => "" }) {
 					run = document.createElement("span");
 					color = char.color;
 					if (color) run.style.color = color;
-					ink.appendChild(run);
+					letters.appendChild(run);
 				}
 				run.textContent += textOf(char);
 			}
 		} else {
-			ink.textContent = spot.text || word.text;
+			letters.textContent = spot.text || word.text;
 		}
 		wordEl.appendChild(solid);
 		if (spot.emph && board.accent === "spark" && shapes?.createSvg) {
@@ -124,7 +137,7 @@ export function createBoardMount({ document, camera, outlineOf = () => "" }) {
 		}
 		lineEl.appendChild(wordEl);
 		// Glowing words throb with the beat.
-		return { el: wordEl, solid, box, spark, chars, word, index: wordIndex, size: spot.size, emph: spot.emph, sourceColor, pulse: spot.emph && (board.accent === "glow" || board.accent === "neon"), flex: flexOf(spot.spec), cache: {} };
+		return { el: wordEl, solid, reveal, box, spark, chars, word, index: wordIndex, size: spot.size, emph: spot.emph, sourceColor, pulse: spot.emph && (board.accent === "glow" || board.accent === "neon"), flex: flexOf(spot.spec), cache: {} };
 	};
 
 	const mountBoard = (plan, index) => {

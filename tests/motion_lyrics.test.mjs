@@ -2125,7 +2125,7 @@ const makeEngineNode = () => {
 			toggle: (name, shown) => shown ? classes.add(name) : classes.delete(name),
 		},
 		setAttribute() {},
-		appendChild(child) { this.children.push(child); child.parent = this; },
+		appendChild(child) { if (child.parent) child.remove(); this.children.push(child); child.parent = this; },
 		remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); },
 	};
 };
@@ -2170,11 +2170,13 @@ test("every hollow word is drawn by the ring filter, which leaves out the contou
 		assert.equal(plan.boards[0].accent, accent);
 		assert.ok(defs.children.length > 0, accent + ": the ring filters are defined once for the stage");
 		assert.ok(emphSolid.classList.contains("is-shaped"), accent + ": the emphasised word is hollowed by the filter");
-		const [ink] = emphSolid.children;
+		// A word that comes or goes through a mask holds its ring in the clipped child.
+		const holder = emphSolid.children[0].className === "ivlyrics-motion-reveal" ? emphSolid.children[0] : emphSolid;
+		const [ink] = holder.children;
 		assert.equal(ink.className, "ivlyrics-motion-shape");
 		assert.match(ink.style["--iv-motion-ring"], /^url\(#ivlyrics-motion-ring-\d+-\d+\)$/);
 		// Letter effects may be mid-way (a scramble shows other letters for a moment): count what the ring holds.
-		assert.equal(emphSolid.children.length, 1, accent + ": nothing is drawn beside the ring");
+		assert.equal(emphSolid.children.length + holder.children.length, 2, accent + ": nothing is drawn beside the ring");
 		assert.equal([...textOf(ink)].length, 3, accent + ": the letters (or letter spans) are filled inside the ring");
 		const ghosts = nodes.filter((node) => node.className === "ivlyrics-motion-ghost");
 		assert.ok(ghosts.length >= 3 && ghosts.every((ghost) => ghost.classList.contains("is-shaped") && ghost.children[0]?.className === "ivlyrics-motion-shape"),
@@ -2232,6 +2234,58 @@ test("every stroked outline in the stylesheet has a ring-filter form with an opa
 	assert.equal(declared(".ivlyrics-motion-shape", "text-shadow"), "none");
 	// The mobile host keeps SVG rings available when text masks are unsupported.
 	assert.doesNotMatch(readMotionScript("src/features/motion/mobile/MotionLyricsMobileHost.js"), /shapedOutlines\s*:\s*false/);
+});
+
+test("a mask clips a word's letters in a child, so the glow comes with them and is never cut off", () => {
+	const { motion, director, type } = load();
+	const lyrics = [line(["glow", "comes", "along"], 2000)];
+	const model = motion.buildModel(lyrics);
+	const mount = (shot) => {
+		const direction = director.normalizeDirection({ shots: [{ from: 0, to: 0, layout: "column", ...shot }], lines: [{ n: 0, emph: [1] }] }, model, { seed: 2 });
+		const plan = compose(motion, type, model, direction, 2, "en");
+		const camera = makeEngineNode();
+		const defs = makeEngineNode();
+		defs.parentElement = makeEngineNode();
+		const time = plan.lines[0].words[0].start + 100;
+		const engine = createMotionEngine({
+			stage: defs.parentElement, viewport: makeEngineNode(), camera, flash: makeEngineNode(), wash: makeEngineNode(), subtitle: makeEngineNode(), defs,
+		}, {
+			document: { createElement: makeEngineNode, createElementNS: makeEngineNode },
+			readTime: () => time, now: () => time, isTrackCurrent: () => true, scheduleTimer: () => 1, cancelTimer() {},
+		});
+		engine.setLyrics(lyrics);
+		engine.setPlan(plan, "track");
+		const solids = [];
+		const walk = (node) => { if (/\bivlyrics-motion-solid\b/.test(node.className || "")) solids.push(node); node.children?.forEach(walk); };
+		walk(camera);
+		return { plan, solids, engine };
+	};
+	const revealOf = (solid) => solid.children.find((child) => child.className === "ivlyrics-motion-reveal");
+	for (const fx of ["wipe", "open", "lift", "shutter", "brush"]) {
+		const { plan, solids, engine } = mount({ fx, accent: "glow", exit: "fade" });
+		assert.equal(plan.lines[0].fx, fx);
+		assert.ok(solids.length >= 3);
+		for (const solid of solids) {
+			const reveal = revealOf(solid);
+			assert.ok(reveal, fx + ": the letters sit in the clipped child");
+			assert.ok(textOf(reveal).length > 0 && textOf(reveal) === textOf(solid), fx + ": all of them do");
+			assert.ok(!solid.style.clipPath, fx + ": the word that carries the glow is not clipped");
+			assert.equal(solid.classList.contains("is-masked"), !!reveal.style.clipPath, fx + ": it glows from the mask only while there is one");
+		}
+		assert.ok(solids.some((solid) => revealOf(solid).style.clipPath), fx + ": a word is still masked");
+		engine.destroy();
+	}
+	for (const exit of ["wipe", "sink", "shut", "erase"]) {
+		const { solids, engine } = mount({ fx: "rise", accent: "glow", exit });
+		assert.ok(solids.every(revealOf), exit + ": a masked exit keeps its glow whole too");
+		engine.destroy();
+	}
+	const plain = mount({ fx: "rise", accent: "glow", exit: "fade" });
+	assert.ok(!plain.solids.some(revealOf), "words without a mask get no extra layer");
+	plain.engine.destroy();
+	const css = readMotionScript("src/styles/motion-lyrics.css");
+	assert.match(css, /\.ivlyrics-motion-solid\.is-masked > \.ivlyrics-motion-reveal \{\s*text-shadow: none;/, "the clipped letters cast no glow of their own");
+	assert.match(css, /\.accent-glow [^{]*\.is-masked \{\s*filter:\s*drop-shadow/, "the word glows from what the mask shows");
 });
 
 test("large static outlines can use an outside-only text mask instead of SVG morphology", () => {

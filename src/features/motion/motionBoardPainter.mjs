@@ -40,8 +40,11 @@ export function createBoardPainter({ write, isLite }) {
 	const writeSolid = (word, frameState) => {
 		write(word.cache, "opacity", round(frameState.opacity, 3), (value) => word.solid.style.setProperty("--e", String(value)));
 		write(word.cache, "transform", frameState.transform, (value) => { word.solid.style.transform = value; });
-		write(word.cache, "filter", frameState.filter, (value) => { word.solid.style.filter = value; });
-		write(word.cache, "clip", frameState.clip, (value) => { word.solid.style.clipPath = value; });
+		// A masked word's letters are clipped in their own child, so its glow is not (motionBoardDom.mjs).
+		const face = word.reveal || word.solid;
+		write(word.cache, "filter", frameState.filter, (value) => { face.style.filter = value; });
+		write(word.cache, "clip", frameState.clip, (value) => { face.style.clipPath = value; });
+		if (word.reveal) write(word.cache, "masked", !!frameState.clip, (value) => word.solid.classList.toggle("is-masked", value));
 		const shadow = word.sourceColor ? "" : frameState.shadow;
 		write(word.cache, "shadow", shadow, (value) => { word.solid.style.textShadow = value; });
 	};

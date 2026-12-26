@@ -434,7 +434,7 @@
   color: color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 45%, #fff);
 }
 
-.accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped > .ivlyrics-motion-shape {
+.accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped .ivlyrics-motion-shape {
   filter:
     var(--iv-motion-ring)
     drop-shadow(0 0 0.08em var(--iv-motion-accent, #ff5ca0))
@@ -489,6 +489,56 @@
 
 .ivlyrics-motion-stage.is-lite .ivlyrics-motion-board .ivlyrics-motion-word.has-source-color .ivlyrics-motion-solid {
   text-shadow: 0 0.04em 0.16em #101016;
+}
+
+/* A word shown through a moving mask (motionBoardDom.mjs, reveal): the letters are clipped in a child, and the
+   word glows round what the mask shows of them, so the glow comes with the letters and the mask's edge never
+   cuts it. The glows match the text shadows above, so nothing jumps when the mask goes: a drop shadow's blur is
+   twice as wide as a text shadow's, and each one also shades the ones before it, so the later ones are fainter. */
+.ivlyrics-motion-reveal {
+  display: block;
+}
+
+.ivlyrics-motion-stage:not(.is-lite) .ivlyrics-motion-solid.is-masked > .ivlyrics-motion-reveal {
+  text-shadow: none;
+}
+
+.ivlyrics-motion-solid.is-masked {
+  filter:
+    drop-shadow(0 0.04em 0.107em rgba(0, 0, 0, 0.3))
+    drop-shadow(0 0 0.26em rgb(0 0 0 / calc(var(--halo) * 0.93)));
+}
+
+.ivlyrics-motion-word.is-active .ivlyrics-motion-solid.is-masked {
+  filter:
+    drop-shadow(0 0 0.16em color-mix(in srgb, var(--iv-motion-accent, #fff) 62%, transparent))
+    drop-shadow(0 0.04em 0.095em rgba(0, 0, 0, 0.27))
+    drop-shadow(0 0 0.24em rgb(0 0 0 / calc(var(--halo) * 0.53)));
+}
+
+.accent-glow .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-masked {
+  filter:
+    drop-shadow(0 0 0.025em #fff)
+    drop-shadow(0 0 0.104em color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 92%, transparent))
+    drop-shadow(0 0 0.24em color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 57%, transparent));
+}
+
+/* The filter-drawn tube's own glow moves from the clipped outline to the word. */
+.ivlyrics-motion-stage:not(.is-lite) .accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped.is-masked .ivlyrics-motion-shape {
+  filter: var(--iv-motion-ring);
+}
+
+.accent-neon .ivlyrics-motion-word.is-emph .ivlyrics-motion-solid.is-shaped.is-masked {
+  filter:
+    drop-shadow(0 0 0.08em var(--iv-motion-accent, #ff5ca0))
+    drop-shadow(0 0 0.28em var(--iv-motion-accent, #ff5ca0))
+    drop-shadow(0 0 0.7em color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 70%, transparent));
+}
+
+.ivlyrics-motion-stage .ivlyrics-motion-board .ivlyrics-motion-word.has-source-color .ivlyrics-motion-solid.is-masked {
+  filter:
+    drop-shadow(0 0.04em 0.09em #101016)
+    drop-shadow(0 0 0.146em rgb(0 0 0 / calc(var(--halo) * 0.8)));
 }
 
 /* A seal's outer ring is dashed. */
