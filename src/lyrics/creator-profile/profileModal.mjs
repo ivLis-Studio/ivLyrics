@@ -212,6 +212,7 @@ export function createCreatorProfileModal({
 		const hasMoreContributions = !!profileData.pagination?.hasMore;
 		const bodyRef = react.useRef(null);
 		const loadMoreLockRef = react.useRef(false);
+		const requestedCountRef = react.useRef(null);
 		const [failedAvatarUrl, setFailedAvatarUrl] = react.useState(null);
 		const rawGreeting = typeof profileData.greeting === "string" ? profileData.greeting : "";
 		const localizedGreeting = typeof profileData.localizedGreeting === "string" ? profileData.localizedGreeting : "";
@@ -344,18 +345,29 @@ export function createCreatorProfileModal({
 
 		const maybeLoadMore = react.useCallback(() => {
 			const body = bodyRef.current;
-			if (!body || !hasMoreContributions || loadMorePending || loading || error || typeof onLoadMore !== "function") {
+			if (!body || !hasMoreContributions || loadMorePending || listRefreshing || loading || error || typeof onLoadMore !== "function") {
 				return;
 			}
 
 			const remaining = body.scrollHeight - body.scrollTop - body.clientHeight;
-			if (remaining > 160 || loadMoreLockRef.current) {
+			if (remaining > 160) {
+				requestedCountRef.current = null;
+				return;
+			}
+			// A page that failed leaves the count as it was. It is requested again
+			// only after the reader has left the end of the list and come back.
+			if (loadMoreLockRef.current || requestedCountRef.current === loadedContributionCount) {
 				return;
 			}
 
 			loadMoreLockRef.current = true;
+			requestedCountRef.current = loadedContributionCount;
 			onLoadMore();
-		}, [error, hasMoreContributions, loadMorePending, loading, onLoadMore]);
+		}, [error, hasMoreContributions, listRefreshing, loadMorePending, loadedContributionCount, loading, onLoadMore]);
+
+		react.useEffect(() => {
+			requestedCountRef.current = null;
+		}, [activeArtistFilter, profile?.userHash]);
 
 		react.useEffect(() => {
 			if (!loadMorePending) {

@@ -202,18 +202,17 @@ export function createCreatorProfileFooter({
 				offset = 0,
 				artist = null,
 				append = false,
-				preserveProfile = false
+				preserveProfile = false,
+				listArtist = null
 			} = options;
 			const requestId = requestIdRef.current + 1;
 			requestIdRef.current = requestId;
-			if (append) {
-				setProfileLoadingMore(true);
-			} else if (preserveProfile) {
-				setProfileListRefreshing(true);
-			} else {
-				setProfileLoading(true);
+			// Only the newest request reports back, so it takes over every loading state.
+			setProfileLoadingMore(append);
+			setProfileListRefreshing(!append && preserveProfile);
+			setProfileLoading(!append && !preserveProfile);
+			if (!append && !preserveProfile) {
 				setProfileError(null);
-				setProfileLoadingMore(false);
 			}
 
 			try {
@@ -281,19 +280,17 @@ export function createCreatorProfileFooter({
 				if (append) {
 					notify.error(error.message || copy.loadFailed);
 				} else if (preserveProfile) {
+					// The list on screen is still the one from before the click.
+					setProfileArtistFilter(listArtist);
 					notify.error(error.message || copy.loadFailed);
 				} else {
 					setProfileError(error.message || copy.loadFailed);
 				}
 			} finally {
 				if (requestIdRef.current === requestId) {
-					if (append) {
-						setProfileLoadingMore(false);
-					} else if (preserveProfile) {
-						setProfileListRefreshing(false);
-					} else {
-						setProfileLoading(false);
-					}
+					setProfileLoadingMore(false);
+					setProfileListRefreshing(false);
+					setProfileLoading(false);
 				}
 			}
 		}, [copy.loadFailed, loadCreatorGreetingTranslation]);
@@ -349,9 +346,10 @@ export function createCreatorProfileFooter({
 				offset: 0,
 				artist: normalizedArtist,
 				append: false,
-				preserveProfile: true
+				preserveProfile: true,
+				listArtist: creatorProfile?.filters?.artist ?? null
 			});
-		}, [activeContributor, loadCreatorProfile, profileArtistFilter]);
+		}, [activeContributor, creatorProfile, loadCreatorProfile, profileArtistFilter]);
 
 		const handleToggleLike = useCallback(async () => {
 			if (!creatorProfile?.userHash) {
