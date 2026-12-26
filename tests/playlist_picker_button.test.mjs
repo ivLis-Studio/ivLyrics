@@ -1,5 +1,6 @@
 import { readPlaylistPickerFixture } from "./fixtures/legacy-page-source.mjs";
 import { readLanguageTable } from "./fixtures/language-source.mjs";
+import { closeFullscreenLayer } from "#ivlyrics/features/fullscreen/fullscreenEscape.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -120,6 +121,7 @@ const createHarness = ({
 
 	// Production resolves ReactDOM off window, the way the rest of the app does.
 	// Never inject a bare `reactDom` global here: the bundle has no such binding.
+	const document = Object.assign(new EventTarget(), { body: {} });
 	const context = vm.createContext({
 		AbortController,
 		window: {
@@ -136,7 +138,7 @@ const createHarness = ({
 				}
 			}
 		},
-		document: { addEventListener() {}, removeEventListener() {}, body: {} },
+		document,
 		console: { warn: (...args) => warnings.push(args.join(' ')), log() {}, error() {} },
 		// Controllable clock so cache expiry can be exercised without timers.
 		Date: class extends Date { static now() { return now; } },
@@ -219,7 +221,7 @@ const createHarness = ({
 	};
 
 	return {
-		calls, toasts, warnings, portalled, create,
+		calls, toasts, warnings, portalled, document, create,
 		advance: (ms) => { now += ms; },
 		changeUser: (id) => { spicetify.Platform.LocalStorageAPI.namespace = `spotify:user:${id}`; },
 		plain: (value) => JSON.parse(JSON.stringify(value))
@@ -248,6 +250,18 @@ test('opening lists the playlists the viewer can edit', async () => {
 	await picker.open();
 
 	assert.deepEqual(picker.menuItems().map(picker.nameOf), ['List a', 'List b']);
+});
+
+test('Escape in fullscreen closes the open menu', async () => {
+	const harness = createHarness({ rootlist: [owned('a')] });
+	const picker = harness.create();
+	assert.equal(closeFullscreenLayer(harness.document), false, 'a closed menu leaves the key alone');
+	await picker.open();
+	assert.ok(picker.popover());
+	assert.equal(closeFullscreenLayer(harness.document), true);
+	await picker.settle();
+	assert.equal(picker.popover(), undefined);
+	assert.equal(closeFullscreenLayer(harness.document), false);
 });
 
 test('clicking a playlist without the track adds it and closes the menu', async () => {

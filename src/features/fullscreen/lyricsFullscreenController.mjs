@@ -1,9 +1,23 @@
 import { claimBrowserFullscreen } from "./browserFullscreenOwnership.mjs";
 import { cancelFullscreenAlbumTransition } from "./fullscreenAlbumViewTransition.mjs";
+import { closeFullscreenLayer } from "./fullscreenEscape.mjs";
 import { getResearchFontSize } from "../../app/researchReaderSettings.mjs";
 
 const PORTAL_ID = "lyrics-fullscreen-container";
-const OPEN_DIALOG_SELECTOR = '.ivlyrics-fluent-overlay:not([aria-hidden="true"]), .lyrics-sync-adjust-floating [role="dialog"], .ivl-tb-fly, .ivlyrics-settings-overlay.is-open, .community-video-overlay, .ivlyrics-cache-edit-overlay';
+// While one of these is open, Escape is its own. The study panel takes it only with the focus.
+const OPEN_DIALOG_SELECTOR = [
+    '.ivlyrics-fluent-overlay:not([aria-hidden="true"])',
+    '.lyrics-sync-adjust-floating [role="dialog"]',
+    ".ivl-tb-fly",
+    ".ivlyrics-settings-overlay.is-open",
+    ".community-video-overlay",
+    ".ivlyrics-cache-edit-overlay",
+    ".lyrics-creator-profile-overlay",
+    ".notice-modal-overlay",
+    ".ivlyrics-marketplace-confirm-overlay",
+    ".confirm-dialog-overlay",
+    ".ivlyrics-study-panel:focus-within",
+].join(", ");
 const activeSessions = new WeakMap();
 
 export function resolveLyricsFullscreenLayout({ isEnabled, options, visual, currentPageLayout }) {
@@ -68,7 +82,7 @@ export function createLyricsFullscreenController({
                 || hasOpenDialog()) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            if (!event.repeat && !exitPresentation()) close();
+            if (!event.repeat && !closeFullscreenLayer(document) && !exitPresentation()) close();
         };
         const capture = { capture: true };
         document.addEventListener("keydown", onEscape, capture);

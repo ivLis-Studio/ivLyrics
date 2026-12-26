@@ -1,5 +1,6 @@
 import { createSpotifyPlaylistRepository } from "./spotifyPlaylistRepository.mjs";
 import { createPlaylistPickerStateHook } from "./playlistPickerState.mjs";
+import { useFullscreenEscape } from "../fullscreen/fullscreenEscape.mjs";
 
 /**
  * Shared "Add to playlist" menu.
@@ -290,6 +291,7 @@ export function createPlaylistPicker({ host, document, spicetify: Spicetify, i18
 			document.addEventListener("mousedown", handleOutsidePointer, true);
 			return () => document.removeEventListener("mousedown", handleOutsidePointer, true);
 		}, [open, setOpen]);
+		useFullscreenEscape(react, document, open, () => setOpen(false));
 
 		return react.createElement(
 			"div",

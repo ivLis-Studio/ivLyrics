@@ -9,6 +9,7 @@ import {
 import { createFullscreenQueuePanel } from "#ivlyrics/features/fullscreen/fullscreenQueuePanel.mjs";
 import { fetchPlaylistMetadata as fetchFullscreenPlaylistMetadata } from "#ivlyrics/features/player/spotifyPlaylistMetadata.mjs";
 import { useFullscreenAutoHide, useFullscreenControlReveal } from "./fullscreenControlReveal.mjs";
+import { useFullscreenEscape } from "./fullscreenEscape.mjs";
 import { getFullscreenOverlaySettings, getFullscreenVinylSettings } from "./fullscreenOverlaySettings.mjs";
 import { createFullscreenResearch } from "./fullscreenResearch.mjs";
 import { createFullscreenMetadataViews } from "./fullscreenMetadataViews.mjs";
@@ -118,6 +119,8 @@ export function createFullscreenOverlay({
             tmiMode, tmiData, tmiLoading, tmiWebSearchFallback, showResearchConsent,
             openTmiMode, closeResearchConsent, acceptResearchConsent, handleRegenerate, closeTmiMode,
         } = useFullscreenResearch(trackUri || Spicetify.Player.data?.item?.uri, isFullscreen);
+
+        useFullscreenEscape(react, document, tmiMode, closeTmiMode);
 
         const tvMetadataCleanupRef = useRef(null);
         const setTvMetadataRef = useCallback((container) => {
