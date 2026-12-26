@@ -5,6 +5,7 @@ export const SETTINGS_NAMESPACE = "ivLyrics";
 export const STORAGE_KEYS_METADATA_KEY = `${SETTINGS_NAMESPACE}:storage-keys`;
 export const SETTINGS_RECOVERY_RECORD_KEY = `${SETTINGS_NAMESPACE}:settings-backup:v1`;
 export const SETTINGS_RESET_RECORD_KEY = `${SETTINGS_NAMESPACE}:settings-reset-revisions`;
+export const LOCAL_LYRICS_KEY = `${SETTINGS_NAMESPACE}:local-lyrics`;
 const CURRENT_STORAGE_PREFIX = `${SETTINGS_NAMESPACE}:`;
 const LEGACY_STORAGE_PREFIX = "lyrics-plus:";
 const RECOVERABLE_PREFIXES = ["visual:", "ai:", "lyrics:", "marketplace:", "learningMode:"]
@@ -18,6 +19,8 @@ export function isRecoverableSettingKey(key) {
     && (RECOVERABLE_KEYS.has(key) || RECOVERABLE_PREFIXES.some(prefix => key.startsWith(prefix)));
 }
 
+// A dismissed update says something about one installation only.
+const DISMISSED_UPDATE_PREFIX = `${SETTINGS_NAMESPACE}:update-dismissed:`;
 const PRIVATE_OR_TRANSIENT_STORAGE_KEYS = new Set([
   STORAGE_KEYS_METADATA_KEY,
   SETTINGS_RECOVERY_RECORD_KEY,
@@ -65,6 +68,7 @@ export function isSettingsBackupKey(key) {
   return typeof key === "string"
     && key.startsWith(CURRENT_STORAGE_PREFIX)
     && key !== TRACK_SYNC_OFFSETS_STORAGE_KEY
+    && !key.startsWith(DISMISSED_UPDATE_PREFIX)
     && !OBSOLETE_LEGACY_STORAGE_KEYS.has(key)
     && !PRIVATE_OR_TRANSIENT_STORAGE_KEYS.has(key);
 }
@@ -125,8 +129,8 @@ export function normalizeImportedConfig(config, { getI18n, logger = console } = 
   OBSOLETE_LEGACY_STORAGE_KEYS.forEach((key) => {
     delete normalizedConfig[key];
   });
-  PRIVATE_OR_TRANSIENT_STORAGE_KEYS.forEach((key) => {
-    delete normalizedConfig[key];
+  Object.keys(normalizedConfig).forEach((key) => {
+    if (PRIVATE_OR_TRANSIENT_STORAGE_KEYS.has(key) || key.startsWith(DISMISSED_UPDATE_PREFIX)) delete normalizedConfig[key];
   });
 
   const languageKey = `${SETTINGS_NAMESPACE}:visual:language`;

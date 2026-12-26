@@ -1,4 +1,5 @@
 import {
+  LOCAL_LYRICS_KEY,
   SETTINGS_NAMESPACE,
   SETTINGS_RESET_RECORD_KEY,
   STORAGE_KEYS_METADATA_KEY,
@@ -150,12 +151,29 @@ export function createSettingsStorage({
     if (persistence?.applyBatch) return { rollback: persistence.applyBatch(entries), commit() {} };
     return beginSettingsImportBatch(localStorage, entries, durable);
   };
+  // Imported lyrics are user data in a single value, so replacing the value
+  // would delete the lyrics that only this computer has. Songs are only added,
+  // which needs no rollback, and lyrics that do not fit leave the settings alone.
+  const restoreLocalLyrics = (restored) => {
+    if (restored === undefined) return;
+    try {
+      const saved = readPersistentSetting(LOCAL_LYRICS_KEY);
+      writePersistentSetting(LOCAL_LYRICS_KEY, saved
+        ? JSON.stringify({ ...JSON.parse(saved), ...JSON.parse(restored) })
+        : restored);
+      rememberStorageKey(LOCAL_LYRICS_KEY);
+    } catch (error) {
+      logger.warn("[ivLyrics] Imported lyrics could not be restored.", error);
+    }
+  };
   const restoreSettings = async (config, cloud, beforeApply) => {
     beforeApply?.();
     assertSettingsImportRecovered(localStorage);
     if (!cloud && !isSettingsBackupFile(config)) throw new TypeError("Invalid ivLyrics settings backup.");
     const normalized = normalizeImportedConfig(config, { getI18n, logger });
-    const { [TRACK_SYNC_OFFSETS_STORAGE_KEY]: rawOffsets, ...settings } = normalized;
+    const {
+      [TRACK_SYNC_OFFSETS_STORAGE_KEY]: rawOffsets, [LOCAL_LYRICS_KEY]: localLyrics, ...settings
+    } = normalized;
     const offsets = cloud || !Object.hasOwn(normalized, TRACK_SYNC_OFFSETS_STORAGE_KEY)
       ? null
       : normalizeTrackSyncOffsets(typeof rawOffsets === "string" ? JSON.parse(rawOffsets) : rawOffsets, { logger });
@@ -180,6 +198,7 @@ export function createSettingsStorage({
     const cleanupError = batch?.commit();
     if (cleanupError) logger.warn("[ivLyrics] Settings were restored. Import marker cleanup will be retried on startup.", cleanupError);
     for (const [key] of entries) rememberStorageKey(key);
+    restoreLocalLyrics(localLyrics);
     flushStorageKeys();
     await persistence?.flush?.();
   };
@@ -315,8 +334,9 @@ export function createSettingsStorage({
         await persistence?.ready;
         return runSettingsImportLocked(async () => {
           assertSettingsImportRecovered(localStorage);
-          const keys = collectLocalKeys(localStorage).filter(key =>
-            key.startsWith(`${SETTINGS_NAMESPACE}:`) && key !== SETTINGS_RESET_RECORD_KEY);
+          // Imported lyrics are deleted per song, with their own confirmation.
+          const keys = collectLocalKeys(localStorage).filter(key => key.startsWith(`${SETTINGS_NAMESPACE}:`)
+            && key !== SETTINGS_RESET_RECORD_KEY && key !== LOCAL_LYRICS_KEY);
           let finished;
           if (persistence?.clear) finished = persistence.clear(keys);
           else applyStorageBatch(localStorage, keys.map(key => [key, null]));

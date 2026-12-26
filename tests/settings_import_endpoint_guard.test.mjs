@@ -314,6 +314,46 @@ test("new backups explicitly restore empty offsets, while older files may omit t
   assert.deepEqual(offsets, {});
 });
 
+test("applied settings add imported lyrics without deleting those of this computer", async () => {
+  const lyricsKey = "ivLyrics:local-lyrics";
+  const font = "ivLyrics:visual:font-size";
+  const here = { "spotify:local:only-here": { synced: ["kept"] }, "spotify:local:shared": { synced: ["old"] } };
+  const restored = { "spotify:local:shared": { synced: ["new"] }, "spotify:local:only-there": { synced: ["added"] } };
+  for (const restore of ["importCloudConfig", "importConfig"]) {
+    const h = settingsStorageFixture({ [lyricsKey]: JSON.stringify(here) });
+    await h.storage[restore]({ [font]: "40", [lyricsKey]: JSON.stringify(restored) });
+    assert.deepEqual(JSON.parse(h.values.get(lyricsKey)), { ...here, ...restored });
+    assert.equal(h.values.get(font), "40");
+    assert.equal((await h.storage.exportCloudConfig())[lyricsKey], h.values.get(lyricsKey));
+
+    await h.storage[restore]({ [font]: "41", [lyricsKey]: "not lyrics" });
+    assert.deepEqual(JSON.parse(h.values.get(lyricsKey)), { ...here, ...restored });
+    assert.equal(h.values.get(font), "41");
+
+    const empty = settingsStorageFixture();
+    await empty.storage[restore]({ [lyricsKey]: JSON.stringify(restored) });
+    assert.deepEqual(JSON.parse(empty.values.get(lyricsKey)), restored);
+  }
+});
+
+test("resetting the settings keeps imported lyrics", async () => {
+  const lyricsKey = "ivLyrics:local-lyrics";
+  const h = settingsStorageFixture({ [lyricsKey]: "{}", "ivLyrics:visual:font-size": "40", "ivLyrics:auth-token": "session" });
+  await h.storage.clearConfig();
+  assert.deepEqual([...h.values.keys()], [lyricsKey]);
+});
+
+test("a dismissed update stays on the computer that dismissed it", async () => {
+  const dismissed = "ivLyrics:update-dismissed:8.0.14";
+  const h = settingsStorageFixture();
+  h.storage.setItem(dismissed, "1");
+  assert.equal(Object.hasOwn(await h.storage.exportCloudConfig(), dismissed), false);
+  assert.equal(Object.hasOwn(await h.storage.exportConfig(), dismissed), false);
+  const other = settingsStorageFixture();
+  await other.storage.importCloudConfig({ [dismissed]: "1" });
+  assert.equal(other.values.has(dismissed), false);
+});
+
 test("a database backup is rejected by the settings importer before writing anything", async () => {
   const h = settingsStorageFixture();
   await assert.rejects(h.storage.importConfig({ ivLyricsCache: { lyrics: [] } }), /Invalid ivLyrics settings backup/);
