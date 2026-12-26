@@ -89,9 +89,42 @@ export const buildKaraokeTextRunSegments = (syllables, preserveInlineStyles = tr
     flushSegment();
     return segments;
 };
-export const splitRenderableSyllables = (syllables) => {
-    if (!Array.isArray(syllables) || syllables.length === 0) return [];
 
+// Only text with marks, joiners, Hangul letters or characters outside the basic
+// plane can hold a visible character that is longer than one code point.
+const LONG_CHARACTER_REGEX = /[\p{M}\u200D\u1160-\u11FF\uD7B0-\uD7FF\u{10000}-\u{10FFFF}]/u;
+let graphemeSegmenter = null;
+
+// Timing per character can cut an emoji, a flag, an accent or a decomposed
+// Hangul block into several syllables. Join those and leave the rest untouched.
+const joinSplitGraphemes = (syllables) => {
+    const text = getKaraokeSyllablesText(syllables);
+    if (!LONG_CHARACTER_REGEX.test(text) || typeof Intl?.Segmenter !== "function") return syllables;
+    graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    const starts = new Set(Array.from(graphemeSegmenter.segment(text), (segment) => segment.index));
+    const joined = [];
+    let offset = 0;
+    for (const syllable of syllables) {
+        const part = syllable?.text || "";
+        const previous = joined.at(-1);
+        if (part && previous && !starts.has(offset)) {
+            joined[joined.length - 1] = {
+                ...previous,
+                text: previous.text + part,
+                endTime: Math.max(toKaraokeFiniteTime(previous.endTime), toKaraokeFiniteTime(syllable.endTime)) || previous.endTime,
+            };
+        } else {
+            joined.push(syllable);
+        }
+        offset += part.length;
+    }
+    return joined.length === syllables.length ? syllables : joined;
+};
+
+export const splitRenderableSyllables = (sourceSyllables) => {
+    if (!Array.isArray(sourceSyllables) || sourceSyllables.length === 0) return [];
+
+    const syllables = joinSplitGraphemes(sourceSyllables);
     return syllables.flatMap((syllable) => {
         const text = syllable?.text || '';
         if (!text || !/\s/.test(text) || text.trim() === '') {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { formatKaraokePercent, getKaraokeTextRunFill } from "../src/lyrics/panelKaraokeText.mjs";
+import { formatKaraokePercent, getKaraokeTextRunFill, splitRenderableSyllables } from "../src/lyrics/panelKaraokeText.mjs";
 
 const source = readFileSync(new URL("../src/lyrics/panelLyricLines.mjs", import.meta.url), "utf8");
 const start = source.indexOf("    const KaraokeTextRunSegment = memo(");
@@ -106,4 +106,20 @@ test("shaped panel fill only rewrites changed CSS values and clears them at the 
   advance(500);
   assert.deepEqual([...classes], ["active"]);
   assert.equal(values.get("--ivlyrics-panel-karaoke-fill"), "4%");
+});
+
+test("a visible character that its timing cuts into pieces is drawn as one", () => {
+  const cut = (text, split = Array.from) => split(text).map((part, index) => ({ text: part, startTime: index * 100, endTime: index * 100 + 100 }));
+  const read = (syllables) => splitRenderableSyllables(syllables).map(({ text, startTime, endTime }) => [text, startTime, endTime]);
+  assert.deepEqual(read(cut("\u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u{1F1F0}\u{1F1F7}")), [
+    ["\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", 0, 500], [" ", 500, 600], ["\u{1F1F0}\u{1F1F7}", 600, 800],
+  ]);
+  assert.deepEqual(read(cut("\u2764\uFE0F!")), [["\u2764\uFE0F", 0, 200], ["!", 200, 300]]);
+  assert.deepEqual(read(cut("한글".normalize("NFD"))).map(([text]) => text.normalize("NFC")), ["한", "글"]);
+  assert.deepEqual(read(cut("\u{20B9F}る", (text) => text.split(""))).map(([text]) => text), ["\u{20B9F}", "る"]);
+
+  const plain = cut("Hello 안녕");
+  splitRenderableSyllables(plain).forEach((syllable, index) => assert.equal(syllable, plain[index], "ordinary text keeps its syllables"));
+  const words = [{ text: "caf\u00e9 ", startTime: 0, endTime: 400 }, { text: "nin\u0303o", startTime: 400, endTime: 900 }];
+  assert.deepEqual(read(words), [["caf\u00e9", 0, 400], [" ", 0, 400], ["nin\u0303o", 400, 900]]);
 });
