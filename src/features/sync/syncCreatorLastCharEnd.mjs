@@ -7,6 +7,13 @@ import { SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC } from './timingValidation.mjs';
 const matchesPart = (candidate, part) =>
 	candidate.id === part.id && areSyncCreatorParallelRangesEqual(candidate.ranges, part.ranges);
 
+// While recording, the editor moves on with the mark of the last letter, before
+// a held letter ends. Until the next input, "End now" still means that vocal.
+export function getSyncCreatorHeldVocal(completed, { currentLineIndex, activeParallelTargetId, hasInput }) {
+	if (!completed || hasInput || completed.nextLineIndex !== currentLineIndex) return null;
+	return completed.nextPartId && completed.nextPartId !== activeParallelTargetId ? null : completed;
+}
+
 export function createSyncCreatorLastCharEnd({
 	currentExistingLineData, currentLineStart, activeParallelPart, getSyncCreatorRejoinedLineChars,
 	canStartOperation, claimSessionForLocalEditing, setSyncData, toast: Toast, i18n: I18n,
@@ -28,13 +35,13 @@ export function createSyncCreatorLastCharEnd({
 		return { lastTime, value: isFiniteSyncCreatorTime(target.lastCharEnd) ? target.lastCharEnd : null };
 	};
 	const setCurrentLastCharEnd = (nextValue) => {
-		if (!canStartOperation()) return;
+		if (!canStartOperation()) return false;
 		const info = getCurrentLastCharEndInfo();
-		if (!info) return;
+		if (!info) return false;
 		if (nextValue !== null && (!isFiniteSyncCreatorTime(nextValue) || nextValue <= info.lastTime
 			|| nextValue > info.lastTime + SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC)) {
 			Toast.error(I18n.t('syncCreator.lastCharEnd.invalid'));
-			return;
+			return false;
 		}
 		claimSessionForLocalEditing();
 		const lineStart = currentLineStart;
@@ -65,6 +72,7 @@ export function createSyncCreatorLastCharEnd({
 				})
 			};
 		});
+		return true;
 	};
 	return { getCurrentLastCharEndInfo, setCurrentLastCharEnd };
 }

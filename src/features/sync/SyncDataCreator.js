@@ -50,7 +50,7 @@ import {
     createSyncCreatorVocalLayout, materializeSyncCreatorVocalDrafts,
 } from '#ivlyrics/features/sync/syncCreatorVocalLayout.mjs';
 import { useSyncCreatorRecordingCommit } from '#ivlyrics/features/sync/syncCreatorRecordingCommit.mjs';
-import { createSyncCreatorLastCharEnd } from '#ivlyrics/features/sync/syncCreatorLastCharEnd.mjs';
+import { createSyncCreatorLastCharEnd, getSyncCreatorHeldVocal } from '#ivlyrics/features/sync/syncCreatorLastCharEnd.mjs';
 import {
     SYNC_CREATOR_DEFAULT_CUSTOM_FALLBACK, SYNC_CREATOR_DEFAULT_SPEAKER, SYNC_CREATOR_DEFAULT_KIND,
     createSyncCreatorVocalStyles,
@@ -597,8 +597,14 @@ export function createSyncDataCreator({
 		const showMissingMetaToast = useCallback(() => {
 			Toast.error(I18n.t('syncCreator.multiVocalMetaRequired') || 'Select SPEAKER and text effect for the current vocal first.');
 		}, []);
+		// The vocal that was finished last, and where the editor went from there.
+		const completedTargetRef = useRef(null);
+		useEffect(() => {
+			if (mode !== 'record' || completedTargetRef.current?.nextLineIndex !== currentLineIndex) completedTargetRef.current = null;
+		}, [mode, currentLineIndex]);
 		const advanceAfterCompletedTarget = useCallback((lineData) => {
 			const nextPartId = getIncompleteParallelPartId(lineData);
+			completedTargetRef.current = { lineStart: currentLineStart, part: activeParallelPart, nextLineIndex: currentLineIndex, nextPartId };
 			if (nextPartId) {
 				setActiveParallelPartId(nextPartId);
 				recordingCharIndexRef.current = -1;
@@ -611,11 +617,12 @@ export function createSyncDataCreator({
 
 			const nextIndex = findNavigableLineIndex(currentLineIndex, 1);
 			if (nextIndex >= 0) {
+				completedTargetRef.current.nextLineIndex = nextIndex;
 				clearRecordingLock();
 				setCurrentLineIndex(nextIndex);
 				if (lyricsScrollRef.current) lyricsScrollRef.current.scrollLeft = 0;
 			}
-		}, [getIncompleteParallelPartId, currentLineIndex, findNavigableLineIndex, clearRecordingLock]);
+		}, [getIncompleteParallelPartId, currentLineStart, activeParallelPart, currentLineIndex, findNavigableLineIndex, clearRecordingLock]);
 		scoreInputContextRef.current = { key: `${currentLineStart}:${activeParallelTargetId}`, refs: currentLineCharRefs };
 		const {
 			getCurrentSyncTargetSavedChars, getActiveRecordingLockRange, getActiveRecordingLockIndex,
@@ -1442,13 +1449,31 @@ export function createSyncDataCreator({
 			},
 		});
 
-		const { getCurrentLastCharEndInfo, setCurrentLastCharEnd } = createSyncCreatorLastCharEnd({
-			currentExistingLineData, currentLineStart, activeParallelPart, getSyncCreatorRejoinedLineChars,
-			canStartOperation: lifetime.canStartOperation,
+		const createLastCharEnd = target => createSyncCreatorLastCharEnd({
+			...target, getSyncCreatorRejoinedLineChars, canStartOperation: lifetime.canStartOperation,
 			claimSessionForLocalEditing, setSyncData, toast: Toast, i18n: I18n,
 		});
+		const { getCurrentLastCharEndInfo, setCurrentLastCharEnd } = createLastCharEnd({
+			currentExistingLineData, currentLineStart, activeParallelPart,
+		});
 		// The stable shortcut listener reads the latest "End now" action.
-		lastCharEndShortcutRef.current = event => setCurrentLastCharEnd(getEditorProgressSeconds(event));
+		lastCharEndShortcutRef.current = event => {
+			const seconds = getEditorProgressSeconds(event);
+			const held = getSyncCreatorHeldVocal(completedTargetRef.current, {
+				currentLineIndex, activeParallelTargetId,
+				hasInput: isKeyboardSyncingRef.current || Boolean(pointerRecordingRef.current),
+			});
+			if (!held) {
+				setCurrentLastCharEnd(seconds);
+				return;
+			}
+			const saved = createLastCharEnd({
+				currentExistingLineData: syncData?.lines?.find(line => line.start === held.lineStart),
+				currentLineStart: held.lineStart, activeParallelPart: held.part,
+			}).setCurrentLastCharEnd(seconds);
+			// The finished line is no longer on screen.
+			if (saved) Toast.success(`${I18n.t('syncCreator.lastCharEnd.title')} ${seconds.toFixed(2)}s`);
+		};
 		const renderCurrentLineTools = () => renderSyncCreatorCurrentLineTools({
 			react, i18n: I18n, styles: s, hasLyrics: lyricsText && lyricsLines.length > 0,
 			lineOffset: { hasCurrentLineTiming, currentLineTimingLabel, adjustCurrentLineOffset },
