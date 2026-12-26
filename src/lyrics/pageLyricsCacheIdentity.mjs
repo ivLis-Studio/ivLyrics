@@ -1,6 +1,5 @@
 import { normalizeLyricSourceLanguage } from "./lyricPresentationIdentity.mjs";
-
-const SYNC_DATA_RENDERER_VERSION = "2026-07-13-timestamp-cluster-v1";
+import { SYNC_DATA_RENDERER_VERSION } from "../providers/lyrics/lyricsProviderTypes.mjs";
 
 const getLyricsTextCacheHash = (lyrics = []) => {
   const lines = Array.isArray(lyrics) ? lyrics : [];

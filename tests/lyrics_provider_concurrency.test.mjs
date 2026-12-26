@@ -3,6 +3,7 @@ import { createLyricsProviderRequests } from "../src/lyrics/lyricsProviderReques
 import { getLocalTrackUriFromCacheId, trackIdentity } from "../src/core/trackIdentity.mjs";
 import { createLyricsProviderCandidateLoader } from "../src/providers/lyrics/loadLyricsProviderCandidate.mjs";
 import { recordMarketplaceLyricsCacheRevision } from "../src/features/marketplace/marketplaceRuntime.mjs";
+import { createPageLyricsCacheIdentity } from "../src/lyrics/pageLyricsCacheIdentity.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -257,6 +258,20 @@ test('lyrics cached by an older sync renderer are loaded and timed again once', 
         assert.equal((await h.manager.getLyrics(info)).karaoke[0].startTime, line.startTime);
         assert.deepEqual(h.calls, ['provider-0'], 'the corrected entry is reused on the next play');
     }
+});
+
+test('the page keeps lyrics that were timed by the current sync renderer', async t => {
+    const h = setup(t, { count: 1, getResult: () => result(), syncDataService: {
+        getSyncData: async () => ({ syncData: { version: 6 }, syncType: 'character', syncPoints: 26 }),
+        applySyncDataToLyrics: () => result('character').karaoke,
+    } });
+    const lyrics = await h.manager.getLyrics(info);
+    const { isLyricsRenderCacheCurrent } = createPageLyricsCacheIdentity({
+        readVisualSettings: () => ({}), isAutomaticWordSyncFallbackEnabled: () => false,
+    });
+    assert.equal(lyrics.syncDataApplied, true);
+    assert.equal(isLyricsRenderCacheCurrent(lyrics), true);
+    assert.equal(isLyricsRenderCacheCurrent({ ...lyrics, syncDataRendererVersion: '2026-10-16-manual-merge-groups-1' }), false);
 });
 
 test('sync data from a retired lookup cannot apply timings or modify the shared provider result', async t => {
