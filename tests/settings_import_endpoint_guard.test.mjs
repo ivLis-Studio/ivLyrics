@@ -314,6 +314,25 @@ test("new backups explicitly restore empty offsets, while older files may omit t
   assert.deepEqual(offsets, {});
 });
 
+test("a settings file cannot send the stored API key to its own endpoint", async () => {
+  const endpoint = "https://other.example/v1";
+  const legacyKey = `${ADDON}:api-key`;
+  const load = async (stored, file) => {
+    const h = settingsStorageFixture(stored);
+    await h.storage.importConfig(file);
+    return h.values.get(BASE_URL);
+  };
+  assert.equal(await load({ [API_KEY]: "mine" }, { [BASE_URL]: endpoint }), undefined);
+  assert.equal(await load({ [API_KEY]: "mine", [BASE_URL]: "https://mine.example" }, { [BASE_URL]: endpoint, [legacyKey]: "x" }), "https://mine.example");
+  assert.equal(await load({ [legacyKey]: "mine" }, { [BASE_URL]: endpoint, [API_KEY]: "" }), undefined);
+
+  assert.equal(await load({ [API_KEY]: "mine" }, { [BASE_URL]: endpoint, [API_KEY]: "from the file" }), endpoint);
+  assert.equal(await load({}, { [BASE_URL]: "http://localhost:1234/v1" }), "http://localhost:1234/v1");
+  const own = settingsStorageFixture({ [API_KEY]: "mine" });
+  await own.storage.importCloudConfig({ [BASE_URL]: endpoint });
+  assert.equal(own.values.get(BASE_URL), endpoint, "cloud settings are the user's own and never hold keys");
+});
+
 test("applied settings add imported lyrics without deleting those of this computer", async () => {
   const lyricsKey = "ivLyrics:local-lyrics";
   const font = "ivLyrics:visual:font-size";

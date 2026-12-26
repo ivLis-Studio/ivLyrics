@@ -88,8 +88,14 @@ const IMPORT_PROVIDER_ORDER_KEYS = new Set([
 // imported settings file can therefore redirect where a credential the user
 // already stored is sent, without that credential ever appearing in the file.
 // Imported endpoints are therefore restricted to http(s), matching the scheme
-// check the rest of the app already applies to provider URLs.
+// check the rest of the app already applies to provider URLs, and an endpoint
+// is only taken together with the key it is meant for.
 const IMPORT_ENDPOINT_KEY_PATTERN = /(^|:)(base-url|baseurl|api-base|apiurl)$/i;
+export function redirectsStoredApiKey(key, imported, readSetting) {
+  if (!IMPORT_ENDPOINT_KEY_PATTERN.test(key) || readSetting(key) === imported[key]) return false;
+  const addon = key.slice(0, key.lastIndexOf(":") + 1);
+  return ["api-keys", "api-key"].some(name => readSetting(addon + name) && !Object.hasOwn(imported, addon + name));
+}
 const isImportedEndpointValueSafe = (value) => {
   if (typeof value !== "string" || value.trim() === "") return false;
   try {

@@ -8,6 +8,7 @@ import {
   isRecoverableSettingKey,
   isSettingsBackupFile,
   normalizeImportedConfig,
+  redirectsStoredApiKey,
 } from "./settingsBackupPolicy.mjs";
 import {
   TRACK_SYNC_OFFSETS_STORAGE_KEY,
@@ -177,7 +178,12 @@ export function createSettingsStorage({
     const offsets = cloud || !Object.hasOwn(normalized, TRACK_SYNC_OFFSETS_STORAGE_KEY)
       ? null
       : normalizeTrackSyncOffsets(typeof rawOffsets === "string" ? JSON.parse(rawOffsets) : rawOffsets, { logger });
-    const entries = Object.entries(settings).filter(([key]) => !cloud || isCloudSyncSettingKey(key));
+    const entries = Object.entries(settings).filter(([key]) => {
+      if (cloud) return isCloudSyncSettingKey(key);
+      if (!redirectsStoredApiKey(key, settings, readPersistentSetting)) return true;
+      logger.warn(`[ivLyrics] Ignored an imported endpoint that came without its API key: ${key}`);
+      return false;
+    });
     const batch = entries.length ? beginImportBatch(entries, offsets !== null) : null;
 
     try {
