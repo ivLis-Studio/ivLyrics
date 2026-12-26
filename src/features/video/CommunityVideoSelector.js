@@ -165,6 +165,7 @@ export function createCommunityVideoSelector({
 
       try {
         const result = await Utils.voteCommunityVideo(videoEntryId, voteType, trackUri);
+        if (!result && isCurrent()) Toast.error(I18n.t("messages.error"));
         if (result && isCurrent()) {
           // 투표 결과로 목록 업데이트
           const updatedVideos = videoList.update(latest => latest

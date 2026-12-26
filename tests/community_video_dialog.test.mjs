@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createCommunityVideoSelector } from "../src/features/video/CommunityVideoSelector.js";
 import { createCommunityVideoSubmission } from "../src/features/video/communityVideoSubmission.mjs";
 import { createCommunityVideoSubmissionForm } from "../src/features/video/communityVideoSubmissionForm.mjs";
 import { createCommunityVideoService } from "../src/features/video/communityVideoService.mjs";
@@ -277,4 +278,43 @@ test("every address YouTube gives a video is accepted", () => {
     "", null, "https://www.youtube.com/", "https://www.youtube.com/playlist?list=PL12345678901", "https://www.youtube.com/watch?v=short",
     "https://www.youtube.com/@channel/videos", "https://example.com/watch?v=" + id, "https://www.youtube.com/watch?list=PL1#v=" + id,
   ]) assert.equal(extractYouTubeVideoId(address), null, address);
+});
+
+test("a video cannot be submitted for a song without a known recording, and the reason is translated", async () => {
+  const service = communityService({
+    readSyncData: () => ({ resolveTrackIsrc: async () => "", getTrackIsrc: () => "" }), request: () => assert.fail("nothing is sent"),
+  });
+  await assert.rejects(service.submitCommunityVideo("spotify:track:track", firstId, "Title"), { message: "communityVideo.submitError" });
+});
+
+test("a vote that could not be stored is reported", async () => {
+  const slots = [], effects = [], messages = [];
+  let index = 0;
+  const memo = value => slots[index++] ??= { value };
+  const { CommunityVideoSelector } = createCommunityVideoSelector({
+    host: new EventTarget(), config: { visual: {} }, i18n: { t: key => key }, storage: {}, spicetify: {}, videoHelper: {},
+    toast: { error: message => messages.push(message), success: assert.fail },
+    react: {
+      createElement: (type, props) => ({ type, props }),
+      useState: initial => {
+        const slot = memo(typeof initial === "function" ? initial() : initial);
+        return [slot.value, value => { slot.value = typeof value === "function" ? value(slot.value) : value; }];
+      },
+      useRef: initial => memo({ current: initial }).value,
+      useCallback: callback => memo(callback).value,
+      useEffect: effect => { effects.push(effect); },
+    },
+    utils: {
+      getCurrentUserHash: () => "listener", extractTrackId: () => "track", getCommunityVideos: async () => [],
+      voteCommunityVideo: async () => votes.shift(),
+    },
+  });
+  const votes = [null, { data: { likes: 1, dislikes: 0, score: 1 } }];
+  const selector = CommunityVideoSelector({ trackUri: "spotify:track:track" });
+  const { handleVote } = selector.type(selector.props).props;
+  effects.forEach(effect => effect());
+  await handleVote(7, null, 1);
+  assert.deepEqual(messages, ["messages.error"]);
+  await handleVote(7, null, 1);
+  assert.deepEqual(messages, ["messages.error"], "a stored vote needs no message");
 });
