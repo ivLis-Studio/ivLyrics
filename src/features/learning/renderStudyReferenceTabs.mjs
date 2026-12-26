@@ -1,3 +1,4 @@
+import { hasLyricTime } from "./studyLyrics.mjs";
 export function renderHistoryTab(react, t, { EmptyState }, {
     historyCount, studyHistory, cacheKey, openHistoryItem, getStudyDifficultyLabel,
 }) {
@@ -50,7 +51,7 @@ export function renderExplainTab(react, t, { LyricPlayButton, ReadingHints, Gram
                 currentLineStudy.sourceText && react.createElement("div", { className: "ivlyrics-study-source-card" },
                     react.createElement("div", { className: "ivlyrics-study-source-head" },
                         react.createElement("span", null, t("sourceLine", "가사 원문")),
-                        Number.isFinite(Number(currentLineStudy.startTime)) && react.createElement(LyricPlayButton, {
+                        hasLyricTime(currentLineStudy.startTime) && react.createElement(LyricPlayButton, {
                             onClick: () => playLyricAt({
                                 trackUri,
                                 startTime: currentLineStudy.startTime,
@@ -131,7 +132,7 @@ export function renderExplainTab(react, t, { LyricPlayButton, ReadingHints, Gram
                         react.createElement("div", { className: "ivlyrics-study-grammar-body" },
                             react.createElement("div", { className: "ivlyrics-study-grammar-title-row" },
                                 react.createElement(GrammarNote, { item }),
-                                Number.isFinite(Number(item.startTime)) && react.createElement(LyricPlayButton, {
+                                hasLyricTime(item.startTime) && react.createElement(LyricPlayButton, {
                                     onClick: () => playLyricAt({
                                         trackUri,
                                         startTime: item.startTime,
@@ -164,7 +165,7 @@ export function renderExplainTab(react, t, { LyricPlayButton, ReadingHints, Gram
                             react.createElement("strong", null, item.expression),
                             item.meaning && react.createElement("span", null, item.meaning)
                         ),
-                        Number.isFinite(Number(item.startTime)) && react.createElement(LyricPlayButton, {
+                        hasLyricTime(item.startTime) && react.createElement(LyricPlayButton, {
                             onClick: () => playLyricAt({ ...item, trackUri: item.trackUri || trackUri })
                         })
                     ),
@@ -292,7 +293,7 @@ export function renderWordsTab(react, t, { EmptyState, LyricPlayButton, ReadingH
                             react.createElement("span", { "aria-hidden": "true" }, "▶"),
                             react.createElement("span", null, t("speak", "발음 듣기"))
                         ),
-                        word.trackUri && Number.isFinite(Number(word.startTime)) && react.createElement(LyricPlayButton, {
+                        word.trackUri && hasLyricTime(word.startTime) && react.createElement(LyricPlayButton, {
                             onClick: () => playLyricAt(word)
                         })
                     ),

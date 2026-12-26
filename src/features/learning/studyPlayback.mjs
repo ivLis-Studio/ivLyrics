@@ -1,5 +1,6 @@
 import { getPlayableLyricsUri } from "../../core/playbackPositionService.mjs";
 import { createStudyAudio } from "./studyAudio.mjs";
+import { hasLyricTime } from "./studyLyrics.mjs";
 
 const DEFAULT_LYRIC_PLAY_MS = 6500;
 const MIN_LYRIC_PLAY_MS = 1000;
@@ -154,7 +155,7 @@ export function createStudyPlayback({ host, isOpen, readPlayer, readPlaybackSnap
 
     const playLyricAt = (entry) => {
         if (!isOpen()) return;
-        const startTime = Number(entry?.startTime);
+        const startTime = hasLyricTime(entry?.startTime) ? Number(entry.startTime) : NaN;
         const uri = String(entry?.trackUri || "");
         if (!uri || !Number.isFinite(startTime) || startTime < 0) {
             readToast()?.error?.(t("lyricPlaybackUnavailable", "싱크 시간이 없어 가사를 재생할 수 없습니다."));

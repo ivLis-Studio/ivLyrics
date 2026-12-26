@@ -4,6 +4,7 @@ import { normalizeStudyHistory } from "../src/features/learning/studyPack.mjs";
 import { observeStudySession } from "../src/features/learning/studySession.mjs";
 import { createStudyGeneration } from "../src/features/learning/studyGeneration.mjs";
 import { buildCacheKey } from "../src/features/learning/studyIdentity.mjs";
+import { normalizeLyrics } from "../src/features/learning/studyLyrics.mjs";
 import { createStudyPanel } from "../src/features/learning/createStudyPanel.mjs";
 
 const pack = (cacheKey, title) => ({ cacheKey, trackId: cacheKey, title, quiz: [{ question: title }] });
@@ -280,4 +281,45 @@ test("a lesson that could not be stored is stored again without new requests", a
     h.requests.length = 0;
     await h.start();
     assert.deepEqual([h.requests.length, h.saved.length], [0, 1]);
+});
+test("shortcuts with a modifier and Enter on a button do not answer the quiz", () => {
+    const t = key => key;
+    const scope = {};
+    const quiz = [{ question: "Meaning", type: "meaning", choices: ["A", "B", "C", "D"], answerIndex: 0 }];
+    const render = (answers) => {
+        const react = {
+            memo: component => component,
+            useState: initial => [initial === "explain" ? "quiz"
+                : initial === null ? { scope, pack: { cacheKey: "first", lines: [], quiz }, answers, quizStep: 0 }
+                    : typeof initial === "function" ? initial() : initial, () => {}],
+            useMemo: compute => { const value = compute(); return value && Object.hasOwn(value, "isOpen") ? scope : value; },
+            useCallback: callback => callback, useRef: current => ({ current }), useEffect() {},
+            createElement: (type, props, ...children) => ({ type, props, children }),
+        };
+        const Panel = createStudyPanel({
+            react, t, components: {}, navigation: { useLearningOpenState: () => true }, repository: {}, generation: {}, playback: {},
+            settings: { getQuizTypeLabel: t, getTargetLanguage: () => "ko", getInitialStudyDifficulty: () => "normal", getStudyDifficultyLabel: t },
+        });
+        const { onKeyDown } = Panel({ trackUri: "spotify:track:first" }).props;
+        return (event) => {
+            let used = false;
+            onKeyDown({ preventDefault: () => { used = true; }, target: { closest: () => null }, ...event });
+            return used;
+        };
+    };
+    const open = render({});
+    assert.equal(open({ key: "c" }), true);
+    for (const modifier of ["metaKey", "ctrlKey", "altKey"]) assert.equal(open({ key: "c", [modifier]: true }), false);
+    const answered = render({ 0: { choiceIndex: 0, correct: true } });
+    assert.equal(answered({ key: "Enter" }), true);
+    assert.equal(answered({ key: "Enter", target: { closest: () => ({}) } }), false, "the focused button acts itself");
+});
+
+test("lyric times keep their milliseconds and plain lyrics have none", () => {
+    const lines = normalizeLyrics([
+        { text: "A", startTime: 120, endTime: 900 }, { text: "B", startTime: 0 }, { text: "C", startTime: null }, { text: "D" },
+        { text: "E", startTime: 61_500.4 },
+    ]);
+    assert.deepEqual(lines.map(line => line.startTime), [120, 0, null, null, 61_500]);
+    assert.equal(lines[0].endTime, 900);
 });

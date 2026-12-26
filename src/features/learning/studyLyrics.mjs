@@ -24,11 +24,10 @@ const normalizeLineText = (line) => {
         .trim();
 };
 
-const parseLyricTimeMs = (raw) => {
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value < 0) return null;
-    return value > 0 && value < 1000 ? Math.round(value * 1000) : Math.round(value);
-};
+// Plain lyrics have no times. Number(null) would turn that into 0.
+export const hasLyricTime = (value) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+
+const parseLyricTimeMs = (raw) => hasLyricTime(raw) && Number(raw) >= 0 ? Math.round(Number(raw)) : null;
 
 export const getLineStartTime = (line) => {
     const raw = line?.startTime ?? line?.start_time ?? line?.start ?? line?.time ?? line?.t ?? line?.timestamp;

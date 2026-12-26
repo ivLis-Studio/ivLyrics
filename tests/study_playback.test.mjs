@@ -228,3 +228,11 @@ test('speech does not resume a later instance of the same song', () => {
     f.runTimer(180);
     assert.deepEqual(f.calls, [['pause']]);
 });
+test('a line without a time reports that instead of playing the start of the song', () => {
+    const f = setup();
+    for (const startTime of [null, undefined, '']) f.playback.playLyricAt({ trackUri: track('current'), startTime });
+    assert.deepEqual(f.calls, []);
+    assert.equal(f.errors.length, 3);
+    f.playback.playLyricAt({ trackUri: track('current'), startTime: 0, endTime: 1400 });
+    assert.ok(f.calls.length > 0, 'a song can begin with its first line');
+});

@@ -1,7 +1,7 @@
 import {
     STUDY_DIFFICULTIES, buildCacheKey, buildWordId, getTrackId, hashValue, normalizeStudyDifficulty,
 } from "./studyIdentity.mjs";
-import { normalizeLyrics } from "./studyLyrics.mjs";
+import { hasLyricTime, normalizeLyrics } from "./studyLyrics.mjs";
 import {
     normalizeGrammarList, normalizePronunciation, normalizeStudyHistory,
 } from "./studyPack.mjs";
@@ -144,7 +144,7 @@ export function createStudyPanel({
             const query = wordQuery.trim().toLowerCase();
             const scoped = wordbook.filter((word) => {
                 if (wordScope === "current") return word.trackId === trackId;
-                if (wordScope === "synced") return Number.isFinite(Number(word.startTime));
+                if (wordScope === "synced") return hasLyricTime(word.startTime);
                 return true;
             });
             if (!query) return scoped;
@@ -165,7 +165,7 @@ export function createStudyPanel({
             current: wordbook.filter((word) => word.trackId === trackId).length,
             withReading: wordbook.filter((word) => word.reading || word.pronunciation).length,
             withSource: wordbook.filter((word) => word.sourceText).length,
-            withSync: wordbook.filter((word) => Number.isFinite(Number(word.startTime))).length
+            withSync: wordbook.filter((word) => hasLyricTime(word.startTime)).length
         }), [trackId, wordbook]);
         const grammarItems = useMemo(() => {
             if (!pack?.lines?.length) return [];
@@ -225,8 +225,8 @@ export function createStudyPanel({
                 title,
                 artist,
                 lineIndex: Number.isFinite(entry.lineIndex) ? entry.lineIndex : null,
-                startTime: Number.isFinite(Number(entry.startTime)) ? Number(entry.startTime) : null,
-                endTime: Number.isFinite(Number(entry.endTime)) ? Number(entry.endTime) : null,
+                startTime: hasLyricTime(entry.startTime) ? Number(entry.startTime) : null,
+                endTime: hasLyricTime(entry.endTime) ? Number(entry.endTime) : null,
                 targetLang,
                 createdAt: Date.now(),
                 updatedAt: Date.now()
@@ -441,7 +441,10 @@ export function createStudyPanel({
         };
         const handleQuizKeyDown = (event) => {
             if (activeTab !== "quiz" || !currentQuiz || quizFinished) return;
+            if (event.metaKey || event.ctrlKey || event.altKey) return;
             const key = String(event.key || "").toLowerCase();
+            // A focused button reacts to Enter itself.
+            if (key === "enter" && event.target?.closest?.("button:not(:disabled)")) return;
             const letterIndex = ["a", "b", "c", "d"].indexOf(key);
             const numberIndex = ["1", "2", "3", "4"].indexOf(key);
             const choiceIndex = letterIndex >= 0 ? letterIndex : numberIndex;

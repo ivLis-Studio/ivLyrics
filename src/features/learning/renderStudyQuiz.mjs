@@ -1,3 +1,4 @@
+import { hasLyricTime } from "./studyLyrics.mjs";
 import { normalizeQuizType, shouldShowQuizSource } from "./studyPack.mjs";
 
 export function renderQuizTab(react, t, { BlankQuestion, LyricPlayButton, ReadingHints, EmptyState }, {
@@ -25,7 +26,7 @@ export function renderQuizTab(react, t, { BlankQuestion, LyricPlayButton, Readin
                     shouldShowQuizSource(currentQuiz) && react.createElement("div", { className: "ivlyrics-study-source-card compact" },
                         react.createElement("div", { className: "ivlyrics-study-source-head" },
                             react.createElement("span", null, t("sourceLine", "가사 원문")),
-                            Number.isFinite(Number(currentQuiz.startTime)) && react.createElement(LyricPlayButton, {
+                            hasLyricTime(currentQuiz.startTime) && react.createElement(LyricPlayButton, {
                                 onClick: () => playLyricAt({
                                     trackUri,
                                     startTime: currentQuiz.startTime,
@@ -137,7 +138,7 @@ export function renderQuizTab(react, t, { BlankQuestion, LyricPlayButton, Readin
                         },
                             item.sourceText && react.createElement("div", { className: "ivlyrics-study-review-source" },
                                 react.createElement("blockquote", null, item.sourceText),
-                                Number.isFinite(Number(item.startTime)) && react.createElement(LyricPlayButton, {
+                                hasLyricTime(item.startTime) && react.createElement(LyricPlayButton, {
                                     onClick: () => playLyricAt({
                                         trackUri,
                                         startTime: item.startTime,
