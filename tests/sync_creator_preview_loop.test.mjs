@@ -895,19 +895,20 @@ test("nonselected pointer events select only; selected events keep the recording
 	let prevented = 0;
 	let stopped = 0;
 	const event = { preventDefault: () => prevented++, stopPropagation: () => stopped++ };
+	// A tap is followed by a mouse press. Only that press selects the vocal.
+	assert.equal(nonselected.tree.props.onTouchStart, undefined);
 	nonselected.tree.props.onMouseDown(event);
-	nonselected.tree.props.onTouchStart(event);
 	nonselected.tree.props.onClick();
-	assert.deepEqual(renderer.selectedCalls, ["background", "background", "background"]);
+	assert.deepEqual(renderer.selectedCalls, ["background", "background"]);
 	assert.equal(renderer.recordCalls.length, 0);
-	assert.equal(prevented, 2);
-	assert.equal(stopped, 2);
+	assert.equal(prevented, 1);
+	assert.equal(stopped, 1);
 	const selected = renderer.mount(part("lead", [1, 2, 3, 4]));
 	selected.tree.props.onMouseDown(event);
 	selected.tree.props.onTouchStart(event);
 	selected.tree.props.onClick();
 	assert.deepEqual(renderer.recordCalls, [event, event]);
-	assert.equal(renderer.selectedCalls.length, 3);
+	assert.equal(renderer.selectedCalls.length, 2);
 	assert.equal(preview.context.charElementsRef.current.length, 4, "preview mount never registers recording hit-test glyphs");
 	preview.dispose();
 });

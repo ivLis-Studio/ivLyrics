@@ -145,7 +145,9 @@ export function renderSyncCreatorParallelPart({
 			color: partSpeakerTextColor
 		},
 		onMouseDown: handlePartPointerDown,
-		onTouchStart: handlePartPointerDown,
+		// The mouse press that follows a tap selects the vocal. If the touch did it
+		// already, that press would record the vocal it has just selected.
+		onTouchStart: isActive ? handlePartPointerDown : undefined,
 		onClick: () => {
 			if (!isActive) selectParallelPart(part.id);
 		}
