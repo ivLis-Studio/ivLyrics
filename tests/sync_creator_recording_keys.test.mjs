@@ -223,3 +223,43 @@ test('the list for all vocals does not keep the recording keys after a choice', 
 	list.props.onChange({ target: { value: 'DUET', blur: () => calls.push('blur') } });
 	assert.deepEqual(calls, ['DUET', 'blur']);
 });
+test('a letter key ends the word that was recorded before it', t => {
+	const h = createLockedEditor({ text: 'Hello my friend', saved: [] });
+	t.after(h.dispose);
+	h.press('.', 1);
+	h.press('ArrowRight', 1.5);
+	const hello = h.input().slice(0, 5);
+	assert.deepEqual([hello[0], hello[4]], [1, 1.42], 'the word ends shortly before the next mark');
+	h.press('ArrowRight', 1.7);
+	h.press('ArrowRight', 1.9);
+	h.press('.', 3);
+	assert.equal(h.advances, 1);
+	assert.deepEqual(h.times().slice(0, 5), hello, 'later words leave it alone');
+	assert.deepEqual(h.times().slice(5, 8), [1.5, 1.7, 1.9]);
+});
+
+test('singing a line again after a jump back replaces the marks ahead', t => {
+	const h = createLockedEditor({ text: 'ABCDEF', saved: [] });
+	t.after(h.dispose);
+	for (const time of [10, 10.2, 10.4, 10.6]) h.press('ArrowRight', time);
+	h.press('ArrowRight', 10.3);
+	assert.deepEqual(h.input().slice(0, 5), [10, 10.2, 10.4, 10.6, 10.3], 'a clock correction is no jump');
+	h.press('ArrowRight', 9.5);
+	assert.deepEqual(h.input(), [9.5, null, null, null, null, null]);
+	for (const time of [9.7, 9.9, 10.1, 10.3, 10.5]) h.press('ArrowRight', time);
+	assert.equal(h.advances, 1);
+	assert.deepEqual(h.times(), [9.5, 9.7, 9.9, 10.1, 10.3, 10.5]);
+});
+
+test('a jump back keeps marks before it and locked ones, and the loop at the song end changes nothing', t => {
+	const h = createLockedEditor();
+	t.after(h.dispose);
+	h.arm(2, 3);
+	for (const time of [9, 9.5, 14]) h.press('ArrowRight', time);
+	h.press('ArrowRight', 9.2);
+	assert.deepEqual(h.input(), [9, 9.2, 12, 13, null, null]);
+	h.press('Backspace');
+	h.press('ArrowRight', 200);
+	h.press('ArrowRight', 1);
+	assert.equal(h.context.keyboardCharIndexRef.current, 1, 'the next letter is recorded');
+});

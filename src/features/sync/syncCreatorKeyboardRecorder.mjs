@@ -7,6 +7,10 @@ import {
 	finishSyncCreatorRecordedTimes, getSyncCreatorPunctuationSpanEnd, sameSyncCreatorRecordingTarget,
 } from './syncCreatorRecordingTiming.mjs';
 
+// Shorter jumps back are clock corrections. Longer ones are the editor's loop at the end of the song.
+const RETAKE_MIN_SEC = 0.5;
+const RETAKE_MAX_SEC = 30;
+
 export function createSyncCreatorKeyboardRecorder({
 	target: {
 		identity, currentLineChars, currentLineEffectiveSyllableSegments, currentGranularityRanges, getWordRanges,
@@ -60,23 +64,51 @@ export function createSyncCreatorKeyboardRecorder({
 		}
 	};
 
-	const interpolateLockedKeyboardUnit = (nextTime = null) => {
+	// The next mark, made with any key, ends the word or syllable recorded before it.
+	const settlePendingUnit = (nextTime = null) => {
 		const word = pendingWordSyncRef.current;
 		const pending = word || pendingSyllableSyncRef.current;
+		clearPendingUnits();
+		if (!pending || !interpolationEnabledRef.current) return;
+		const duration = interpolateSyncCreatorUnit(charTimesRef.current, pending, word ? 'word' : 'syllable', nextTime);
+		debug('[SyncDataCreator] Applied interpolation to', word ? 'word:' : 'syllable:', pending.startIdx, '-', pending.endIdx, 'duration:', duration.toFixed(3));
 		const range = getActiveRecordingLockRange();
-		if (pending && range && interpolationEnabledRef.current) {
-			interpolateSyncCreatorUnit(charTimesRef.current, pending, word ? 'word' : 'syllable', nextTime);
+		if (range) {
 			charTimesRef.current = clampSyncCreatorTimesToLockRange(
 				charTimesRef.current, getCurrentSyncTargetSavedChars(), range, SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC
 			);
 		}
-		clearPendingUnits();
 	};
 
-	const getLockedUnitRanges = (unit) => {
+	const getUnitRanges = (unit) => {
 		if (unit === 'syllable') return currentLineEffectiveSyllableSegments;
 		if (unit === 'word') return syncGranularity === 'word' ? currentGranularityRanges : getWordRanges();
 		return [];
+	};
+
+	// After a jump back in the song the line is sung again from there. The marks
+	// ahead of the song are replaced instead of holding back every later one.
+	const dropMarksAhead = (time, unit) => {
+		if (!isKeyboardSyncingRef.current) return;
+		const marks = charTimesRef.current;
+		const range = getActiveRecordingLockRange();
+		let cursor = keyboardCharIndexRef.current;
+		const jump = marks[cursor] - time;
+		if (!(jump >= RETAKE_MIN_SEC && jump <= RETAKE_MAX_SEC)) return;
+		clearPendingUnits();
+		const drop = () => {
+			if (!isSyncCreatorIndexLocked(cursor, range)) marks[cursor] = null;
+			cursor--;
+		};
+		while (cursor >= 0 && (isSyncCreatorIndexLocked(cursor, range)
+			|| !isFiniteSyncCreatorTime(marks[cursor]) || marks[cursor] > time)) drop();
+		// A word or syllable that lost its end is recorded again as a whole.
+		const partial = getUnitRanges(syncGranularity === 'word' ? 'word' : unit)
+			.find(item => item.start <= cursor && item.end > cursor);
+		while (partial && cursor >= partial.start) drop();
+		keyboardCharIndexRef.current = cursor;
+		if (cursor < 0) isKeyboardSyncingRef.current = false;
+		setRecordingProgressIndex(cursor, { commitState: false });
 	};
 
 	// Keep editable characters on both sides of a middle lock reachable.
@@ -93,8 +125,8 @@ export function createSyncCreatorKeyboardRecorder({
 			charTimesRef.current = buildLockedCharTimes(range);
 			clearPendingUnits();
 		}
-		interpolateLockedKeyboardUnit(currentTime);
-		const ranges = getLockedUnitRanges(unit);
+		settlePendingUnit(currentTime);
+		const ranges = getUnitRanges(unit);
 		const target = ranges.find(item => item.end >= nextIndex);
 		const endIndex = getSyncCreatorNextEditableIndex(
 			Math.min(currentLineChars.length - 1, target?.end ?? nextIndex), range, currentLineChars.length, -1
@@ -133,7 +165,7 @@ export function createSyncCreatorKeyboardRecorder({
 		const range = getActiveRecordingLockRange();
 		const cursor = keyboardCharIndexRef.current;
 		if (!range || !isKeyboardSyncingRef.current || cursor < 0) return;
-		const ranges = getLockedUnitRanges(unit);
+		const ranges = getUnitRanges(unit);
 		const target = ranges.find(item => cursor >= item.start && cursor <= item.end);
 		const start = target?.start ?? cursor;
 		for (let index = start; index <= cursor; index++) {
@@ -155,7 +187,7 @@ export function createSyncCreatorKeyboardRecorder({
 		const endTime = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(endTime)) return cancelRecording();
 		stopDrag();
-		if (getActiveRecordingLockRange()) interpolateLockedKeyboardUnit();
+		if (getActiveRecordingLockRange()) settlePendingUnit();
 
 		const lockRange = getActiveRecordingLockRange();
 		const finalChars = finishSyncCreatorRecordedTimes(charTimesRef.current, {
@@ -201,6 +233,7 @@ export function createSyncCreatorKeyboardRecorder({
 			clearPendingUnits();
 		}
 		if (startIndex < currentLineChars.length) {
+			settlePendingUnit(currentTime);
 			const endIndex = autoAdvanceBoundaries ? getSyncCreatorPunctuationSpanEnd(currentLineChars, startIndex) : startIndex;
 			writeTimes(startIndex, endIndex, currentTime);
 			markScoreTimingInput(startIndex, endIndex, 'character');
@@ -220,34 +253,6 @@ export function createSyncCreatorKeyboardRecorder({
 		}
 		return keyboardCharIndexRef.current;
 	};
-	const applyInterpolationToPendingWord = (nextWordStartTime) => {
-		if (!pendingWordSyncRef.current || !interpolationEnabledRef.current) return;
-
-		const pending = pendingWordSyncRef.current;
-		const { startIdx, endIdx } = pending;
-
-		if (endIdx <= startIdx) {
-			// 한 글자 단어는 보간 불필요
-			pendingWordSyncRef.current = null;
-			return;
-		}
-
-		const duration = interpolateSyncCreatorUnit(charTimesRef.current, pending, 'word', nextWordStartTime);
-
-		debug('[SyncDataCreator] Applied interpolation to word:', startIdx, '-', endIdx, 'duration:', duration.toFixed(3));
-		pendingWordSyncRef.current = null;
-	};
-
-	const applyInterpolationToPendingSyllable = (nextSyllableStartTime) => {
-		if (!pendingSyllableSyncRef.current || !interpolationEnabledRef.current) return;
-
-		const pending = pendingSyllableSyncRef.current;
-		const duration = interpolateSyncCreatorUnit(charTimesRef.current, pending, 'syllable', nextSyllableStartTime);
-
-		debug('[SyncDataCreator] Applied interpolation to syllable:', pending.startIdx, '-', pending.endIdx, 'duration:', duration.toFixed(3));
-		pendingSyllableSyncRef.current = null;
-	};
-
 	// 한 단어 앞으로 진행하는 헬퍼 함수
 	const advanceOneWord = (currentTime) => {
 		if (getActiveRecordingLockRange()) return advanceLockedKeyboardSync(currentTime, 'word');
@@ -317,7 +322,7 @@ export function createSyncCreatorKeyboardRecorder({
 		}
 
 		// 이미 싱크 중인 경우: 이전 단어에 보간 적용 후 다음 단어로 진행
-		applyInterpolationToPendingWord(currentTime);
+		settlePendingUnit(currentTime);
 
 		const lockIndex = getActiveRecordingLockIndex();
 		const startIdx = Math.max(keyboardCharIndexRef.current, lockIndex);
@@ -544,13 +549,12 @@ export function createSyncCreatorKeyboardRecorder({
 		);
 		const nextSegment = currentLineEffectiveSyllableSegments[(currentSegmentIndex >= 0 ? currentSegmentIndex : -1) + 1];
 
+		settlePendingUnit(currentTime);
 		if (!nextSegment) {
-			applyInterpolationToPendingSyllable(currentTime);
 			finishKeyboardSync();
 			return;
 		}
 
-		applyInterpolationToPendingSyllable(currentTime);
 		const lockIndex = getActiveRecordingLockIndex();
 		const segmentStart = Math.max(nextSegment.start, lockIndex + 1);
 		writeTimes(segmentStart, nextSegment.end, currentTime);
@@ -588,6 +592,7 @@ export function createSyncCreatorKeyboardRecorder({
 	const advance = (unit, autoAdvanceBoundaries, event) => {
 		const time = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(time)) return -1;
+		if (syncGranularity !== 'line') dropMarksAhead(time, unit);
 		if (unit === 'syllable') return advanceSyllable(time);
 		if (syncGranularity === 'line') {
 			syncWholeLine(time);
