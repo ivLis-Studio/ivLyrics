@@ -33,6 +33,7 @@ const PRIVATE_OR_TRANSIENT_STORAGE_KEYS = new Set([
   `${SETTINGS_NAMESPACE}:return-to-settings`,
   `${SETTINGS_NAMESPACE}:restore-route-after-reload`,
   `${SETTINGS_NAMESPACE}:cloud-save-device-id`,
+  `${SETTINGS_NAMESPACE}:cloud-save-revision`,
   `${SETTINGS_NAMESPACE}:ai:bing-translate:proxy-client-address`,
 ]);
 const CLOUD_SYNC_EXCLUDED_STORAGE_KEYS = new Set([

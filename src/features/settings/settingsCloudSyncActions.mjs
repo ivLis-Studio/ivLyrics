@@ -113,12 +113,19 @@ export function createSettingsCloudSyncActions({
 
   const upload = () => run("upload", async operation => {
     if (!await ensureMonthlySupporter(operation)) return;
+    const shownRevision = state.cloud.revision;
     const current = await getCloud(operation);
     operation.assertCurrent();
+    // A copy saved by another computer is shown before it can be replaced.
+    const isKnown = [shownRevision, account.getSyncedCloudRevision(operation.session)].includes(current.revision);
+    if (current.exists && !isKnown) {
+      throw Object.assign(new Error("The cloud copy was saved elsewhere."), { code: "revision_conflict" });
+    }
     const settings = await exportConfig();
     operation.assertCurrent();
     const saved = await account.saveCloudSettings(settings, current.revision, { session: operation.session });
     operation.assertCurrent();
+    account.setSyncedCloudRevision(operation.session, saved.revision);
     publishCloudRevision(saved);
     showMessage(format("uploaded", "PC settings uploaded as revision {revision}.", { revision: saved.revision }), "success");
   });
@@ -134,6 +141,7 @@ export function createSettingsCloudSyncActions({
       return;
     }
     await importConfig(result.data.settings, operation.assertCurrent);
+    account.setSyncedCloudRevision(operation.session, result.revision);
     // The account and panel guard owns the write. A completed restore also
     // has to rebuild runtime settings after that panel no longer owns the UI.
     const reopenSettings = operation.isCurrent();
@@ -149,6 +157,7 @@ export function createSettingsCloudSyncActions({
     assertCurrent();
     await account.deleteCloudSettings({ session });
     assertCurrent();
+    account.setSyncedCloudRevision(session, 0);
     update({ cloud: emptyCloud });
     showMessage(text("deleted", "Cloud PC settings were deleted."), "success");
   });

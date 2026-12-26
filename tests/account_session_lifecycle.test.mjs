@@ -4,6 +4,7 @@ import { createDiscordAccountSession } from "../src/features/account/discordAcco
 import { createCloudSettingsClient } from "../src/features/account/cloudSettingsClient.mjs";
 import { createCreatorProfileClient } from "../src/features/account/creatorProfileClient.mjs";
 import { createSettingsStorage } from "../src/core/createSettingsStorage.mjs";
+import { createSettingsCloudSyncActions } from "../src/features/settings/settingsCloudSyncActions.mjs";
 import { createSettingsCloudSyncPanel } from "../src/features/settings/settingsCloudSyncPanel.mjs";
 
 const userA = "100000000000000001";
@@ -267,6 +268,7 @@ function cloudRestoreFixture() {
       isDiscordUserHash: () => true,
       fetchDiscordSupportTier: async () => "monthly",
       fetchCloudSettings: async () => ({ exists: true, revision: 1, data: { settings: { [font]: 52 } } }),
+      setSyncedCloudRevision() {},
     },
     confirm: () => true,
     notifyError: message => messages.push(message),
@@ -320,4 +322,48 @@ test("a committed cloud restore reloads the saved settings after its panel or ac
     assert.equal(h.reloads[0].reopenSettings, false);
     assert.deepEqual(h.messages, []);
   }
+});
+
+test("an upload replaces a cloud copy from another computer only after showing it", async () => {
+  let cloud = { exists: false, revision: 0, data: null };
+  function computer() {
+    const values = new Map();
+    const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+    const session = { userHash: userA, authToken: "fixture-token" };
+    // Settings are opened anew for every action, as the panel forgets its state.
+    return async (...names) => {
+      const actions = createSettingsCloudSyncActions({
+        text: key => key, format: key => key, confirm: () => true, notifyError() {}, reloadSettings() {},
+        exportConfig: async () => ({}), importConfig: async () => {}, listenForAccountChange: () => () => {}, isClosing: () => false,
+        account: {
+          ...createCloudSettingsClient({ readLocalStorage: () => storage, getCrypto: () => globalThis.crypto }),
+          captureAccountSession: () => session, isAccountSessionCurrent: () => true, isDiscordUserHash: () => true,
+          fetchDiscordSupportTier: async () => "monthly",
+          fetchCloudSettings: async () => cloud,
+          async saveCloudSettings(settings, base) {
+            assert.equal(base, cloud.revision);
+            return cloud = { exists: true, revision: base + 1, data: { settings } };
+          },
+          deleteCloudSettings: async () => { cloud = { exists: false, revision: 0, data: null }; },
+        },
+      });
+      actions.connect(() => {});
+      for (const name of names) await actions[name]();
+      return actions.getSnapshot().message;
+    };
+  }
+  const first = computer(), second = computer();
+  assert.equal(await first("upload"), "uploaded");
+  assert.equal(await first("upload"), "uploaded", "the own copy is replaced without a question");
+
+  assert.equal(await second("upload"), "conflict");
+  assert.equal(cloud.revision, 2);
+  assert.equal(await second("upload", "upload"), "uploaded", "the second press follows the shown revision");
+  assert.equal(await first("upload"), "conflict");
+  assert.equal(await first("refresh", "upload"), "uploaded");
+  await second("download");
+  assert.equal(await second("upload"), "uploaded");
+
+  await first("remove");
+  assert.equal(await first("upload"), "uploaded");
 });
