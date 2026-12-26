@@ -11,7 +11,7 @@ import {
 } from "./videoDriftCorrection.mjs";
 
 import { createVideoBackgroundSync } from "#ivlyrics/features/video/videoBackgroundTiming.mjs";
-import { isVideoTrackCurrent, readVideoTrackPlayback, watchVideoBackgroundPlayback } from "#ivlyrics/features/video/videoBackgroundPlayback.mjs";
+import { isVideoTrackCurrent, planFirstVideoLoad, readVideoTrackPlayback, watchVideoBackgroundPlayback } from "#ivlyrics/features/video/videoBackgroundPlayback.mjs";
 import { createYouTubeBackgroundTimeline } from "#ivlyrics/features/video/youTubeBackgroundTimeline.mjs";
 import { startHelperBackgroundDownload } from "#ivlyrics/features/video/helperBackgroundDownload.mjs";
 import { startHelperBackgroundVideo } from "#ivlyrics/features/video/helperBackgroundVideo.mjs";
@@ -335,9 +335,10 @@ export function createVideoBackground({
                 containerRef, playerRef, youtubeHoldStateRef,
                 setIsPlayerReady, reportVideoBackgroundStatus: reportPlaybackStatus, settleYouTubeHoldPrime,
                 isCurrent: isPlaybackSourceCurrent,
+                readStartSeconds: () => planFirstVideoLoad(readFrame(), getVideoDriftState()),
                 showError: () => showPlaybackError(I18n.t("videoBackground.error")),
             });
-        }, [useHelper, videoInfo, reportPlaybackStatus, showPlaybackError]);
+        }, [useHelper, videoInfo, readFrame, reportPlaybackStatus, showPlaybackError]);
 
         useEffect(() => {
             if (!isPlayerReady || !videoInfo) return;

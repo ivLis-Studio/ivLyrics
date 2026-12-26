@@ -5,7 +5,7 @@ import { watchVideoReadinessDeadline } from "./videoReadinessDeadline.mjs";
 export function startYouTubeBackgroundPlayer({
     host, document, videoId, containerRef, playerRef, youtubeHoldStateRef,
     setIsPlayerReady, reportVideoBackgroundStatus, showError, settleYouTubeHoldPrime,
-    isCurrent = () => true, schedule = setTimeout, cancel = clearTimeout,
+    isCurrent = () => true, readStartSeconds = () => 0, schedule = setTimeout, cancel = clearTimeout,
 }) {
     let isCancelled = false;
     let didReportReady = false;
@@ -100,6 +100,9 @@ export function startYouTubeBackgroundPlayer({
                     cc_load_policy: 0,
                     mute: 1,
                     origin: host.location.origin,
+                    // Read again once the player is ready, so its first load
+                    // already starts where the song is by then.
+                    get start() { return readStartSeconds(); },
                 },
                 events: {
                     onReady: (event) => {

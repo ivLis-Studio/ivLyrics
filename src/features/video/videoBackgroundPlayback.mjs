@@ -1,6 +1,6 @@
 import { isPlaybackLyricsTargetCurrent } from "../../core/playbackPositionService.mjs";
 import { syncHelperBackgroundVideo } from "./helperBackgroundVideo.mjs";
-import { resetVideoDriftState, wrapVideoSyncTime } from "./videoDriftCorrection.mjs";
+import { noteVideoDriftSeek, resetVideoDriftState, wrapVideoSyncTime } from "./videoDriftCorrection.mjs";
 import { disableYouTubeCaptions } from "./youTubeBackgroundTimeline.mjs";
 
 const VIDEO_SYNC_INTERVAL_MS = 250;
@@ -24,6 +24,15 @@ export function readVideoTrackPlayback(player, trackUri, snapshot) {
         isPlaying: typeof snapshot?.isPlaying === "boolean" ? snapshot.isPlaying
             : publicCurrent && (typeof publicPlaying === "boolean" ? publicPlaying : player?.isPlaying?.() === true),
     };
+}
+
+// The first load of a YouTube background starts where the song is. It counts as
+// a seek, so the sync waits for it too and learns how long loads take here.
+export function planFirstVideoLoad(frame, driftState, now = Date.now()) {
+    if (!frame || frame.syncState.shouldHoldAtStart) return 0;
+    const start = frame.syncState.targetVideoTime + (frame.isPlaying ? driftState.leadSeconds : 0);
+    noteVideoDriftSeek(driftState, now, frame.isPlaying, start);
+    return start;
 }
 
 export function watchVideoBackgroundPlayback({
