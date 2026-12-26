@@ -9,6 +9,10 @@ import { readMarketplaceLyricsCacheRevision } from "../../features/marketplace/m
 
 const CORRECTED_TIMING_WAIT_MS = 3000;
 
+// Entries of 8.0.13 do not say when their sync was published. They are newer
+// than this renderer and so hold every correction from before its release.
+const RENDERER_RELEASED_AT = Date.parse(SYNC_DATA_RENDERER_VERSION.slice(0, 10)) / 1000;
+
 export function createLyricsProviderCandidateLoader({
     readLyricsService, readSyncDataService, readPseudoKaraoke,
     normalizeProviderInstrumentalBreaks, readAddonDebug, debug,
@@ -137,7 +141,10 @@ export function createLyricsProviderCandidateLoader({
             const updatedAt = await refreshContributorIdentity(result, provider.id, info, timingContext);
             if (!isCurrent()) return null;
             const correction = JSON.stringify([provider.id, lyricsCacheId, updatedAt]);
-            if (allowCharacter && updatedAt && updatedAt !== result.syncDataUpdatedAt && !checkedCorrections.has(correction)) {
+            const isCorrected = result.syncDataUpdatedAt === undefined
+                ? updatedAt >= RENDERER_RELEASED_AT
+                : updatedAt !== result.syncDataUpdatedAt;
+            if (allowCharacter && updatedAt && isCorrected && !checkedCorrections.has(correction)) {
                 checkedCorrections.add(correction);
                 const corrected = await loadCorrectedTiming(() => loadProviderCandidate(
                     provider, info, { ...context, correctsTiming: true }, typeSettings, isPseudoKaraokeResult,

@@ -314,20 +314,23 @@ function setupCorrectedSync({ cachedAt = 100, publishedAt = 200, getLyrics } = {
 
 test('a corrected community sync replaces the timing of cached lyrics', async () => {
     for (const cachedAt of [100, null]) {
-        const h = setupCorrectedSync({ cachedAt });
+        const h = setupCorrectedSync({ cachedAt, publishedAt: 2e9 });
         for (let play = 0; play < 2; play++) {
             const { result: shown } = await h.play();
-            assert.equal(shown.karaoke[0].startTime, 2000);
+            assert.equal(shown.karaoke[0].startTime, 2e10);
             assert.equal(shown.contributors[0].name, 'Creator');
-            assert.equal(h.cached.syncDataUpdatedAt, 200);
+            assert.equal(h.cached.syncDataUpdatedAt, 2e9);
             assert.equal(h.providerCalls, 1, 'the corrected entry is reused on the next play');
         }
     }
 
-    const unchanged = setupCorrectedSync({ publishedAt: 100 });
-    assert.equal((await unchanged.play()).result.karaoke[0].startTime, 1000);
-    assert.equal(unchanged.providerCalls, 0);
-    assert.equal(unchanged.syncRequests, 1);
+    // Entries of 8.0.13 have no date. A sync from before that release is already in them.
+    for (const cachedAt of [100, null]) {
+        const unchanged = setupCorrectedSync({ cachedAt, publishedAt: 100 });
+        assert.equal((await unchanged.play()).result.karaoke[0].startTime, 1000);
+        assert.equal(unchanged.providerCalls, 0);
+        assert.equal(unchanged.syncRequests, 1);
+    }
 });
 
 test('cached timing stays when a corrected sync does not fit the current lyrics or they cannot be loaded', async () => {
