@@ -4,6 +4,10 @@ import { bindSyncCreatorRecordingShortcuts } from '#ivlyrics/features/sync/syncC
 import { createSyncCreatorShortcutSettings } from '#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs';
 import { renderSyncCreatorProgressPanel } from '#ivlyrics/features/sync/syncCreatorProgressPanels.mjs';
 import { useSyncCreatorDialogEscape } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
+import { createSyncCreatorKeyboardRecorder } from '#ivlyrics/features/sync/syncCreatorKeyboardRecorder.mjs';
+import {
+	buildLineSyllableSegments, finishSyncCreatorRecordedTimes, getSyncCreatorLetterEnds, getSyncCreatorTapEnd,
+} from '#ivlyrics/features/sync/syncCreatorRecordingTiming.mjs';
 import { renderSyncCreatorLineInspector } from '#ivlyrics/features/sync/syncCreatorStyleControls.mjs';
 import { useSyncCreatorLineActions } from '#ivlyrics/features/sync/syncCreatorLineActions.mjs';
 import { readSyncCreatorInputSeconds } from '#ivlyrics/features/sync/syncCreatorSeek.mjs';
@@ -231,11 +235,10 @@ test('a letter key ends the word that was recorded before it', t => {
 	const hello = h.input().slice(0, 5);
 	assert.deepEqual([hello[0], hello[4]], [1, 1.42], 'the word ends shortly before the next mark');
 	h.press('ArrowRight', 1.7);
-	h.press('ArrowRight', 1.9);
 	h.press('.', 3);
 	assert.equal(h.advances, 1);
 	assert.deepEqual(h.times().slice(0, 5), hello, 'later words leave it alone');
-	assert.deepEqual(h.times().slice(5, 8), [1.5, 1.7, 1.9]);
+	assert.deepEqual([6, 7, 9].map(index => h.times()[index].toFixed(1)), ['1.5', '1.7', '3.0']);
 });
 
 test('singing a line again after a jump back replaces the marks ahead', t => {
@@ -278,4 +281,76 @@ test('the word key takes one press per word, with the quotes and dots in front o
 	record('She said "hello" to me ...you', 6);
 	const dialogue = record('- Hola amigo', 2);
 	assert.deepEqual([dialogue[0], Math.floor(dialogue[2])], [1, 1]);
+});
+test('one press records one visible letter with the punctuation next to it', t => {
+	const count = (text, key = 'ArrowRight') => {
+		const h = createLockedEditor({ text, saved: [] });
+		t.after(h.dispose);
+		let presses = 0;
+		while (h.advances === 0 && presses < 60) h.press(key, ++presses);
+		assert.ok(h.times().every((time, index, all) => index === 0 || time >= all[index - 1]), text);
+		return presses;
+	};
+	for (const [text, letters] of [
+		['Hello, my friend!', 13], ['Oh-oh, yeah', 8], ['君が、好きだよ。', 6], ['我爱你，永远！', 5], ['もう一度…今だけ', 7],
+		['नमस्ते', [...new Intl.Segmenter('hi', { granularity: 'grapheme' }).segment('नमस्ते')].length],
+		['ที่รัก', [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment('ที่รัก')].length],
+		['👨‍👩‍👧 yes ❤️', 5], ['A', 1],
+	]) assert.equal(count(text), letters, text);
+	const chars = [...'e\u0301, o'];
+	const ends = getSyncCreatorLetterEnds(chars);
+	assert.deepEqual([0, 2, 3, 4].map(index => getSyncCreatorTapEnd(chars, ends, index, false)), [1, 2, 3, 4],
+		'with automatic boundaries turned off only the parts of a letter stay together');
+});
+
+test('undoing a letter also undoes the punctuation that was recorded with it', t => {
+	const h = createLockedEditor({ text: 'One, two', saved: [] });
+	t.after(h.dispose);
+	for (let press = 1; press <= 4; press++) h.press('ArrowRight', press);
+	assert.deepEqual(h.input(), [1, 2, 3, 3, 3, 4, null, null]);
+	h.press('ArrowLeft');
+	h.press('ArrowLeft');
+	assert.deepEqual(h.input(), [1, 2, null, null, null, null, null, null]);
+	h.press('ArrowLeft');
+	h.press('ArrowLeft');
+	assert.equal(h.context.isKeyboardSyncingRef.current, false);
+});
+
+test('syllables follow the language and accents of a word', () => {
+	const split = (text, language) => {
+		const chars = [...text];
+		return buildLineSyllableSegments(chars, language).map(({ start, end }) => chars.slice(start, end + 1).join(''));
+	};
+	assert.deepEqual(split('mañana', 'es'), ['ma', 'ña', 'na']);
+	assert.deepEqual(split('Liebe', 'de'), ['Lie', 'be']);
+	assert.equal(split('noche', 'es').length, 2);
+	assert.deepEqual(split('được biết', 'vi'), ['được', ' biết']);
+	assert.deepEqual(split('love', 'en'), ['love']);
+	assert.deepEqual(split('love', null), ['love']);
+	assert.deepEqual(split('baby', 'en'), ['ba', 'by']);
+	assert.deepEqual(split('君が、好き', 'ja'), ['君', 'が、', '好', 'き']);
+	assert.deepEqual(split('사랑해 너', 'ko'), ['사', '랑', '해', ' 너']);
+});
+
+test('characters before the first mark start with it', () => {
+	const marks = [null, null, 1, 1.5, null];
+	assert.deepEqual(finishSyncCreatorRecordedTimes(marks, { endIndex: 3, charCount: 5, endTime: 2 }), [1, 1, 1, 1.5, 2.5]);
+	assert.deepEqual(finishSyncCreatorRecordedTimes([null, null], { endIndex: 1, charCount: 2, endTime: 2 }), [2.02, 2.04]);
+});
+
+test('every recording key records a whole line in line mode', () => {
+	const committed = [];
+	const ref = current => ({ current });
+	const recorder = createSyncCreatorKeyboardRecorder({
+		target: { identity: { mode: 'record', syncGranularity: 'line' }, currentLineChars: [...'ab'], currentLineEffectiveSyllableSegments: [{ start: 0, end: 1 }] },
+		refs: {
+			keyboardDragRef: ref(null), isKeyboardSyncingRef: ref(false), keyboardCharIndexRef: ref(-1), charTimesRef: ref([]),
+			pendingWordSyncRef: ref(null), pendingSyllableSyncRef: ref(null),
+		},
+		lock: { getActiveRecordingLockIndex: () => -1 },
+		output: { markScoreTimingInput() {}, setRecordingProgressIndex() {}, commitCurrentLineSync: chars => { committed.push(chars); } },
+		getProgressSeconds: () => 3, cancelInterval() {},
+	});
+	for (const unit of ['character', 'word', 'syllable']) recorder.advance(unit, true);
+	assert.deepEqual(committed, [[3, 3], [3, 3], [3, 3]]);
 });

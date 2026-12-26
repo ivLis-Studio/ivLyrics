@@ -4,6 +4,7 @@ import {
 	roundSyncCreatorTime,
 } from './timingGranularity.mjs';
 import { clampSyncCreatorTimesToLockRange } from './selectionTiming.mjs';
+import { splitSyncCreatorLetters } from './syncCreatorLyricText.mjs';
 
 const WORD_GAP_MS = 80;
 const EDGE_INTERPOLATION_GAP_SEC = 0.045;
@@ -28,13 +29,13 @@ const isLeadingChar = (chars, index) => {
 	const ch = chars[index];
 	if (!ch) return false;
 	if (isInternalJoiner(chars, index)) return false;
-	return /[([{「『【〈《¿¡'"“”‘’]/u.test(ch);
+	return /[([{（［｛〔「『【〈《¿¡'"“”‘’]/u.test(ch);
 };
 const isTrailingChar = (chars, index) => {
 	const ch = chars[index];
 	if (!ch) return false;
 	if (isInternalJoiner(chars, index)) return false;
-	return /[\s!?.,;:)\]}」』】〉》'"“”‘’]/u.test(ch);
+	return /[\s!?.,;:)\]}）］｝〕」』】〉》'"“”‘’…‥、。，．！？；：،؛؟۔।॥]/u.test(ch);
 };
 
 const edgeInterpolation = (progress) => {
@@ -101,13 +102,15 @@ function interpolateSyncCreatorUnit(times, { startIdx, endIdx, startTime }, unit
 
 function finishSyncCreatorRecordedTimes(input, { endIndex, charCount, endTime, startTime, lockRange, savedChars }) {
 	const chars = [];
-	const firstAnchor = startTime ?? (isFiniteSyncCreatorTime(input[0]) ? input[0] : endTime);
+	// Characters before the first mark start with it.
+	const firstMark = input.findIndex(isFiniteSyncCreatorTime);
+	const leadTime = firstMark < 0 ? startTime ?? endTime : input[firstMark];
 	const perCharDuration = 0.5 / Math.max(1, charCount - endIndex - 1);
 	for (let index = 0; index < charCount; index++) {
 		let time = input[index];
 		if (!isFiniteSyncCreatorTime(time)) {
-			time = index <= endIndex
-				? (chars[index - 1] ?? firstAnchor) + 0.02
+			time = index < firstMark ? leadTime
+				: index <= endIndex ? (chars[index - 1] ?? leadTime) + 0.02
 				: endTime + ((index - endIndex) * perCharDuration);
 		}
 		chars.push(roundSyncCreatorTime(time));
@@ -117,14 +120,38 @@ function finishSyncCreatorRecordedTimes(input, { endIndex, charCount, endTime, s
 		: chars;
 }
 
-function getSyncCreatorPunctuationSpanEnd(chars, index) {
+// The last code point of the visible letter at each position.
+function getSyncCreatorLetterEnds(chars) {
+	const ends = [];
+	for (const letter of splitSyncCreatorLetters(chars.join(''))) {
+		const last = ends.length + Array.from(letter).length - 1;
+		while (ends.length <= last) ends.push(last);
+	}
+	return ends;
+}
+
+// One press covers one visible letter. With automatic boundaries it also covers
+// the quotes and brackets before it, and the punctuation and spaces after it.
+function getSyncCreatorTapEnd(chars, letterEnds, index, includeBoundaries) {
+	const isBoundary = position => isTrailingChar(chars, position) || isWordBoundary(chars, position);
 	let end = index;
-	while (end + 1 < chars.length && isLeadingChar(chars, end)) end++;
-	while (end + 1 < chars.length && isTrailingChar(chars, end + 1)) end++;
+	if (includeBoundaries) {
+		while (end + 1 < chars.length && (isLeadingChar(chars, end) || isBoundary(end))) end++;
+	}
+	end = letterEnds[end] ?? end;
+	if (includeBoundaries) {
+		while (end + 1 < chars.length && isBoundary(end + 1)) end++;
+	}
 	return end;
 }
 
-// Quotes, brackets and dots in front of a word are recorded with that word.
+function getSyncCreatorTapStart(chars, letterEnds, end, includeBoundaries) {
+	let start = end;
+	while (start > 0 && getSyncCreatorTapEnd(chars, letterEnds, start - 1, includeBoundaries) === end) start--;
+	return start;
+}
+
+// Quotes, brackets and dots before a word are recorded with that word.
 function getSyncCreatorWordOpeningEnd(chars, index) {
 	let end = index;
 	while (end + 1 < chars.length && !isWordBoundary(chars, end) && !isWordBoundary(chars, end + 1)
@@ -132,10 +159,11 @@ function getSyncCreatorWordOpeningEnd(chars, index) {
 	return end;
 }
 
-const isLatinChar = (ch) => !!ch && /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(ch);
-const isLatinVowel = (ch) => !!ch && /[AEIOUYaeiouyÀ-ÖØ-öø-ÿ]/.test(ch);
+const isLatinChar = (ch) => !!ch && /\p{Script=Latin}/u.test(ch);
+// Accents do not decide it: á and ế are vowels, ñ and ç are not.
+const isLatinVowel = (ch) => !!ch && /[aeiouyıøæœə]/iu.test(ch.normalize('NFD')[0]);
 const isValidOnsetCluster = (cluster) => /^(bl|br|ch|chr|cl|cr|dr|fl|fr|gl|gr|ph|pl|pr|qu|sc|sch|scr|sh|sk|sl|sm|sn|sp|spl|spr|st|str|sw|th|thr|tr|tw|wh|wr)$/i.test(cluster);
-const buildLatinWordSyllables = (chars, wordStart, wordEnd) => {
+const buildLatinWordSyllables = (chars, wordStart, wordEnd, hasSilentFinalE) => {
 	const nuclei = [];
 	let index = wordStart;
 
@@ -153,7 +181,7 @@ const buildLatinWordSyllables = (chars, wordStart, wordEnd) => {
 		nuclei.push({ start: nucleusStart, end: index - 1 });
 	}
 
-	if (nuclei.length > 1) {
+	if (hasSilentFinalE && nuclei.length > 1) {
 		const lastNucleus = nuclei[nuclei.length - 1];
 		if (lastNucleus.start === lastNucleus.end &&
 			lastNucleus.end === wordEnd &&
@@ -203,8 +231,21 @@ const buildLatinWordSyllables = (chars, wordStart, wordEnd) => {
 	return syllables.filter(segment => segment.start <= segment.end);
 };
 
-const buildLineSyllableSegments = (chars) => {
+const buildLetterSegments = (chars, letterEnds, from, to) => {
+	const segments = [];
+	for (let start = from; start <= to;) {
+		const end = Math.min(to, getSyncCreatorTapEnd(chars, letterEnds, start, true));
+		segments.push({ start, end });
+		start = end + 1;
+	}
+	return segments;
+};
+
+const buildLineSyllableSegments = (chars, language = null) => {
 	if (!Array.isArray(chars) || !chars.length) return [];
+	const letterEnds = getSyncCreatorLetterEnds(chars);
+	// "love" has one syllable, while "noche" and "Liebe" have two.
+	const hasSilentFinalE = !language || /^(?:en|fr)\b/i.test(language);
 	const segments = [];
 	let index = 0;
 	let pendingPrefixStart = 0;
@@ -245,11 +286,8 @@ const buildLineSyllableSegments = (chars) => {
 		const isLatinWord = isLatinChar(chars[wordStart])
 			&& chars.slice(wordStart, coreEnd + 1).every(ch => isLatinChar(ch) || /['’]/u.test(ch));
 		let wordSegments = isLatinWord
-			? buildLatinWordSyllables(chars, wordStart, coreEnd)
-			: Array.from({ length: coreEnd - wordStart + 1 }, (_, offset) => {
-				const charIndex = wordStart + offset;
-				return { start: charIndex, end: charIndex };
-			});
+			? buildLatinWordSyllables(chars, wordStart, coreEnd, hasSilentFinalE)
+			: buildLetterSegments(chars, letterEnds, wordStart, coreEnd);
 
 		if (!wordSegments.length) {
 			wordSegments = [{ start: wordStart, end: coreEnd }];
@@ -282,7 +320,9 @@ export {
 	getSequentialSyncTime,
 	interpolateSyncCreatorUnit,
 	finishSyncCreatorRecordedTimes,
-	getSyncCreatorPunctuationSpanEnd,
+	getSyncCreatorLetterEnds,
+	getSyncCreatorTapEnd,
+	getSyncCreatorTapStart,
 	getSyncCreatorWordOpeningEnd,
 };
 

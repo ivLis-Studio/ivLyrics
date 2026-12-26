@@ -4,7 +4,8 @@ import { SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC, isFiniteSyncCreatorTime, roundSyn
 import {
 	WORD_GAP_MS, isWordBoundary, isTrailingChar,
 	getPreviousRecordedSyncTime, getSequentialSyncTime, interpolateSyncCreatorUnit,
-	finishSyncCreatorRecordedTimes, getSyncCreatorPunctuationSpanEnd, getSyncCreatorWordOpeningEnd, sameSyncCreatorRecordingTarget,
+	finishSyncCreatorRecordedTimes, sameSyncCreatorRecordingTarget,
+	getSyncCreatorLetterEnds, getSyncCreatorTapEnd, getSyncCreatorTapStart, getSyncCreatorWordOpeningEnd,
 } from './syncCreatorRecordingTiming.mjs';
 
 // Shorter jumps back are clock corrections. Longer ones are the editor's loop at the end of the song.
@@ -33,6 +34,7 @@ export function createSyncCreatorKeyboardRecorder({
 	debug = () => {},
 }) {
 	const { mode, syncGranularity } = identity;
+	const letterEnds = getSyncCreatorLetterEnds(currentLineChars);
 	const writeTimes = (start, end, time) => {
 		const marks = charTimesRef.current;
 		for (let index = start; index <= end; index++) marks[index] = time;
@@ -112,7 +114,7 @@ export function createSyncCreatorKeyboardRecorder({
 	};
 
 	// Keep editable characters on both sides of a middle lock reachable.
-	const advanceLockedKeyboardSync = (currentTime, unit = 'character') => {
+	const advanceLockedKeyboardSync = (currentTime, unit = 'character', includeBoundaries = false) => {
 		const range = getActiveRecordingLockRange();
 		if (!range) return -1;
 		const nextIndex = getSyncCreatorNextEditableIndex(
@@ -129,7 +131,9 @@ export function createSyncCreatorKeyboardRecorder({
 		const ranges = getUnitRanges(unit);
 		const target = ranges.find(item => item.end >= nextIndex);
 		const endIndex = getSyncCreatorNextEditableIndex(
-			Math.min(currentLineChars.length - 1, target?.end ?? nextIndex), range, currentLineChars.length, -1
+			Math.min(currentLineChars.length - 1, target?.end
+				?? getSyncCreatorTapEnd(currentLineChars, letterEnds, nextIndex, includeBoundaries)),
+			range, currentLineChars.length, -1
 		);
 		const clampTime = createRecordingTimeClamp(range);
 		const times = charTimesRef.current;
@@ -161,13 +165,13 @@ export function createSyncCreatorKeyboardRecorder({
 		return endIndex;
 	};
 
-	const revertLockedKeyboardSync = (unit = 'character') => {
+	const revertLockedKeyboardSync = (unit = 'character', includeBoundaries = false) => {
 		const range = getActiveRecordingLockRange();
 		const cursor = keyboardCharIndexRef.current;
 		if (!range || !isKeyboardSyncingRef.current || cursor < 0) return;
 		const ranges = getUnitRanges(unit);
 		const target = ranges.find(item => cursor >= item.start && cursor <= item.end);
-		const start = target?.start ?? cursor;
+		const start = target?.start ?? getSyncCreatorTapStart(currentLineChars, letterEnds, cursor, includeBoundaries);
 		for (let index = start; index <= cursor; index++) {
 			if (!isSyncCreatorIndexLocked(index, range)) charTimesRef.current[index] = null;
 		}
@@ -219,7 +223,7 @@ export function createSyncCreatorKeyboardRecorder({
 		setRecordingProgressIndex(-1);
 	};
 	const advanceOneChar = (currentTime, autoAdvanceBoundaries) => {
-		if (getActiveRecordingLockRange()) return advanceLockedKeyboardSync(currentTime);
+		if (getActiveRecordingLockRange()) return advanceLockedKeyboardSync(currentTime, 'character', autoAdvanceBoundaries);
 		const lockIndex = getActiveRecordingLockIndex();
 		const starting = !isKeyboardSyncingRef.current;
 		if (starting && lockIndex >= currentLineChars.length - 1) {
@@ -234,7 +238,7 @@ export function createSyncCreatorKeyboardRecorder({
 		}
 		if (startIndex < currentLineChars.length) {
 			settlePendingUnit(currentTime);
-			const endIndex = autoAdvanceBoundaries ? getSyncCreatorPunctuationSpanEnd(currentLineChars, startIndex) : startIndex;
+			const endIndex = getSyncCreatorTapEnd(currentLineChars, letterEnds, startIndex, autoAdvanceBoundaries);
 			writeTimes(startIndex, endIndex, currentTime);
 			markScoreTimingInput(startIndex, endIndex, 'character');
 			keyboardCharIndexRef.current = endIndex;
@@ -246,7 +250,7 @@ export function createSyncCreatorKeyboardRecorder({
 			}
 		}
 
-		if (!starting && keyboardCharIndexRef.current >= currentLineChars.length - 1) {
+		if (keyboardCharIndexRef.current >= currentLineChars.length - 1) {
 			finishKeyboardSync();
 			debug('[SyncDataCreator] Line completed');
 			return -1;
@@ -477,8 +481,10 @@ export function createSyncCreatorKeyboardRecorder({
 			isKeyboardSyncingRef.current = false;
 		}
 	};
-	const revertCharacter = () => {
-		if (getActiveRecordingLockRange()) return revertLockedKeyboardSync(syncGranularity === 'word' ? 'word' : 'character');
+	const revertCharacter = (autoAdvanceBoundaries) => {
+		if (getActiveRecordingLockRange()) {
+			return revertLockedKeyboardSync(syncGranularity === 'word' ? 'word' : 'character', autoAdvanceBoundaries);
+		}
 		if (syncGranularity === 'word') {
 			pendingSyllableSyncRef.current = null;
 			revertOneSelectedWord();
@@ -488,8 +494,10 @@ export function createSyncCreatorKeyboardRecorder({
 			const lockIndex = getActiveRecordingLockIndex();
 			if (keyboardCharIndexRef.current <= lockIndex) return;
 			clearPendingUnits();
-			charTimesRef.current[keyboardCharIndexRef.current] = null;
-			keyboardCharIndexRef.current--;
+			const cursor = keyboardCharIndexRef.current;
+			const start = getSyncCreatorTapStart(currentLineChars, letterEnds, cursor, autoAdvanceBoundaries);
+			writeTimes(start, cursor, null);
+			keyboardCharIndexRef.current = start - 1;
 			setRecordingProgressIndex(keyboardCharIndexRef.current, { commitState: false });
 			debug('[SyncDataCreator] Reverted to char:', keyboardCharIndexRef.current);
 			// 모든 글자 취소시 싱크 상태 초기화
@@ -600,12 +608,12 @@ export function createSyncCreatorKeyboardRecorder({
 	const advance = (unit, autoAdvanceBoundaries, event) => {
 		const time = getProgressSeconds(event);
 		if (!isFiniteSyncCreatorTime(time)) return -1;
-		if (syncGranularity !== 'line') dropMarksAhead(time, unit);
-		if (unit === 'syllable') return advanceSyllable(time);
 		if (syncGranularity === 'line') {
 			syncWholeLine(time);
 			return -1;
 		}
+		dropMarksAhead(time, unit);
+		if (unit === 'syllable') return advanceSyllable(time);
 		if (syncGranularity === 'word') return advanceOneSelectedWord(time);
 		if (unit === 'word') return advanceOneWord(time);
 		return advanceOneChar(time, autoAdvanceBoundaries);

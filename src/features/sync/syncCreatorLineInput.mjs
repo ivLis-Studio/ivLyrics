@@ -36,10 +36,12 @@ export function useSyncCreatorLineInput({
 		? getSyncCreatorDisplayCodeUnitOffsets(getSyncCreatorParallelPartDisplayItems(activeParallelPart, currentFullLineChars, currentLineStart))
 		: getSyncCreatorCodeUnitOffsets(currentLineChars)
 	), [hasDrawnJoins, activeParallelPart, currentFullLineChars, currentLineStart, currentLineChars]);
-	const currentLineSyllableSegments = useMemo(() => buildLineSyllableSegments(currentLineChars), [currentLineChars]);
 	const lyricsLanguage = useMemo(() => resolveSyncCreatorLyricsLanguage({
 		lyricsLines, trackName, artistName, utils, getLyricsService,
 	}), [lyricsLines, trackName, artistName, utils, getLyricsService]);
+	const currentLineSyllableSegments = useMemo(
+		() => buildLineSyllableSegments(currentLineChars, lyricsLanguage), [currentLineChars, lyricsLanguage],
+	);
 
 	const currentGranularityRanges = useMemo(
 		() => getSyncCreatorGranularityRanges(currentLineChars, syncGranularity, lyricsLanguage || undefined),

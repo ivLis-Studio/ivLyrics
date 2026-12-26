@@ -116,7 +116,7 @@ export function bindSyncCreatorRecordingShortcuts({
 				return;
 			case 'charBack':
 				consume(event);
-				recorder.revertCharacter();
+				recorder.revertCharacter(autoAdvanceBoundaries);
 				return;
 			case 'wordBack':
 				consume(event);
