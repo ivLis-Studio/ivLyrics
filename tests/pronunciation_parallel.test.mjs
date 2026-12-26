@@ -135,6 +135,33 @@ test("a request that stays rate limited fails after its retries", async () => {
 	assert.match(errors[0].message, /429/);
 });
 
+test("a used-up quota is left to the next provider instead of refusing every batch in turn", async () => {
+	const manager = await loadManager();
+	const run = async (answeredBatches, limitPerMinute) => {
+		let clock = 0;
+		let requests = 0;
+		const done = [];
+		const answers = [];
+		const errors = await manager._runParallelBatches(Array.from({ length: 40 }, (_, index) => index), async (batch) => {
+			requests += 1;
+			clock += 100;
+			await tick();
+			while (limitPerMinute && answers[0] <= clock - 60_000) answers.shift();
+			if (limitPerMinute ? answers.length >= limitPerMinute : done.length >= answeredBatches) throw rateLimited();
+			answers.push(clock);
+			done.push(batch);
+		}, { now: () => clock, wait: async (ms) => { clock += ms; } });
+		return { requests, minutes: clock / 60_000, done: done.length, failed: errors.length };
+	};
+	const empty = await run(0);
+	assert.ok(empty.requests < 60, `one round of pauses is enough (${empty.requests} requests)`);
+	const during = await run(5);
+	assert.equal(during.done, 5);
+	assert.ok(during.minutes < 2.5, `the rest is given up after a minute without an answer (${during.minutes} minutes)`);
+	const perMinute = await run(null, 10);
+	assert.ok(perMinute.done > 25, `a limit per minute still gets on with the song (${perMinute.done} of 40)`);
+});
+
 test("a superseded request stops the remaining batches", async () => {
 	const manager = await loadManager();
 	const started = [];

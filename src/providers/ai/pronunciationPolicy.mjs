@@ -503,6 +503,8 @@ Return exactly ${lineCount} lines, each with the same number of | fields as its 
     // A rate-limited request is sent again this many times, after a pause.
     const PRONUNCIATION_RATE_LIMIT_RETRIES = 3;
     const PRONUNCIATION_RATE_LIMIT_PAUSE_MS = 1500;
+    // A limit per minute lets requests through again within this time.
+    const PRONUNCIATION_RATE_LIMIT_WINDOW_MS = 60_000;
 
     const isRateLimitError = (error) => {
         if (!error) return false;
@@ -515,7 +517,7 @@ Return exactly ${lineCount} lines, each with the same number of | fields as its 
      * batches (repairs), which go out next. A rate-limited batch halves the
      * requests in flight and is sent again after a pause, so a provider that
      * refuses parallel requests still gets the song one request at a time.
-     * A superseded request stops the remaining batches.
+     * A superseded request or a used-up quota stops the remaining batches.
      * @returns {Promise<Error[]>} Errors of the batches that failed for good.
      */
     const runParallelBatches = (batches, run, {
@@ -523,6 +525,7 @@ Return exactly ${lineCount} lines, each with the same number of | fields as its 
         retries = PRONUNCIATION_RATE_LIMIT_RETRIES,
         pauseMs = PRONUNCIATION_RATE_LIMIT_PAUSE_MS,
         wait = waitForAiRetry,
+        now = Date.now,
         signal,
     } = {}) => new Promise((resolve) => {
         const queue = batches.map(batch => ({ batch, attempt: 0 }));
@@ -530,9 +533,11 @@ Return exactly ${lineCount} lines, each with the same number of | fields as its 
         let allowed = Math.max(1, limit);
         let active = 0;
         let stopped = false;
+        let answeredAt = -Infinity;
         const settle = async (job) => {
             try {
                 const followUps = await run(job.batch);
+                answeredAt = now();
                 if (!stopped && Array.isArray(followUps) && followUps.length > 0) {
                     queue.unshift(...followUps.map(batch => ({ batch, attempt: 0 })));
                 }
@@ -552,6 +557,8 @@ Return exactly ${lineCount} lines, each with the same number of | fields as its 
                     }
                 } else {
                     errors.push(error);
+                    // Refused through all pauses, without an answer for that long: the quota is used up.
+                    if (isRateLimitError(error) && now() - answeredAt > PRONUNCIATION_RATE_LIMIT_WINDOW_MS) stopped = true;
                 }
             } finally {
                 active -= 1;
