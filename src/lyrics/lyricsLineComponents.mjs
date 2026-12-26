@@ -1,3 +1,4 @@
+import { getTimedSourceLine } from "./compactLyricsDisplay.mjs";
 import { safeRenderText } from "./lyricDisplayText.mjs";
 import { normalizeDisplayedCulturalAnnotations, partitionLyricAnnotations, renderAnnotatedLyricHTML } from "./lyricCulturalAnnotations.mjs";
 
@@ -97,11 +98,12 @@ export function createLyricsLineBlock({
 		furiganaMapOverride = null,
 		charReadings = null,
 	}) {
-		const mainLine = useMemo(() => line || (typeof mainText === "object" ? mainText : {
+		const timedLine = line ? getTimedSourceLine(line) : line;
+		const mainLine = useMemo(() => timedLine || (typeof mainText === "object" ? mainText : {
 			text: mainText,
 			originalText,
 			text2: subText2,
-		}), [line, mainText, originalText, subText2]);
+		}), [timedLine, mainText, originalText, subText2]);
 		const displayedCulturalAnnotations = useMemo(() => normalizeDisplayedCulturalAnnotations(
 			culturalNote || mainLine?.culturalNote
 		), [culturalNote, mainLine?.culturalNote, settingsRevision]);

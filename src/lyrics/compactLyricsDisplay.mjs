@@ -1,8 +1,15 @@
+const sourceLines = new WeakMap();
+
+// An interlude only moves a row by one slot. The timed line behind it stays the
+// same object, so its glyphs are not rendered again.
+export const getTimedSourceLine = (row) => sourceLines.get(row) ?? row;
+
 function getDisplayLine(source, displayLineNumber, rowCache) {
 	const cached = rowCache.get(source);
 	if (cached?.displayLineNumber === displayLineNumber) return cached;
 	const row = { ...source, displayLineNumber };
 	rowCache.set(source, row);
+	sourceLines.set(row, source);
 	return row;
 }
 

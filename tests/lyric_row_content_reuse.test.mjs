@@ -1,3 +1,4 @@
+import { createCompactLyricsDisplay } from "#ivlyrics/lyrics/compactLyricsDisplay.mjs";
 import { createLyricLineActions } from "#ivlyrics/lyrics/createLyricLineActions.mjs";
 import { createLyricsLineBlock } from "#ivlyrics/lyrics/lyricsLineComponents.mjs";
 import { normalizeDisplayedCulturalAnnotations, partitionLyricAnnotations, renderAnnotatedLyricHTML } from "#ivlyrics/lyrics/lyricCulturalAnnotations.mjs";
@@ -108,6 +109,21 @@ test('row movement reuses text and supplements while preserving baseline DOM, co
     assert.equal(last.props.role, 'button');
     assert.equal(last.props['data-lyrics-seek-time'], props.seekTime);
   }
+});
+
+test('a break that moves the rows after it does not render their text again', () => {
+  const lines = ['First', '♪', 'Second'].map((text, lineNumber) =>
+    ({ lineNumber, text, syllables: [{ text }], interludeInfo: { isInterlude: text === '♪', durationMs: 6000 } }));
+  const readDisplay = createCompactLyricsDisplay(lines, new WeakMap());
+  const { render } = renderer(current);
+  const show = (activeLine) => {
+    const row = readDisplay(activeLine).rows.at(-1);
+    return [row, render({ line: row, mainText: row.text, isKara: true, seekTime: 9000 })];
+  };
+  const [during, before] = show(1);
+  const [after, next] = show(2);
+  assert.deepEqual([during.displayLineNumber, after.displayLineNumber], [2, 1]);
+  before.children.forEach((child, index) => assert.equal(next.children[index], child));
 });
 
 test('text, copy, annotations, settings, interludes and vocal rows invalidate only when needed', () => {
