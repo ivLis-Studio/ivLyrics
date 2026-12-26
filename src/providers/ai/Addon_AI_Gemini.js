@@ -109,7 +109,7 @@ export default function initializeGeminiAddon(services = createBuiltinAiProvider
         getAiRequest, getSetting, getApiKeys, getBaseUrl, getSelectedModel, getGenerationConfig, debug,
     });
     const { callGeminiAPIRaw, callGeminiAPIStream, callGeminiAPI } = createGeminiTransport({
-        getAiRequest, getApiKeys, getBaseUrl, getSelectedModel, getGenerationConfig, debug,
+        getAiRequest, getApiKeys, getBaseUrl, getSelectedModel, getGenerationConfig, debug, text: aiText,
         readRequestAttempts: () => getManager()?.getProviderRequestAttempts?.() ?? 3,
     });
 

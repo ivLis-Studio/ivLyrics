@@ -154,6 +154,7 @@ export function createSyncDataCreator({
 	const syncCreatorLrclibClient = createSyncCreatorLrclibClient({
 		getTransport: getLrclibTransport,
 		getLyricsSnapshot: uri => getLyricsService()?.getLyricsSnapshot?.(uri),
+		translate: key => I18n.t(key),
 	});
 
 	const showNoEditableSyncCreatorChars = () => Toast.error(I18n.t('settings.syncLockNoEditableChars') || 'Right-click an earlier character so there is something left to re-sync.');
@@ -213,6 +214,7 @@ export function createSyncDataCreator({
 		prepareSyncCreatorWorkSnapshot: (data) => prepareSyncCreatorWorkSnapshot(data),
 		getSyncCreatorStyleRangeSpeakerMeta: (range) => getSyncCreatorStyleRangeSpeakerMeta(range),
 		normalizeSyncCreatorKind: (kind) => normalizeSyncCreatorKind(kind),
+		translate: key => I18n.t(key),
 	});
 
 	const {
@@ -258,6 +260,7 @@ export function createSyncDataCreator({
 		normalizeSyncCreatorSpeaker, normalizeSyncCreatorKind, sanitizeSyncCreatorSpeakerColor,
 		sanitizeSyncCreatorSpeakerFallback, normalizeSyncCreatorStyleRanges,
 		resolveSyncCreatorParallelTemplateParts, projectSyncCreatorUnitLayout,
+		translate: key => I18n.t(key),
 	});
 
 	const {
@@ -1114,7 +1117,7 @@ export function createSyncDataCreator({
 					scoreContextRef.current.isrc = isrc;
 					scoreContextRef.current.accountId = Utils.getUserHash?.();
 					const tracker = ensureScoreTracker(data);
-					if (!tracker) throw new Error('Sync work could not be saved. Please try submitting again.');
+					if (!tracker) throw new Error(I18n.t('syncCreator.workSaveFailed'));
 					return tracker.submission(data);
 				},
 				getSyncService: readSyncCreatorSyncService,

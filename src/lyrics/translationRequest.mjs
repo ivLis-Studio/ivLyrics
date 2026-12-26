@@ -5,14 +5,14 @@ import { getTranslationEditContext } from "./translationEditProtection.mjs";
 export function createTranslationRequester({
   registerLegacySettings, getMemoryCacheKey, getGenerationOptions, readMemoryCache, writeMemoryCache,
   getNonSectionLyricsText, getLegacyNonSectionLyricsText, getTranslationCacheId, getCachedTranslationForText,
-  createTranslationLineMapper, canMakeCall, getRateLimitError, callProvider, shouldRequestPronunciationSlots, getCacheRevision,
+  createTranslationLineMapper, canMakeCall, getRateLimitError, callProvider, shouldRequestPronunciationSlots, getCacheRevision, translate,
 }) {
   return async function requestLyricsTranslation({ lyricsState, lyrics, mode, onProgress, session }) {
     registerLegacySettings();
     const wantSmartPhonetic = mode === "gemini_romaji";
     const targetField = wantSmartPhonetic ? "phonetic" : "translation";
     if (!Array.isArray(lyrics) || lyrics.length === 0) {
-      throw new Error("Gemini API key missing. Please add at least one key in Settings.");
+      throw new Error(translate("notifications.noLyricsLoaded"));
     }
     if (!session.isCurrentLyricsState(lyricsState)) return null;
 
@@ -119,12 +119,12 @@ export function createTranslationRequester({
         });
         if (!isCurrentRequest()) return null;
       }
-      if (!output) throw new Error("Empty result from Gemini.");
+      if (!output) throw new Error(translate("translator.noResult"));
 
       const lines = readTranslationResultLines(output, wantSmartPhonetic);
-      if (!lines) throw new Error("Invalid translation format received from Gemini.");
+      if (!lines) throw new Error(translate("translator.unreadableResult"));
       const mapped = mapResult(lines, splitVocalParts, isUserEditedTranslation(output));
-      if (!mapped) throw new Error("Failed to map streamed translation lines.");
+      if (!mapped) throw new Error(translate("translator.unreadableResult"));
       if (!isCurrentRequest()) return null;
       writeMemoryCache(cacheKey, mapped);
       loadingCompleted = true;

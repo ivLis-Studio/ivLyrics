@@ -118,8 +118,9 @@ async function importSyncCreatorFile(file, {
 	try {
 		const contents = await file.text();
 		if (!isCurrent()) return;
-		const data = JSON.parse(contents);
-		if (!Array.isArray(data.lines)) throw new Error('Invalid sync data format');
+		let data = null;
+		try { data = JSON.parse(contents); } catch { /* reported as an invalid file below */ }
+		if (!Array.isArray(data?.lines)) throw new Error(translate('syncCreator.invalidFile') || 'Invalid sync data format');
 
 		const prepared = await prepareSyncCreatorFileImport(data, {
 			lyricsText, currentSource, timing, prepareLrclibSource, isCurrent, signal,

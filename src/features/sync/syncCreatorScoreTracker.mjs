@@ -21,6 +21,9 @@ const REPAIRABLE_SNAPSHOT_ERROR = /^Invalid work snapshot: .+: (?:time goes back
 // This queue records editor actions, never decides points. Imported files and
 // recovered drafts contain no trusted evidence; only the server owns credit.
 export function createSyncCreatorScoreTracker(options) {
+  const message = (key, fallback) => options.translate?.(key) || fallback;
+  const accountChanged = () => new Error(message('syncCreator.accountChanged', 'Sync scoring account changed.'));
+  const saveFailed = () => new Error(message('syncCreator.workSaveFailed', 'Sync work could not be saved.'));
   const now = options.now || Date.now;
   const scope = `${options.accountId}:${options.isrc}:lrclib`;
   const codec = options.codec;
@@ -140,7 +143,7 @@ export function createSyncCreatorScoreTracker(options) {
     const rejected = sourceKey(next.syncData);
     const current = sourceKey(replacement);
     if (!current || current === rejected) return false;
-    if (!isAuthorized()) throw new Error('Sync scoring account changed.');
+    if (!isAuthorized()) throw accountChanged();
     const superseded = { eventId: eventId(), syncData: clone(replacement),
       action: next.action === 'start' ? 'start' : 'import', activeSeconds: 0 };
     state.queue = [superseded, ...state.queue.slice(1).filter(event => sourceKey(event.syncData) !== rejected)];
@@ -170,7 +173,7 @@ export function createSyncCreatorScoreTracker(options) {
             || equivalent(next.syncData, repaired)) return false;
           repaired = compact(repaired);
         } catch { return false; }
-        if (!isAuthorized()) throw new Error('Sync scoring account changed.');
+        if (!isAuthorized()) throw accountChanged();
         // Validation rejected this event before hashing or saving it. Repair
         // its own snapshot in place, without claiming unverified manual work.
         const replacement = { ...next, syncData: repaired,
@@ -198,7 +201,7 @@ export function createSyncCreatorScoreTracker(options) {
         }
         replacement = replacement || encodable(latest);
         if (!replacement) return false;
-        if (!isAuthorized()) throw new Error('Sync scoring account changed.');
+        if (!isAuthorized()) throw accountChanged();
         const superseded = { ...next, syncData: replacement,
           action: next.action === 'start' ? 'start' : 'import', activeSeconds: 0, snapshotRepaired: true };
         delete superseded.target;
@@ -211,7 +214,7 @@ export function createSyncCreatorScoreTracker(options) {
       // acknowledged events, then let the caller retry the current event.
       const resolveScoreConflict = async (next, error) => {
         if (error?.status !== 409) throw error;
-        const failure = new Error('다른 작업 상태와 충돌했습니다. 현재 초안은 보존됩니다. 다른 편집기를 닫고 이 작업을 다시 열어 주세요.');
+        const failure = new Error(message('syncCreator.workConflict', 'This work conflicts with a session open elsewhere.'));
         failure.status = 409;
         if (recoveredEvents.has(next.eventId)) {
           conflictError = failure;
@@ -256,7 +259,7 @@ export function createSyncCreatorScoreTracker(options) {
         await persist();
       };
       while (state.queue.length) {
-        if (!isAuthorized()) throw new Error('Sync scoring account changed.');
+        if (!isAuthorized()) throw accountChanged();
         const next = state.queue[0];
         const payload = next.request || {
           ...clone(next), isrc: options.isrc, provider: 'lrclib',
@@ -313,7 +316,7 @@ export function createSyncCreatorScoreTracker(options) {
           continue;
         }
         if (!result?.success || !result.sessionId || !Number.isInteger(result.sequence)) {
-          throw new Error(result?.error || 'Sync work could not be saved.');
+          throw result?.error ? new Error(result.error) : saveFailed();
         }
         if (next.action !== 'start' && (result.sessionId !== state.sessionId || result.sequence !== payload.sequence)) {
           throw new Error('Sync work acknowledgement did not match the queued edit.');
@@ -350,9 +353,9 @@ export function createSyncCreatorScoreTracker(options) {
         if (!supersedeUnverifiableSource(state.queue[0], rejectedWorkError, compact(syncData))) throw rejectedWorkError;
         rejectedWorkError = null;
       }
-      if (!enqueue('checkpoint', syncData)) throw new Error('Sync scoring account changed.');
+      if (!enqueue('checkpoint', syncData)) throw accountChanged();
       await flush();
-      if (state.queue.length || !state.sessionId) throw lastError || new Error('Sync work could not be saved.');
+      if (state.queue.length || !state.sessionId) throw lastError || saveFailed();
       return { workSessionId: state.sessionId, workSequence: state.sequence };
     },
     stop() {

@@ -243,7 +243,7 @@ export async function regeneratePageTranslation(page, target, {
       push();
       if (ownsMode("gemini_romaji") && phoneticSettled.status === "rejected") throw phoneticSettled.reason;
       if (ownsMode("gemini_ko") && translationSettled.status === "rejected") throw translationSettled.reason;
-      throw new Error("Failed to map one or more generated lyric fields.");
+      throw new Error(translate("translator.unreadableResult"));
     }
 
     page.lyricsSource(page.state, currentMode);

@@ -410,6 +410,7 @@ test("regeneration with another AI provider merges only protected rows, includin
         getPronunciationNotation: () => "translation",
         getPronunciationSlots: () => null,
         getApiTracker: () => null,
+        errorMessage: (_key, fallback) => fallback,
         debug() {},
     });
     const regenerate = (options = {}) => translator.callGemini({

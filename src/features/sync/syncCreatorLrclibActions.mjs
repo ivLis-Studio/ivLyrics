@@ -105,7 +105,7 @@ export function useSyncCreatorLrclibActions({
 	}) => {
 		const decoratedCandidate = buildLrclibIdCandidate(record, lrclibId, variant);
 		if (!decoratedCandidate || !getLrclibCandidateText(decoratedCandidate).trim()) {
-			throw new Error('No lyrics found');
+			throw new Error(i18n.t('syncCreator.noLyrics') || 'No lyrics found');
 		}
 
 		const syntheticResult = buildSyntheticLrclibResult(decoratedCandidate);
@@ -117,7 +117,7 @@ export function useSyncCreatorLrclibActions({
 		return syntheticResult;
 	}, [
 		applyLoadedLyricsResult,
-		buildLrclibIdCandidate,
+		buildLrclibIdCandidate, i18n,
 		isCurrentSyncCreatorSourceChange,
 		mirrorLoadedLrclibId, selectLrclibCandidate, setSelectedLrclibSourceValue,
 	]);
@@ -144,7 +144,7 @@ export function useSyncCreatorLrclibActions({
 			const candidate = await getLrclibRecord(lrclibId, getSourceSignal(sourceChangeRequestId));
 			if (!isCurrentSyncCreatorSourceChange(sourceChangeRequestId)) return;
 			if (!candidate || (!candidate.syncedLyrics && !candidate.plainLyrics)) {
-				throw new Error('No lyrics found');
+				throw new Error(i18n.t('syncCreator.noLyrics') || 'No lyrics found');
 			}
 
 			// The timed and plain texts of one entry can differ. Show the one an
@@ -162,7 +162,10 @@ export function useSyncCreatorLrclibActions({
 			if (!isCurrentSyncCreatorSourceChange(sourceChangeRequestId)) return;
 			logger.error('[SyncDataCreator] Failed to load LRCLIB ID:', e);
 			setError(i18n.t('syncCreator.lrclibIdLoadError') || 'Failed to load lyrics from LRCLIB ID.');
-			toast.error((i18n.t('syncCreator.lrclibIdLoadError') || 'Failed to load lyrics from LRCLIB ID.') + ': ' + e.message);
+			const reason = /failed to fetch|network request failed|networkerror|load failed/i.test(e.message)
+				? i18n.t('utils.networkError') || e.message
+				: e.message;
+			toast.error((i18n.t('syncCreator.lrclibIdLoadError') || 'Failed to load lyrics from LRCLIB ID.') + ': ' + reason);
 		} finally {
 			if (isCurrentSyncCreatorSourceChange(sourceChangeRequestId)) {
 				setIsLoading(false);

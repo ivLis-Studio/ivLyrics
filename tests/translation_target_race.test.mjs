@@ -893,7 +893,7 @@ test("foreground malformed input rejects without changing in-flight state", asyn
   const active = Promise.resolve("active");
   h.app._inflightGemini.set(h.key(), active);
   for (const lyrics of [null, undefined, {}, [], "bad"]) {
-    await assert.rejects(h.app.getGeminiTranslation(h.app.state, lyrics, "gemini_ko"), /Gemini API key missing/);
+    await assert.rejects(h.app.getGeminiTranslation(h.app.state, lyrics, "gemini_ko"), /notifications\.noLyricsLoaded/);
     assert.strictEqual(h.app._inflightGemini.get(h.key()), active);
     assert.equal(h.app._inflightGemini.size, 1);
   }

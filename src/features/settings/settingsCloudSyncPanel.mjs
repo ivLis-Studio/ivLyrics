@@ -20,7 +20,7 @@ export function createSettingsCloudSyncPanel({
 
   return function ConfigCloudSync() {
     const [actions] = useState(() => createSettingsCloudSyncActions({
-      text: getCloudSyncText, format: formatCloudSyncText, account, confirm, notifyError,
+      text: getCloudSyncText, format: formatCloudSyncText, translate, account, confirm, notifyError,
       exportConfig, importConfig, reloadSettings, listenForAccountChange, isClosing,
     }));
     const [{ cloud, busyAction, message, messageType }, setState] = useState(actions.getSnapshot);

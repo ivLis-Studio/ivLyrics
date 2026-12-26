@@ -544,10 +544,10 @@ test('divergent server work leaves the queue intact and stops repeated backgroun
       throw Object.assign(new Error('stale'), { status: 409 });
     } });
   fixtureValue.tracker.enqueue('import', snapshot(50));
-  await assert.rejects(fixtureValue.tracker.flush(), /현재 초안은 보존/);
+  await assert.rejects(fixtureValue.tracker.flush(), /conflicts with a session open elsewhere/);
   const count = fixtureValue.sent.length;
   fixtureValue.tracker.heartbeat();
-  await assert.rejects(fixtureValue.tracker.submission(snapshot(50)), /현재 초안은 보존/);
+  await assert.rejects(fixtureValue.tracker.submission(snapshot(50)), /conflicts with a session open elsewhere/);
   assert.equal(fixtureValue.sent.length, count);
   assert.equal(fixtureValue.tracker.__test.getState().queue[0].action, 'import');
   assert.equal(fixtureValue.tracker.__test.getState().queue.length, 1);
@@ -577,7 +577,7 @@ test('same contents with a different event ID cannot silently discard pending ma
       if (event.action === 'resume') return { success: true, sessionId: 'server-session', sequence: 3, syncData: after, lastEventId: 'different-record-event', sameSession: true };
       throw Object.assign(new Error('stale'), { status: 409 });
     } });
-  await assert.rejects(fixtureValue.tracker.flush(), /현재 초안은 보존/);
+  await assert.rejects(fixtureValue.tracker.flush(), /conflicts with a session open elsewhere/);
   assert.equal(fixtureValue.tracker.__test.getState().queue[0].eventId, 'my-record-event');
   fixtureValue.tracker.stop();
 });
@@ -590,7 +590,7 @@ test('an unrelated repeated 409 stops after one resume instead of looping foreve
       throw Object.assign(new Error('conflict'), { status: 409 });
     } });
   fixtureValue.tracker.enqueue('import', snapshot(50));
-  await assert.rejects(fixtureValue.tracker.flush(), /현재 초안은 보존/);
+  await assert.rejects(fixtureValue.tracker.flush(), /conflicts with a session open elsewhere/);
   assert.deepEqual(fixtureValue.sent.map(event => event.action), ['import', 'resume', 'import']);
   fixtureValue.tracker.stop();
 });

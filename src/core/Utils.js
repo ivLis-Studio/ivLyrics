@@ -423,6 +423,7 @@ export function createPageUtils({
       readLocalStorage: () => window.localStorage,
       getCrypto: () => window.crypto,
       request: (...args) => fetch(...args),
+      translate: (key) => I18n.t(key),
     }),
     ...createCreatorProfileClient({
       readLocalStorage: () => window.localStorage,

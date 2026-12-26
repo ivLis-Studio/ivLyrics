@@ -32,6 +32,7 @@ export function createTranslator({
     const noProviderError = () => new Error(errorMessage(
         "translator.noProviderConfigured", "AI 제공자가 설정되지 않았습니다. 설정에서 AI 제공자를 선택해주세요."
     ));
+    const noTrackError = () => new Error(errorMessage("messages.noTrackInfo", "No track ID available"));
     const currentTrackId = trackId => trackId || getActiveTranslationCacheId();
 
     return class Translator extends LocalLanguageConverter {
@@ -132,7 +133,7 @@ export function createTranslator({
             if (!normalizedLines.some(line => line.text.trim())) return { annotations: [], provider: null };
 
             const id = currentTrackId(trackId);
-            if (!id) throw new Error('No track ID available');
+            if (!id) throw noTrackError();
             const manager = getAIManager();
             if (!manager) throw noProviderError();
             const targetLang = getTargetLanguage();
@@ -179,9 +180,9 @@ export function createTranslator({
             pronunciationSlots = false,
             editContext,
         }) {
-            if (!text?.trim()) throw new Error("No text provided for translation");
+            if (!text?.trim()) throw new Error(errorMessage("notifications.noLyricsLoaded", "No text provided for translation"));
             const id = currentTrackId(trackId);
-            if (!id) throw new Error("No track ID available");
+            if (!id) throw noTrackError();
 
             const lang = getTargetLanguage();
             const managerAtStart = getAIManager();
@@ -298,7 +299,7 @@ export function createTranslator({
                     if (!isCurrent()) return null;
                     if (hasEdits) {
                         if (coversTranslationRows(aligned, edits)) return withEdits(result, aligned);
-                        if (ignoreCache) throw new Error("Incomplete lyric regeneration");
+                        if (ignoreCache) throw new Error(errorMessage("translator.unreadableResult", "Incomplete lyric regeneration"));
                         return withEdits(fallbackRecord, fallbackLines);
                     }
                     if (wantSmartPhonetic && hasValidTranslationLines(result, text, wantSmartPhonetic)) {

@@ -81,7 +81,7 @@ export function createSyncCreatorOverlay({ react, host, document, readReactDom, 
       const SyncCreator = getEditor();
       if (!SyncCreator) {
         console.error("[OptionsMenu] SyncDataCreator component not found");
-        notifyError("SyncDataCreator not available");
+        notifyError(translate("syncCreator.editorUnavailable"));
         closeModal();
         return;
       }

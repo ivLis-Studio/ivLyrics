@@ -6,7 +6,7 @@ export function createPageTraditionalConversion({
   let translator;
 
   async function request(lyricsState, lyrics, language, displayMode) {
-    if (!Array.isArray(lyrics)) throw new Error("Invalid lyrics format for conversion.");
+    if (!Array.isArray(lyrics)) throw new Error(translate("notifications.noLyricsLoaded"));
 
     const cacheKey = `${lyricsState.uri}:trad:${language}:${displayMode}:${getRendererCacheVersion(lyricsState)}`;
     const cached = cache.get(cacheKey);
@@ -19,7 +19,7 @@ export function createPageTraditionalConversion({
     let completed = false;
     const pending = convertLyrics(language, lyrics, displayMode)
       .then((converted) => {
-        if (converted == null) throw new Error("Empty result from conversion.");
+        if (converted == null) throw new Error(translate("translator.noResult"));
         if (inflight.get(cacheKey) === pending) cache.set(cacheKey, converted);
         completed = true;
         return converted;
@@ -170,7 +170,7 @@ export function createPageTraditionalConversion({
       notifySuccess(translate("notifications.conversionCompleted"));
       return res;
     } catch (error) {
-      notifyError(`${translate("notifications.conversionFailed")}: ${error.message || "Unknown error"}`
+      notifyError(`${translate("notifications.conversionFailed")}: ${error.message || translate("utils.unknownError")}`
       );
     }
   }

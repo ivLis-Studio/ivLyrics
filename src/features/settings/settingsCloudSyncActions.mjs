@@ -3,7 +3,7 @@ import { accountSessionChangedError } from "../account/discordAccountSession.mjs
 const emptyCloud = { loading: false, exists: false, revision: 0, updatedAt: null };
 
 export function createSettingsCloudSyncActions({
-  text, format, account, confirm, notifyError, exportConfig, importConfig,
+  text, format, translate, account, confirm, notifyError, exportConfig, importConfig,
   reloadSettings, listenForAccountChange, isClosing,
 }) {
   const monthlyRequired = () => text("monthlyRequired", "Cloud sync is available to Monthly Supporters only.");
@@ -30,7 +30,7 @@ export function createSettingsCloudSyncActions({
       default:
         if (error?.status === 401) return text("loginRequired", "Sign in with Discord to use cloud sync.");
         return format("failed", "Cloud sync failed: {error}", {
-          error: error?.message || String(error || "Unknown error"),
+          error: error?.message || String(error || translate("utils.unknownError")),
         });
     }
   };

@@ -187,7 +187,7 @@ export default function initializeGroqAddon(services = createBuiltinAiProviderSe
     // ============================================
 
     const chatCompletions = createChatCompletionsClient({
-        provider: 'Groq', rejectionCode: 'GROQ_RESPONSE_REJECTED',
+        provider: 'Groq', text: aiText, rejectionCode: 'GROQ_RESPONSE_REJECTED',
         endpoint: `${BASE_URL}/chat/completions`, getAiRequest, debug,
     });
 

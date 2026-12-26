@@ -93,7 +93,7 @@ export function createSyncCreatorVocalLayout({
 	getCodec, getSyncCreatorWordRanges, editingVersion,
 	normalizeSyncCreatorSpeaker, normalizeSyncCreatorKind, sanitizeSyncCreatorSpeakerColor,
 	sanitizeSyncCreatorSpeakerFallback, normalizeSyncCreatorStyleRanges,
-	resolveSyncCreatorParallelTemplateParts, projectSyncCreatorUnitLayout,
+	resolveSyncCreatorParallelTemplateParts, projectSyncCreatorUnitLayout, translate,
 }) {
 	const sanitizeSpeakerInPlace = (target) => {
 		const sourceSpeaker = target.speaker;
@@ -182,7 +182,7 @@ export function createSyncCreatorVocalLayout({
 	const compactSyncCreatorSyncData = (data, fullTextChars = null, locale = undefined) => {
 		if (!data || !Array.isArray(data.lines)) return data;
 		const codec = getCodec();
-		if (!codec) throw new Error('Sync v6 codec is unavailable. Please update ivLyrics.');
+		if (!codec) throw new Error(translate?.('syncCreator.codecUnavailable') || 'Sync v6 codec is unavailable. Please update ivLyrics.');
 		return codec.encode(data, {
 			chars: Array.isArray(fullTextChars) ? fullTextChars : [],
 			wordRanges: chars => getSyncCreatorWordRanges(chars, locale)

@@ -7,6 +7,7 @@
  */
 
 import { createPromptedAiCapabilities, requireResearchPrompt } from "./promptedAiCapabilities.mjs";
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
 import { throwIfAiRequestAborted } from "./aiRequestCancellation.mjs";
 import { requestWithAiKeys } from "./aiKeyRotation.mjs";
 import { createResearchStreamCallbacks } from "./researchStreamCallbacks.mjs";
@@ -371,9 +372,7 @@ export default function initializePerplexityAddon(services = createBuiltinAiProv
     async function requestPerplexity(prompt, { attempts, transformResult, signal, stream, timeoutMs, webSearch = false }) {
         const apiKeys = getApiKeys();
         if (apiKeys.length === 0) {
-            throw new Error(stream
-                ? '[Perplexity] API key is required.'
-                : '[Perplexity] API key is required. Please configure your API key in settings.');
+            throw createAiConfigurationError('Perplexity', 'apiKeyRequired', aiText);
         }
 
         return requestWithAiKeys({
