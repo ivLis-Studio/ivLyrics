@@ -701,6 +701,12 @@ body.${activeBodyClass} [data-testid="lyrics-npv-section"] {
 .ivlyrics-panel-line:not(.active) .lyrics-break-icon, .ivlyrics-panel-line:not(.active) .lyrics-break-icon *, .ivlyrics-panel-line:not(.active) .lyrics-break-icon::before, .ivlyrics-panel-line:not(.active) .lyrics-break-icon::after, .ivlyrics-panel-line:not(.active) .lyrics-break-icon *::before, .ivlyrics-panel-line:not(.active) .lyrics-break-icon *::after { animation-play-state: paused !important; }
 .ivlyrics-panel-lyrics-section.playback-paused .lyrics-break-icon, .ivlyrics-panel-lyrics-section.playback-paused .lyrics-break-icon *, .ivlyrics-panel-lyrics-section.playback-paused .lyrics-break-icon::before, .ivlyrics-panel-lyrics-section.playback-paused .lyrics-break-icon::after, .ivlyrics-panel-lyrics-section.playback-paused .lyrics-break-icon *::before, .ivlyrics-panel-lyrics-section.playback-paused .lyrics-break-icon *::after { animation-play-state: paused !important; }
 
+.ivlyrics-panel-line-text,
+.ivlyrics-panel-line-phonetic,
+.ivlyrics-panel-line-translation {
+  unicode-bidi: plaintext !important;
+}
+
 .ivlyrics-panel-line-phonetic {
   display: -webkit-box !important;
   -webkit-line-clamp: 1 !important;

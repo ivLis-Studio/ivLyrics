@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPanelLyricsStyles } from "#ivlyrics/lyrics/panelLyricsStyles.mjs";
+import { readPcStylesheet } from "../.github/scripts/pc_stylesheet.mjs";
 
 function render(settings = {}) {
 	const nodes = [], inline = {};
@@ -37,4 +38,13 @@ test("ordinary font lists and sizes reach the stylesheet unchanged", () => {
 	assert.ok(css.includes(`--ivlyrics-panel-original-font: ${font}, 'Pretendard Variable', Pretendard,`));
 	assert.ok(css.includes("--ivlyrics-panel-original-size: 31px;"));
 	assert.match(css, /--ivlyrics-panel-original-outline-shadow: [^;]*rgba\(1, 2, 3, 0\.5\)/);
+});
+
+test("each line of a lyric finds its own base direction, so punctuation ends it", () => {
+	const plaintext = (css, selector) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, selectors, body]) =>
+		selectors.split(",").some(name => name.trim() === selector) && /unicode-bidi:\s*plaintext/.test(body));
+	const panel = render().css;
+	for (const kind of ["text", "phonetic", "translation"]) assert.ok(plaintext(panel, ".ivlyrics-panel-line-" + kind), kind);
+	const page = readPcStylesheet().replace(/\/\*[\s\S]*?\*\//g, "");
+	for (const kind of ["phonetic", "translation"]) assert.ok(plaintext(page, ".lyrics-lyricsContainer-LyricsLine-" + kind), kind);
 });

@@ -623,6 +623,13 @@ body.ivlyrics-page-active .main-topBar-container {
   padding-inline: var(--lyrics-side-margin, 0px);
 }
 
+/* Pronunciation and translation can run in the other direction than the lyric
+   above them. Each finds its own base direction, so punctuation stays at the end. */
+.lyrics-lyricsContainer-LyricsLine-phonetic,
+.lyrics-lyricsContainer-LyricsLine-translation {
+  unicode-bidi: plaintext;
+}
+
 /* Optional blur behind the lyric column (Settings > Appearance). The layer is
    mounted in every lyrics page but only drawn with the enabled class. Its mask
    follows the lyric alignment and side margin, so only the area around the
