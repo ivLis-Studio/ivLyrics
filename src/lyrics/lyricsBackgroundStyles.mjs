@@ -20,9 +20,12 @@ export function createLyricsBackgroundStyles({ getVisualSettings, isColorLight, 
     isSyncCreatorActive,
     isFADMode,
     effectiveBackgroundMode,
+    shouldUseVideoBackground,
     colors,
     baseLyricsStyleVariables,
   }) => {
+    // The video covers these colours, so a light one needs no dark text there.
+    const needsDarkText = (color) => !shouldUseVideoBackground && isColorLight(color);
     if (isSyncCreatorActive) {
       return {
         "--lyrics-color-active": "var(--spice-text, #ffffff)",
@@ -38,7 +41,7 @@ export function createLyricsBackgroundStyles({ getVisualSettings, isColorLight, 
       return {};
     }
     if (effectiveBackgroundMode === "colorful" && colors.background) {
-      const isLight = isColorLight(colors.background);
+      const isLight = needsDarkText(colors.background);
       return {
         "--lyrics-color-active": isLight ? "black" : "white",
         "--lyrics-color-inactive": isLight
@@ -52,9 +55,7 @@ export function createLyricsBackgroundStyles({ getVisualSettings, isColorLight, 
       };
     }
     if (effectiveBackgroundMode === "solid-background") {
-      const isLight = isColorLight(
-        getVisualSettings()["solid-background-color"]
-      );
+      const isLight = needsDarkText(getVisualSettings()["solid-background-color"]);
       return {
         "--lyrics-color-active": isLight ? "black" : "white",
         "--lyrics-color-inactive": isLight

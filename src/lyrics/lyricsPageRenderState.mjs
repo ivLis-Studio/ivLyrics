@@ -36,7 +36,7 @@ export const resolveFadLyricsContainer = (document, domCache) => {
 };
 
 export function getLyricsPageRenderStyles({
-  visual, state, isSyncCreatorActive, isFADMode, effectiveBackgroundMode,
+  visual, state, isSyncCreatorActive, isFADMode, effectiveBackgroundMode, shouldUseVideoBackground,
   computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle, shouldReduceMotion,
 }) {
   const baseLyricsStyleVariables = {
@@ -53,6 +53,7 @@ export function getLyricsPageRenderStyles({
     isSyncCreatorActive,
     isFADMode,
     effectiveBackgroundMode,
+    shouldUseVideoBackground,
     colors: state.colors,
     baseLyricsStyleVariables,
   });

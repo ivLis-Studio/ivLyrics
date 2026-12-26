@@ -55,8 +55,27 @@ export function renderLyricsPage(page, {
   const isSyncCreatorActive =
     page.state.isSyncCreatorActive === true && isSyncCreatorOverlayPresent;
   const effectiveBackgroundMode = page.getEffectiveBackgroundMode(page.state.trackBackgroundOverride);
+  const fullscreenPresentation = page.state.isFullscreen
+    ? normalizeFullscreenPresentation(
+      page.state.fullscreenPresentation
+    )
+    : "standard";
+  // Motion lyrics fly over the same unblurred video as the video stage, unless
+  // the user chose the track background for them (no video found, YouTube
+  // blocked or age-restricted, or simply the cover they prefer).
+  const motionUsesTrackBackground = fullscreenPresentation === "motion"
+    && visual["fullscreen-motion-background"] === "track";
+  const isVideoStagePresentation =
+    fullscreenPresentation === "video" || (fullscreenPresentation === "motion" && !motionUsesTrackBackground);
+  const shouldUseVideoBackground =
+    !isSyncCreatorActive &&
+    !isFADMode &&
+    (
+      effectiveBackgroundMode === "video-background" ||
+      isVideoStagePresentation
+    );
   const { styleVariables: pageStyleVariables, backgroundStyle, vinylTrackAccent } = getLyricsPageRenderStyles({
-    visual, state: page.state, isSyncCreatorActive, isFADMode, effectiveBackgroundMode,
+    visual, state: page.state, isSyncCreatorActive, isFADMode, effectiveBackgroundMode, shouldUseVideoBackground,
     computeBaseLyricsStyleVariables, computeLyricsBackgroundStyle,
     shouldReduceMotion: () => page.shouldReduceMotion(),
   });
@@ -81,11 +100,6 @@ export function renderLyricsPage(page, {
   const { syncCreatorPlainPage, lineCounterOverlay } = renderLyricsBehindSyncCreator({
     react, page, translate, isSyncCreatorActive, syncCreatorPlainLyrics,
   });
-  const fullscreenPresentation = page.state.isFullscreen
-    ? normalizeFullscreenPresentation(
-      page.state.fullscreenPresentation
-    )
-    : "standard";
   const isFocusedFullscreenPresentation = isFocusedLyricsPresentation(fullscreenPresentation);
   const activeLyricsPage = syncCreatorPlainPage || renderLyricsPageRows({
     react, page, LyricsPageRenderer, MarketplacePage, isFocusedFullscreenPresentation, mode, isSyncCreatorActive,
@@ -122,20 +136,6 @@ export function renderLyricsPage(page, {
   const currentTrackInfo = page.getCurrentPlayerTrackInfo();
   const renderTrackUri = currentTrackInfo?.uri || page.currentTrackUri || page.state.uri || "";
   const isLocalTrack = !!renderTrackUri && !extractTrackId(renderTrackUri);
-  // Motion lyrics fly over the same unblurred video as the video stage, unless
-  // the user chose the track background for them (no video found, YouTube
-  // blocked or age-restricted, or simply the cover they prefer).
-  const motionUsesTrackBackground = fullscreenPresentation === "motion"
-    && visual["fullscreen-motion-background"] === "track";
-  const isVideoStagePresentation =
-    fullscreenPresentation === "video" || (fullscreenPresentation === "motion" && !motionUsesTrackBackground);
-  const shouldUseVideoBackground =
-    !isSyncCreatorActive &&
-    !isFADMode &&
-    (
-      effectiveBackgroundMode === "video-background" ||
-      isVideoStagePresentation
-    );
   const shouldRenderStaticBackground = !shouldUseVideoBackground;
   const styleVariables = isSyncCreatorActive || isFADMode ? pageStyleVariables : {
     ...pageStyleVariables,
