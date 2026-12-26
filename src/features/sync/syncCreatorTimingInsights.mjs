@@ -27,6 +27,8 @@ const SYNC_LOOP_TAIL_MS = 400;
 const SYNC_LOOP_MIN_MS = 300;
 const SYNC_LOOP_POLL_MS = 30;
 const SYNC_LOOP_SEEK_COOLDOWN_MS = 250;
+// The editor keeps its song by rewinding it during the last 250 ms, so a loop up to the end must restart before that.
+const SYNC_LOOP_TRACK_END_MARGIN_MS = 350;
 const SYNC_INSIGHT_WARN = '#f5a524';
 const SYNC_INSIGHT_SEVERITY_RANK = { error: 0, warn: 1, info: 2 };
 const syncInsightText = (i18n, key, fallback, values) => {
@@ -41,7 +43,8 @@ const syncInsightText = (i18n, key, fallback, values) => {
 const formatSyncInsightMs = (sec) => `${Math.round(sec * 1000)}ms`;
 const formatSyncInsightSec = (sec) => `${sec.toFixed(2)}s`;
 const formatSyncLoopTime = (ms) => {
-	const total = Math.max(0, ms) / 1000;
+	// Rounded first, so 59.96 s reads 1:00.0 and not 0:60.0.
+	const total = Math.round(Math.max(0, ms) / 100) / 10;
 	const minutes = Math.floor(total / 60);
 	return `${minutes}:${(total - minutes * 60).toFixed(1).padStart(4, '0')}`;
 };
@@ -589,6 +592,7 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 	const duration = Number(durationMs) > 0 ? Number(durationMs) : 0;
 	const percent = (value) => duration > 0 ? Math.max(0, Math.min(100, value / duration * 100)) : 0;
 	const startDrag = (edge) => (event) => {
+		if (event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const rect = wrapperRef.current?.getBoundingClientRect?.();
@@ -752,7 +756,7 @@ function useSyncCreatorTimingInsights({
 	const model = useMemo(() => buildSyncInsightModel(syncData, lyricDocument), [syncData, lyricDocument]);
 	const issues = useMemo(
 		() => collectSyncHealthIssues(model, lyricDocument, findMergedOwnerLineIndex, i18n),
-		[model, lyricDocument, findMergedOwnerLineIndex]
+		[model, lyricDocument, findMergedOwnerLineIndex, i18n]
 	);
 	const ownerLineIndex = resolveSyncInsightOwnerLine(currentLineIndex, findMergedOwnerLineIndex);
 	const pronunciationSource = pronunciation?.show ? pronunciation.characterPronunciations : null;
@@ -767,6 +771,7 @@ function useSyncCreatorTimingInsights({
 		[model, ownerLineIndex, activeParallelPartId, playbackTimeline, readings, viewParts]
 	);
 	const [loopEnabled, setLoopEnabled] = useState(false);
+	// followed: preview scrolled this window along with playback, so it is not a range the user chose to loop.
 	const [manualLoop, setManualLoop] = useState(null);
 	// While previewing with the loop on, playback-follow must not drag the loop to the pre-roll line.
 	const frozenLoopLineRef = useRef(ownerLineIndex);
@@ -800,7 +805,7 @@ function useSyncCreatorTimingInsights({
 			const targetStart = Math.max(0, Math.min(Number.isFinite(limit) ? Math.max(0, limit - currentSpan) : Infinity, anchorMs - leadIn));
 			const nextRange = { start: Math.round(targetStart), end: Math.round(Math.min(limit, targetStart + currentSpan)) };
 			rangeRef.current = nextRange;
-			return { lineIndex: loopLineIndex, trackUri, range: nextRange };
+			return { lineIndex: loopLineIndex, trackUri, range: nextRange, followed: true };
 		});
 	}, [mode, loopEnabled, loopLineIndex, model, autoRange, durationMs, trackUri]);
 	useEffect(() => {
@@ -819,8 +824,9 @@ function useSyncCreatorTimingInsights({
 				const maxStart = Number.isFinite(limit) ? Math.max(0, limit - span) : Infinity;
 				const nextStart = Math.max(0, Math.min(maxStart, position - leadIn));
 				const nextRange = { start: Math.round(nextStart), end: Math.round(Math.min(limit, nextStart + span)) };
+				if (nextRange.start === range.start && nextRange.end === range.end) return;
 				rangeRef.current = nextRange;
-				setManualLoop({ lineIndex: loopLineIndex, trackUri, range: nextRange });
+				setManualLoop({ lineIndex: loopLineIndex, trackUri, range: nextRange, followed: true });
 			}
 		}, 100);
 		return () => clearInterval(timer);
@@ -839,19 +845,26 @@ function useSyncCreatorTimingInsights({
 			if (performance.now() - lastSeekAtRef.current < SYNC_LOOP_SEEK_COOLDOWN_MS) return;
 			const position = readSyncCreatorPosition(player.getProgress?.());
 			if (position === null) return;
-			if (position >= range.end || position < range.start - 2000) seekPlayer(player, range.start);
+			const trackEnd = Number(durationMs) > 0 ? Number(durationMs) - SYNC_LOOP_TRACK_END_MARGIN_MS : Infinity;
+			const end = trackEnd > range.start ? Math.min(range.end, trackEnd) : range.end;
+			if (position >= end || position < range.start - 2000) seekPlayer(player, range.start);
 		}, SYNC_LOOP_POLL_MS);
 		return () => clearInterval(timer);
-	}, [loopActive, getPlayer, seekPlayer]);
+	}, [loopActive, getPlayer, seekPlayer, durationMs]);
 	const toggleLoop = useCallback(() => {
 		const next = !loopEnabled;
-		const range = rangeRef.current;
+		const followed = next && manualLoop?.followed && Boolean(autoRange);
+		const range = followed ? autoRange : rangeRef.current;
 		if (next && !range) return;
+		if (followed) {
+			rangeRef.current = autoRange;
+			setManualLoop(null);
+		}
 		setLoopEnabled(next);
 		const player = getPlayer();
 		const position = readSyncCreatorPosition(player?.getProgress?.());
 		if (next && range && mode !== 'record' && position !== null && (position < range.start || position >= range.end)) seekPlayer(player, range.start);
-	}, [loopEnabled, getPlayer, mode, seekPlayer]);
+	}, [loopEnabled, manualLoop, autoRange, getPlayer, mode, seekPlayer]);
 	const setLoopRange = useCallback((startMs, endMs) => {
 		const limit = Number(durationMs) > 0 ? Number(durationMs) : Infinity;
 		const start = Math.max(0, Math.min(limit - SYNC_LOOP_MIN_MS, Math.round(startMs)));
@@ -1048,6 +1061,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		else onShiftBlock?.(sourceBlocks[index], delta, targetKey);
 	};
 	const startDrag = (kind, index) => (event) => {
+		if (event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const rect = containerRef.current?.getBoundingClientRect?.();
