@@ -154,3 +154,16 @@ test("unmuting picks half when no volume is known", () => {
     button("unmute").props.onClick();
     assert.deepEqual(calls(), [50]);
 });
+
+test("the shuffle button follows a change made elsewhere", () => {
+    const { button, wait, player } = mountControls();
+    const active = () => button("shuffle").props.className.split(" ").includes("active");
+    assert.equal(active(), false);
+    player.shuffle = true;
+    wait(500);
+    assert.equal(active(), true);
+    button("shuffle").props.onClick();
+    assert.equal(player.shuffle, false, "the first click already switches it off");
+    wait(500);
+    assert.equal(active(), false);
+});

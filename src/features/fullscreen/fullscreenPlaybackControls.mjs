@@ -85,11 +85,12 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
             updateVolume();
             setIsVolumeChanging(false);
 
-            // Spotify can change repeat outside this component (including the
-            // temporary Research playback guard), so keep both controls in sync.
+            // Shuffle and repeat also change outside this component (Spotify's own
+            // bar, another device, the temporary Research playback guard).
             const controlStateCheckInterval = 500;
             const controlStateIntervalId = timers.setInterval(() => {
                 updateVolume();
+                updateShuffle();
                 updateRepeat();
                 trackLibrary.syncTrack();
             }, controlStateCheckInterval);
