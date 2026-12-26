@@ -35,6 +35,9 @@ export function watchVideoBackgroundPlayback({
     let active = true;
     let reportedPlaying;
     let suspended = false;
+    // YouTube reports no duration while a load is running. It is still the
+    // same video, so a looping background keeps its last known length.
+    let videoDuration = 0;
 
     function reportPlaying(playing) {
         if (reportedPlaying === playing) return;
@@ -83,8 +86,9 @@ export function watchVideoBackgroundPlayback({
                     lastCaptionDisableRef.current = time;
                     disableYouTubeCaptions(player);
                 }
+                videoDuration = Number(player.getDuration?.()) || videoDuration;
                 syncYouTubePlayerTimeline({
-                    player, targetVideoTime: wrapVideoSyncTime(syncState.targetVideoTime, player.getDuration?.()),
+                    player, targetVideoTime: wrapVideoSyncTime(syncState.targetVideoTime, videoDuration), durationSeconds: videoDuration,
                     shouldHoldAtStart: syncState.shouldHoldAtStart, shouldPlay: isPlaying,
                     holdState, driftState: getVideoDriftState(), forceSeek, now: time,
                 });

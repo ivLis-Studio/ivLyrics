@@ -12,6 +12,7 @@ export function createYouTubeBackgroundTimeline({ isYouTubeAdPlaying }) {
         holdState,
         forceSeek = false,
         driftState = null,
+        durationSeconds = Number(player?.getDuration?.()) || 0,
         now = Date.now(),
     }) => {
         if (!player || !holdState) return;
@@ -80,9 +81,9 @@ export function createYouTubeBackgroundTimeline({ isYouTubeAdPlaying }) {
                     // than the drift, and every such reload lags a little again.
                     allowSoftSeek: false,
                     reloadsOnSeek: true,
-                    durationSeconds: Number(player.getDuration?.()) || 0,
+                    durationSeconds,
                 });
-                if (correction.type === "seek") player.seekTo(wrapVideoSyncTime(correction.time, player.getDuration?.()), true);
+                if (correction.type === "seek") player.seekTo(wrapVideoSyncTime(correction.time, durationSeconds), true);
             }
         } else if (
             forceSeek || wasHoldingAtStart ||
