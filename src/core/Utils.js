@@ -34,7 +34,7 @@ const HAN_CHARACTER_REGEX = /\p{Script=Han}/u;
 
 export function createPageUtils({
   host: window, document, localStorage, spicetify: Spicetify, config: CONFIG,
-  i18n: I18n, storage: StorageManager, trackSyncStore: TrackSyncDB,
+  i18n: I18n, storage: StorageManager, trackSyncStore: TrackSyncDB, onCommunityVideosChanged,
 }) {
   window.ivLyricsTextComparison = sharedLyricsTextComparison;
 
@@ -446,6 +446,7 @@ export function createPageUtils({
       shouldHideDisliked: () => CONFIG?.visual?.["community-video-hide-disliked"] !== false,
       request: (...args) => fetch(...args),
       logDebug: createRuntimeDebugLogger(window),
+      onVideosChanged: onCommunityVideosChanged,
     }),
 
     /**

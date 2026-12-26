@@ -3,7 +3,7 @@ import { normalizeVideoSkipSegments } from "./communityVideoTimeline.mjs";
 
 export function createCommunityVideoService({
     extractTrackId, readSpotifyData, readSyncData, getUserHash, getApiHeaders,
-    requireDiscordAuth, translate, shouldHideDisliked, request, logDebug,
+    requireDiscordAuth, translate, shouldHideDisliked, request, logDebug, onVideosChanged = () => {},
 }) {
     const lastRandomVideoByTrack = new LRUCache(200);
 
@@ -216,6 +216,7 @@ export function createCommunityVideoService({
           }
 
           logDebug(`[ivLyrics] Community video submitted: ${videoId}`);
+          onVideosChanged();
           return data;
         } catch (error) {
           console.error("[ivLyrics] Failed to submit community video:", error);
@@ -246,6 +247,7 @@ export function createCommunityVideoService({
 
           if (data.success) {
             logDebug(`[ivLyrics] Community vote submitted: ${voteType > 0 ? '👍' : voteType < 0 ? '👎' : '취소'}`);
+            onVideosChanged();
             return data;
           }
           return null;
@@ -281,6 +283,7 @@ export function createCommunityVideoService({
 
           if (data.success) {
             logDebug(`[ivLyrics] Community video deleted: ${videoEntryId}`);
+            onVideosChanged();
             return data;
           }
           return null;

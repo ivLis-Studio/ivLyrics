@@ -727,6 +727,58 @@ test("playback ignores a placeholder returned by the video lookup server", async
     assert.deepEqual(lookup.errors, ["videoBackground.notFound"]);
 });
 
+test("a song without a video is looked up once for preloading and its next plays", async () => {
+    let time = 1_000;
+    let answer = { status: 404, body: { success: false, error: "No YouTube results found" } };
+    const requests = [];
+    const fetchVideoLookup = createYouTubeVideoLookup(async url => {
+        requests.push(url);
+        const { status, body, headers } = answer;
+        return { ok: status === 200, status, headers: new Headers(headers), json: async () => body };
+    }, { now: () => time });
+    const makeLookupRequest = params => createYouTubeVideoLookupRequest({ ...params, clientVersion: "8.0.0" });
+    const { prefetcher } = loadPrefetcher({ fetchVideoLookup, makeLookupRequest });
+    const play = async () => {
+        const lookup = playbackLookup({
+            readSpotifyData: () => null,
+            readPlayerItem: () => ({
+                uri: NEXT_URI,
+                metadata: { title: nextTrackInfo.title, artist_name: nextTrackInfo.artist, album_title: nextTrackInfo.album, isrc: NEXT_ISRC },
+            }),
+            makeVideoLookupRequest: makeLookupRequest,
+            fetchVideoLookup,
+        });
+        await new Promise(setImmediate);
+        lookup.stop();
+        return lookup;
+    };
+
+    await prefetcher.loadVideo(NEXT_URI, { ...nextTrackInfo, isrc: NEXT_ISRC });
+    for (let plays = 0; plays < 2; plays++) {
+        time += 4 * 60_000;
+        assert.deepEqual((await play()).errors, ["videoBackground.notFound"]);
+    }
+    assert.equal(requests.length, 1);
+
+    // A video of the listener's own, and an old answer, are asked for again.
+    fetchVideoLookup.forgetAnswers();
+    await play();
+    assert.equal(requests.length, 2);
+    time += 30 * 60_000;
+    await play();
+    assert.equal(requests.length, 3);
+
+    // A server error or a placeholder does not mean that there is no video.
+    for (const failure of [{ status: 503, body: { success: false } }, { status: 200, headers: { "X-ivLyrics-Decoy": "1" }, body: { success: true } }]) {
+        fetchVideoLookup.forgetAnswers();
+        requests.length = 0;
+        answer = failure;
+        await play();
+        await play();
+        assert.equal(requests.length, 2);
+    }
+});
+
 test("random community lookup receives the active signal and never falls through after a source is cancelled", async () => {
     const random = Promise.withResolvers();
     let receivedSignal;

@@ -1,3 +1,8 @@
+import { LRUCache } from "../../core/LRUCache.mjs";
+
+const ANSWER_MAX_AGE_MS = 30 * 60 * 1000;
+const ANSWER_LIMIT = 50;
+
 // Keep client identity and version headers consistent between playback and prefetch.
 export function createYouTubeVideoLookupRequest({ trackIsrc, trackId, spotifyData, clientVersion, shouldBypassCache }) {
     const youtubeApiUrl = new URL('https://ivlis.kr/ivLyrics/openvideo/youtube');
@@ -30,14 +35,21 @@ export function createYouTubeVideoLookupRequest({ trackIsrc, trackId, spotifyDat
     };
 }
 
-export function createYouTubeVideoLookup(request) {
+export function createYouTubeVideoLookup(request, { now = Date.now } = {}) {
     const pending = new Map();
+    // Only a video that is played gets stored. Without this memory, preloading
+    // and every play of a song without a usable video asked again, and the
+    // server searches several sites anew for a song it has no video for.
+    const answers = new LRUCache(ANSWER_LIMIT);
 
-    return function fetchVideoLookup(url, { headers, signal, cacheRevision = 0 } = {}) {
+    function fetchVideoLookup(url, { headers, signal, cacheRevision = 0 } = {}) {
         if (signal?.aborted) return Promise.reject(signal.reason);
 
         // A fresh lookup must not join a request that was sent before a clear.
         const key = JSON.stringify([url, cacheRevision]);
+        const answer = answers.get(key);
+        if (answer && now() - answer.receivedAt < ANSWER_MAX_AGE_MS) return Promise.resolve(answer.result);
+
         let lookup = pending.get(key);
         if (!lookup) {
             const controller = new AbortController();
@@ -45,10 +57,14 @@ export function createYouTubeVideoLookup(request) {
             lookup.promise = Promise.resolve().then(async () => {
                 controller.signal.throwIfAborted();
                 const response = await request(url, { cache: "no-store", headers, signal: controller.signal });
-                return {
+                const result = {
                     data: await response.json(),
                     isDecoy: response.headers?.get("X-ivLyrics-Decoy") === "1",
                 };
+                if (!result.isDecoy && (response.ok || response.status === 404)) {
+                    answers.set(key, { result, receivedAt: now() });
+                }
+                return result;
             }).finally(() => {
                 if (pending.get(key) === lookup) pending.delete(key);
             });
@@ -79,5 +95,9 @@ export function createYouTubeVideoLookup(request) {
                 if (release()) reject(error);
             });
         });
-    };
+    }
+
+    // A video the listener registers or votes on can change the next answer.
+    fetchVideoLookup.forgetAnswers = () => answers.clear();
+    return fetchVideoLookup;
 }

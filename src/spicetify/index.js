@@ -762,6 +762,7 @@ const CdVisualizer = startPageMotion(window, lyricRendererPrimitives);
 const { utils: Utils, toast: Toast, speakerColors: ivLyricsSpeakerColors } = createPageUtils({
   host: window, document, localStorage, spicetify: Spicetify, config: CONFIG,
   i18n: I18n, storage: StorageManager, trackSyncStore: TrackSyncDB,
+  onCommunityVideosChanged: fetchVideoLookup.forgetAnswers,
 });
 installPageShareImage(window);
 
