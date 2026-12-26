@@ -5,11 +5,12 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import test, { after } from 'node:test';
-import { Script } from 'node:vm';
+import { createContext, runInContext, Script } from 'node:vm';
 import { unzipSync } from 'fflate';
 import { buildPc } from '../.github/scripts/build_pc.mjs';
 import { readPcStylesheet } from '../.github/scripts/pc_stylesheet.mjs';
 import { recoverInterruptedBuild } from '../.github/scripts/pc_build_publish.mjs';
+import inputs from '../src/spicetify/inputs.json' with { type: 'json' };
 
 const prefix = 'ivLyrics/';
 const outputNames = ['.ivlyrics-publish.sqlite', 'ivLyrics', 'ivLyrics.zip', 'ivLyrics.zip.sha256'];
@@ -142,6 +143,69 @@ test('prebuilt assets preserve the page and extension entry points and offline S
     assert.ok(!bundle.includes('IVLYRICS_BUILD_VERSION'));
     assert.ok(!bundle.includes('sourceMappingURL='));
   }
+});
+
+// Every property, call and constructor of the stand-in works and returns another one,
+// so only a mistake in the bundles themselves can make them fail.
+function standIn() {
+  const values = new Map();
+  return new Proxy(function () {}, {
+    get(target, key) {
+      if (key === Symbol.toPrimitive) return () => '';
+      if (key === Symbol.iterator) return [][Symbol.iterator];
+      if (key === 'then' || typeof key === 'symbol') return undefined;
+      if (key === 'length' || key === 'size') return 0;
+      if (!values.has(key)) values.set(key, standIn());
+      return values.get(key);
+    },
+    set: (target, key, value) => Boolean(values.set(key, value)),
+    deleteProperty: (target, key) => values.delete(key) || true,
+    has: () => true,
+    apply: standIn,
+    construct: standIn,
+  });
+}
+
+function openSpotifyWindow(errors) {
+  const stored = new Map();
+  const window = Object.assign(new EventTarget(), {
+    localStorage: {
+      getItem: key => stored.get(key) ?? null, setItem: (key, value) => { stored.set(key, value); },
+      removeItem: key => { stored.delete(key); }, key: index => [...stored.keys()][index] ?? null, length: 0,
+    },
+    setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, queueMicrotask() {},
+    fetch: () => new Promise(() => {}),
+    reportError: error => errors.push(error),
+    console: { log() {}, debug() {}, info() {}, warn() {}, error: (...values) => errors.push(values.map(String).join(' ')) },
+    performance, crypto, structuredClone, atob, btoa, URL, URLSearchParams, TextEncoder, TextDecoder,
+    AbortController, AbortSignal, Event, CustomEvent, EventTarget, Blob, Headers, Request, Response,
+  });
+  for (const name of ['Spicetify', 'document', 'navigator', 'location', 'history', 'indexedDB', 'matchMedia', 'getComputedStyle',
+    'HTMLElement', 'Element', 'Node', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'CSS', 'FontFace',
+    'Image', 'Audio', 'Worker', 'WebSocket', 'XMLHttpRequest', 'DOMParser', 'screen']) window[name] = standIn();
+  window.window = window.self = window;
+  return createContext(window);
+}
+
+test('the packaged bundles start and open the lyrics page', () => {
+  const errors = [];
+  const window = openSpotifyWindow(errors);
+  runInContext(archivedFile('startup.js'), window, { filename: 'startup.js', timeout: 30_000 });
+  const render = runInContext(`(function() { "use strict";\n${archivedFile('index.js')}\nreturn render; })()`,
+    window, { filename: 'index.js', timeout: 30_000 });
+  render();
+  assert.deepEqual(errors, []);
+  for (const service of ['I18n', 'StorageManager', 'AIAddonManager', 'LyricsAddonManager', 'LyricsService', 'SyncDataService',
+    'Translator', 'NowPlayingPanelLyrics', 'LyricsPageRenderer', 'SyncDataCreator', 'IvLyricsLocalLrclib', 'ivLyricsOverlayService',
+    'ivLyricsOpenConfig']) assert.ok(window[service], `the package does not provide ${service}`);
+});
+
+test('every stylesheet in src/styles is part of the package', () => {
+  const directory = new URL('../src/styles/', import.meta.url);
+  const sources = readdirSync(directory, { recursive: true }).filter(name => name.endsWith('.css'))
+    .map(name => 'src/styles/' + name.replaceAll('\\', '/'));
+  assert.deepEqual([...inputs.styles].sort(), sources.sort());
 });
 
 test('only runtime payload and documentation are shipped with license notices', () => {
