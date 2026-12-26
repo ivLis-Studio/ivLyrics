@@ -1162,7 +1162,8 @@ if (-not (Test-SpicetifyInstalled)) {
                 "spicetify_install_" + [Guid]::NewGuid().ToString("N") + ".ps1"
             )
             Invoke-WebRequest -Uri "https://raw.githubusercontent.com/spicetify/cli/main/install.ps1" -UseBasicParsing -OutFile $spicetifyInstallerPath
-            & $spicetifyInstallerPath
+            # Windows blocks script files by default. Text run with "iwr ... | iex" is not affected.
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $spicetifyInstallerPath
 
             # Refresh PATH
             $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")

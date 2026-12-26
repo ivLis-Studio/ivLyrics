@@ -18,6 +18,25 @@ const canRun = isWindows ||
     spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { stdio: 'ignore' }).status === 0;
 const builtVersion = process.env.IVLYRICS_TEST_PACKAGE_VERSION;
 
+test('the Windows installer starts the Spicetify installer under the default execution policy', { skip: !canRun }, context => {
+    const root = mkdtempSync(join(tmpdir(), 'ivlyrics-windows-spicetify-'));
+    context.after(() => rmSync(root, { recursive: true, force: true }));
+    const installer = fileURLToPath(new URL('../updater/install.ps1', import.meta.url)).replaceAll("'", "''");
+    const result = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', [
+        'function Invoke-WebRequest { param($Uri, $OutFile, $TimeoutSec, [switch]$UseBasicParsing)',
+        'if ($OutFile) { Set-Content -LiteralPath $OutFile -Value \'Write-Output "ran inside the window of the user"\' } }',
+        'function powershell.exe { Write-Output "child process: $args"; $global:LASTEXITCODE = 0 }',
+        'function Read-Host { "" }',
+        'function Start-Sleep {}',
+        'function Clear-Host {}',
+        '$env:PATH = $env:TEMP',
+        `& '${installer}'`,
+    ].join('\n')], { encoding: 'utf8', timeout: 60_000, env: { ...shellEnv, TEMP: root, TMP: root } });
+    assert.ifError(result.error);
+    assert.match(result.stdout, /child process: -NoProfile -ExecutionPolicy Bypass -File .*spicetify_install_/, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout, /ran inside the window of the user/);
+});
+
 test('Windows installation and removal validate or restore the active profile', { skip: !canRun }, context => {
     const root = mkdtempSync(join(tmpdir(), 'ivlyrics-windows-upgrade-'));
     context.after(() => rmSync(root, { recursive: true, force: true }));
