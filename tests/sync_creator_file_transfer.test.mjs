@@ -262,3 +262,19 @@ test('a file without its lyrics source asks first when its rows do not fit the s
 	assert.equal(h.applied.length, 4);
 	assert.deepEqual(h.errors, []);
 });
+test('a file beyond the size of any saved sync is refused before it is processed', async t => {
+	t.mock.method(console, 'error', () => {});
+	const h = fixture();
+	let processed = 0;
+	const importLines = lines => h.choose({
+		lyricsText: 'a', confirmOtherLyrics: () => true, timing: { sanitize: data => { processed++; return data; }, validate() {} },
+	})(async () => JSON.stringify({ version: 5, lines }));
+	const styles = count => Array.from({ length: count }, (_, start) => ({ start, end: start }));
+	await importLines([{ start: 0, end: 5e7, timing: 1 }]);
+	await importLines([{ start: 0, end: 1999, styleRanges: styles(2001) }]);
+	await importLines(Array.from({ length: 5001 }, (_, start) => ({ start, end: start })));
+	assert.deepEqual([processed, h.applied.length, h.errors.length], [0, 0, 3]);
+	await importLines([{ start: 0, end: 1999, styleRanges: styles(2000) }]);
+	await h.choose({ confirmOtherLyrics: () => true })(async () => JSON.stringify({ version: 6, lines: [{ offset: 0, length: 3 }] }));
+	assert.deepEqual([processed, h.applied.length, h.errors.length], [1, 2, 3]);
+});

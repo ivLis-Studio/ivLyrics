@@ -111,6 +111,14 @@ export function createSyncCreatorImportPicker({ captureDraftOwnership, isEditorO
 	return { open, cancel };
 }
 
+// No saved document holds more than this. Cleaning a damaged or crafted file
+// beyond it could block the page for minutes.
+const MAX_IMPORT_LINES = 5000;
+const MAX_IMPORT_LINE_CHARS = 2000;
+const exceedsDocumentLimits = lines => lines.length > MAX_IMPORT_LINES || lines.some(line => (
+	Number(line?.end) - Number(line?.start) >= MAX_IMPORT_LINE_CHARS || line?.styleRanges?.length > MAX_IMPORT_LINE_CHARS
+));
+
 async function importSyncCreatorFile(file, {
 	lyricsText, currentSource, timing, prepareLrclibSource, applyImport, confirmOtherLyrics, toast, translate, isCurrent, signal,
 }) {
@@ -119,7 +127,7 @@ async function importSyncCreatorFile(file, {
 		const contents = await file.text();
 		if (!isCurrent()) return;
 		const data = JSON.parse(contents);
-		if (!Array.isArray(data.lines)) throw new Error('Invalid sync data format');
+		if (!Array.isArray(data.lines) || exceedsDocumentLimits(data.lines)) throw new Error('Invalid sync data format');
 
 		const prepared = await prepareSyncCreatorFileImport(data, {
 			lyricsText, currentSource, timing, prepareLrclibSource, confirmOtherLyrics, isCurrent, signal,
