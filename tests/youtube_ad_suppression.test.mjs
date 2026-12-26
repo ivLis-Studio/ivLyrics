@@ -44,6 +44,10 @@ function createEnvironment({ delayedMethods = false, preExisting = false, apiUna
         get src() { return this.getAttribute("src"); }
         set src(value) { this.setAttribute("src", value); }
     }
+    class ImageElement extends Element {
+        get src() { return this.getAttribute("src"); }
+        set src(value) { this.setAttribute("src", value); }
+    }
     class XHR extends EventTarget {
         open(...args) { xhrCalls.push(["open", ...args]); }
         send(...args) { xhrCalls.push(["send", ...args]); }
@@ -104,7 +108,8 @@ function createEnvironment({ delayedMethods = false, preExisting = false, apiUna
         YT: { Player, PlayerState: { PLAYING: 1, CUED: 5 }, get: id => players.find(p => p.iframe.id === id) },
         fetch: async (...args) => { fetches.push(args); return new Response("content"); },
         Document, Event, Response, DOMException, URL, MutationObserver,
-        Node: { ELEMENT_NODE: 1 }, XMLHttpRequest: XHR, HTMLScriptElement: ScriptElement, HTMLIFrameElement: Frame,
+        Node: { ELEMENT_NODE: 1 }, XMLHttpRequest: XHR,
+        HTMLScriptElement: ScriptElement, HTMLImageElement: ImageElement, HTMLIFrameElement: Frame,
         navigator: { language: "ko", serviceWorker: new ServiceWorkerContainer() },
         setTimeout(callback, delay) { const id = ++nextTimer; timeouts.set(id, { callback, delay }); return id; },
         clearTimeout: id => timeouts.delete(id),
@@ -310,6 +315,17 @@ test("blocked fetch returns a valid empty 204 response and ordinary fetch is unc
     const normal = await env.window.fetch("https://ivlis.kr/ivLyrics/openvideo/youtube");
     assert.equal(await normal.text(), "content");
     assert.equal(env.fetches.length, 1);
+});
+
+test("a thumbnail loads although its video ID contains the letters of an ad address", () => {
+    const { window } = createEnvironment();
+    const load = url => Object.assign(new window.HTMLImageElement(), { src: url }).src;
+    for (const url of ["https://i.ytimg.com/vi/xAD4bCdEfGh/hqdefault.jpg", "https://i.ytimg.com/vi_webp/adKfWx3uVrE/default.webp"]) {
+        assert.equal(load(url), url);
+    }
+    for (const url of ["https://i.ytimg.com/an/ad_banner.jpg", "https://s.ytimg.com/yts/img/advertisement.png"]) {
+        assert.equal(load(url), "");
+    }
 });
 
 test("restoring browser hooks reinstates own and inherited properties", () => {

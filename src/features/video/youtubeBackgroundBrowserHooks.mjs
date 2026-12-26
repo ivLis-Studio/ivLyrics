@@ -21,7 +21,8 @@ const blockedPatterns = [
     /youtube\.com\/get_video_info.*adformat/i,
     /youtube\.com\/yva_/i,
     /yt\d?\.ggpht\.com\/ad/i,
-    /ytimg\.com\/.*ad/i,
+    // Thumbnails carry the video ID, which can contain these letters by chance.
+    /ytimg\.com\/(?!vi(?:_webp)?\/).*ad/i,
     /yt3\.ggpht\.com\/ytc\/.*ad/i,
     /s0\.2mdn\.net/i,
     /gstaticadssl\.googleapis\.com/i
