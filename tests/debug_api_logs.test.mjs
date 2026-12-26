@@ -228,7 +228,7 @@ test("timestamps prefer startTime, validate fallbacks, and copy all raw fields w
   const copied = JSON.parse(h.clipboard[0]);
   assert.equal(copied.appVersion, "fixture-version");
   assert.equal(copied.track.id, "fixture");
-  assert.equal(copied.client.clientId, "fixture-user");
+  assert.equal(copied.client.clientId, "fixture-…", "the copy for support leaves out most of the private client ID");
   assert.deepEqual(copied.apiSummary, json(h.tracker.getSummary()));
   const raw = h.tracker.getLogs();
   raw.forEach((entry, index) => {
@@ -246,6 +246,15 @@ test("timestamps prefer startTime, validate fallbacks, and copy all raw fields w
   await discord.props.onClick();
   assert.deepEqual(JSON.parse(h.clipboard[1]), copied, "Discord action retains the full debug copy");
   assert.deepEqual(h.opened, [["https://ivlis.kr/ivLyrics/discord.php", "_blank"]]);
+  h.unmount();
+});
+
+test("the copy for support leaves the private client ID out of logged requests as well", async () => {
+  const h = harness();
+  h.tracker.logCacheHit("youtube", "https://lyrics.api.ivl.is/video?userId=fixture-user&trackId=1", { voterId: "fixture-user" });
+  await button(h.render(), h.t("copyToClipboard")).props.onClick();
+  assert.doesNotMatch(h.clipboard[0], /fixture-user/);
+  assert.match(h.clipboard[0], /userId=fixture-…&trackId=1/);
   h.unmount();
 });
 

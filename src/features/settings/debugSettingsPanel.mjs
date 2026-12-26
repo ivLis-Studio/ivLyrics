@@ -151,7 +151,11 @@ export function createDebugSettingsPanel({
       if (!debugInfo) return;
 
       const fullDebug = getFullDebugInfo();
-      const debugText = JSON.stringify(fullDebug, null, 2);
+      // The copy is posted in a public channel. Whoever has the full client ID
+      // can act as this client, so a part of it has to do for support.
+      const clientId = readClientId();
+      let debugText = JSON.stringify(fullDebug, null, 2);
+      if (clientId) debugText = debugText.replaceAll(clientId, clientId.slice(0, 8) + "…");
 
       try {
         await copyText(debugText);
