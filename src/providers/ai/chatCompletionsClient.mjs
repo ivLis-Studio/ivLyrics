@@ -115,7 +115,8 @@ export function createChatCompletionsClient({
                 throwIfAiRequestAborted(signal);
                 const response = await post(key, buildBody(), timeoutMs, signal);
                 if (response.status === 429 || response.status === 403) {
-                    const cause = preserveHttpStatus ? await createHttpError(response, !!stream) : null;
+                    const cause = await createHttpError(response, !!stream);
+                    cause.status = response.status;
                     if (!stream) debug(`[${logName} Addon] API key ${keyNumber} failed (${response.status}), trying next...`);
                     return nextKey(cause);
                 }

@@ -114,10 +114,6 @@ export function createGeminiTransport({
                 };
                 const response = stream ? await request(endpoint, options, timeoutMs) : await request(endpoint, options);
 
-                if (response.status === 429 || response.status === 403) {
-                    if (!stream) debug(`[Gemini Addon] API key ${keyNumber} failed (${response.status}), trying next...`);
-                    return nextKey();
-                }
                 if (!response.ok) {
                     let message = `HTTP ${response.status}`;
                     try {
@@ -126,7 +122,11 @@ export function createGeminiTransport({
                     } catch {
                         // Keep the HTTP status if the API did not return a JSON error.
                     }
-                    throw new Error(`[Gemini] ${message}`);
+                    const error = new Error(`[Gemini] ${message}`);
+                    if (response.status !== 429 && response.status !== 403) throw error;
+                    error.status = response.status;
+                    if (!stream) debug(`[Gemini Addon] API key ${keyNumber} failed (${response.status}), trying next...`);
+                    return nextKey(error);
                 }
                 if (output) return await consumeGeminiStream(response, output, transformResult);
 

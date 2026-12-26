@@ -260,25 +260,15 @@ export default function initializeClaudeAddon(services = createBuiltinAiProvider
             .join('');
     }
 
-    // Shared 401 / non-OK handling for both the raw and streaming request loops.
-    // On 401 it throws the permission message; otherwise it reports the HTTP status.
-    // Either branch reads the JSON body at most once, matching the inline versions.
-    async function throwClaudeApiResponseError(response) {
-        if (response.status === 401) {
-            let errorMessage = 'Invalid API key or permission denied.';
-            try {
-                const errorData = await response.json();
-                if (errorData.error?.message) errorMessage = errorData.error.message;
-            } catch (parseError) { }
-            throw new Error(`[Claude] ${errorMessage}`);
-        }
-
-        let errorMessage = `HTTP ${response.status}`;
+    async function readClaudeHttpError(response) {
+        let message = response.status === 401 ? 'Invalid API key or permission denied.' : `HTTP ${response.status}`;
         try {
-            const errorData = await response.json();
-            if (errorData.error?.message) errorMessage = errorData.error.message;
-        } catch (parseError) { }
-        throw new Error(`[Claude] ${errorMessage}`);
+            const data = await response.json();
+            if (data.error?.message) message = data.error.message;
+        } catch {
+            // Keep the HTTP status if the API did not return a JSON error.
+        }
+        return Object.assign(new Error(`[Claude] ${message}`), { status: response.status });
     }
 
     async function consumeClaudeSse(body, output) {
@@ -395,11 +385,12 @@ export default function initializeClaudeAddon(services = createBuiltinAiProvider
                 };
                 const endpoint = `${BASE_URL}/messages`;
                 const response = stream ? await request(endpoint, options, timeoutMs) : await request(endpoint, options);
-                if (response.status === 429 || response.status === 403) {
+                if (!response.ok) {
+                    const error = await readClaudeHttpError(response);
+                    if (response.status !== 429 && response.status !== 403) throw error;
                     debug(`[Claude Addon] ${stream ? 'Stream: ' : ''}API key ${keyNumber} failed (${response.status}), trying next...`);
-                    return nextKey();
+                    return nextKey(error);
                 }
-                if (response.status === 401 || !response.ok) await throwClaudeApiResponseError(response);
                 if (output) return await readClaudeStream(response, output, transformResult);
 
                 const data = await response.json();

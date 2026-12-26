@@ -7,9 +7,9 @@ const NEXT_KEY = Symbol('next AI key');
 export async function requestWithAiKeys({
     apiKeys, attempts, signal, exhaustedMessage, run, onError, createOutput,
 }) {
-    let lastError;
+    let lastError, lastRejection;
     function nextKey(error) {
-        if (error) lastError = error;
+        lastRejection = error;
         return NEXT_KEY;
     }
 
@@ -36,5 +36,6 @@ export async function requestWithAiKeys({
             }
         }
     }
-    throw lastError || new Error(exhaustedMessage);
+    // An attempt that got an answer says more than a key that was refused.
+    throw lastError || lastRejection || new Error(exhaustedMessage);
 }
