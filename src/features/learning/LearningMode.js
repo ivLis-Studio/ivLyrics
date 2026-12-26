@@ -1,5 +1,6 @@
 import { readSettingsPersistence } from "../../core/settingsRuntime.mjs";
 import { getPlaybackPositionService } from "../../core/playbackPositionService.mjs";
+import { getTrackSyncOffsetStore } from "../../core/trackSyncOffsetRuntime.mjs";
 import { getRuntimeService } from "../../spicetify/runtimeServices.mjs";
 import { publishLearningMode } from "./learningModeRuntime.mjs";
 import { createStudyGeneration } from "./studyGeneration.mjs";
@@ -188,6 +189,7 @@ export function initializeLearningMode({ host, document, ToolbarIcon, readToolti
     const playback = createStudyPlayback({
         host, isOpen: () => state.open, readPlayer, readToast, t,
         readPlaybackSnapshot: () => getPlaybackPositionService(host)?.getPlayerPlaybackSnapshot?.(),
+        readTrackOffset: (uri) => getTrackSyncOffsetStore(host).getOffset(uri),
     });
     const { enablePlaybackGuard, disablePlaybackGuard } = playback;
     const { open, close, toggle, subscribe, dismissForUnmount } = createStudyNavigation({

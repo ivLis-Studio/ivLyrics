@@ -5,7 +5,7 @@ import { createStudyPlayback } from '../src/features/learning/studyPlayback.mjs'
 const track = (name) => `spotify:track:${name}`;
 const line = (name, startTime = 2400) => ({ trackUri: track(name), startTime, endTime: startTime + 1400 });
 
-function setup() {
+function setup(options) {
     let nextTimer = 0;
     let playing = false;
     const timers = new Map();
@@ -42,6 +42,7 @@ function setup() {
     };
     const playback = createStudyPlayback({
         host, isOpen: () => state.open, readPlayer: () => player, readToast: () => ({ error: message => errors.push(message) }), t: key => key,
+        ...options,
     });
     const changeTrack = (name) => { player.data.item.uri = track(name); };
     const runTimer = delay => {
@@ -235,4 +236,30 @@ test('a line without a time reports that instead of playing the start of the son
     assert.equal(f.errors.length, 3);
     f.playback.playLyricAt({ trackUri: track('current'), startTime: 0, endTime: 1400 });
     assert.ok(f.calls.length > 0, 'a song can begin with its first line');
+});
+
+test('a lesson line starts where the sync offset of its song puts it', async () => {
+    const offsets = { [track('current')]: 1300, [track('next')]: -500 };
+    const f = setup({ readTrackOffset: async uri => { if (uri in offsets) return offsets[uri]; throw new Error('no database'); } });
+    const play = async (name, startTime) => { f.playback.playLyricAt(line(name, startTime)); await new Promise(setImmediate); };
+    await play('current', 2400);
+    assert.deepEqual(f.calls.splice(0), [['seek', 1100], ['toggle', true]]);
+    await play('current', 1300.5);
+    assert.deepEqual(f.calls.splice(0), [['seek', 0]], 'Spotify reads values up to 1 as a share of the song');
+    await play('next', 2400);
+    f.changeTrack('next');
+    f.runTimer(450);
+    assert.deepEqual(f.calls.splice(0), [['open', track('next')], ['seek', 2900]]);
+    f.changeTrack('unknown');
+    await play('unknown', 2400);
+    assert.deepEqual(f.calls.splice(0), [['seek', 2400]], 'an offset that cannot be read counts as none');
+
+    // The panel can close, or another line can be chosen, while the offset is read.
+    f.playback.playLyricAt(line('unknown', 5000));
+    await play('unknown', 8000);
+    assert.deepEqual(f.calls.splice(0), [['seek', 8000]]);
+    f.playback.playLyricAt(line('unknown', 5000));
+    f.state.open = false;
+    await new Promise(setImmediate);
+    assert.deepEqual(f.calls, []);
 });

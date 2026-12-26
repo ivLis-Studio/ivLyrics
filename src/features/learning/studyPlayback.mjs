@@ -23,7 +23,9 @@ const positiveDuration = (value) => {
     return Number.isFinite(duration) && duration > 0 ? duration : 0;
 };
 
-export function createStudyPlayback({ host, isOpen, readPlayer, readPlaybackSnapshot = () => null, readToast, t }) {
+export function createStudyPlayback({
+    host, isOpen, readPlayer, readPlaybackSnapshot = () => null, readTrackOffset = () => 0, readToast, t,
+}) {
     let activeClip = null;
     let activeGuard = null;
 
@@ -58,7 +60,8 @@ export function createStudyPlayback({ host, isOpen, readPlayer, readPlaybackSnap
     const seekPlayer = (player, positionMs) => {
         if (typeof player?.seek !== "function") return false;
         try {
-            player.seek(positionMs);
+            // Spotify reads values up to 1 as a share of the song.
+            player.seek(positionMs > 1 ? positionMs : 0);
             return true;
         } catch (error) {
             console.warn("[LearningMode] failed to seek player:", error);
@@ -189,8 +192,8 @@ export function createStudyPlayback({ host, isOpen, readPlayer, readPlaybackSnap
                 }
                 return;
             }
-            const remaining = duration > 0 ? duration - startTime : durationMs;
-            if (remaining <= 0 || !seekPlayer(player, startTime)) {
+            const remaining = duration > 0 ? duration - clip.startTime : durationMs;
+            if (remaining <= 0 || !seekPlayer(player, clip.startTime)) {
                 fail();
                 return;
             }
@@ -201,22 +204,33 @@ export function createStudyPlayback({ host, isOpen, readPlayer, readPlaybackSnap
             scheduleLyricPlaybackStop(clip, Math.min(durationMs, remaining));
         };
 
-        if (previous.uri === uri) {
-            seekAndPlay(previous);
-            return;
-        }
-
-        try {
-            const { player } = previous;
-            if (typeof player?.playUri !== "function") {
-                fail();
+        const begin = (offset, current) => {
+            if (activeClip !== clip || !isOpen()) return;
+            // The sync offset of the song moves its lyrics, so the line starts that much earlier.
+            clip.startTime = Math.max(0, startTime - (Number(offset) || 0));
+            if (previous.uri === uri) {
+                seekAndPlay(current);
                 return;
             }
-            const opening = player.playUri(uri);
-            clip.timer = host.setTimeout(seekAndPlay, CLIP_TRACK_SWITCH_DELAY_MS);
-            Promise.resolve(opening).catch(fail);
-        } catch (error) {
-            fail(error);
+
+            try {
+                const { player } = previous;
+                if (typeof player?.playUri !== "function") {
+                    fail();
+                    return;
+                }
+                const opening = player.playUri(uri);
+                clip.timer = host.setTimeout(seekAndPlay, CLIP_TRACK_SWITCH_DELAY_MS);
+                Promise.resolve(opening).catch(fail);
+            } catch (error) {
+                fail(error);
+            }
+        };
+        const offset = readTrackOffset(uri);
+        if (typeof offset?.then === "function") {
+            offset.then(value => begin(value), () => begin(0));
+        } else {
+            begin(offset, previous);
         }
     };
 
