@@ -1,6 +1,7 @@
 import { createRuntimeDebugLogger } from "#ivlyrics/spicetify/runtimeDebug.mjs";
 import { createDiscordAccountSession } from "#ivlyrics/features/account/discordAccountSession.mjs";
 import { createCloudSettingsClient } from "#ivlyrics/features/account/cloudSettingsClient.mjs";
+import { isColorLight } from "#ivlyrics/core/colorLightness.mjs";
 import { createCreatorProfileClient } from "#ivlyrics/features/account/creatorProfileClient.mjs";
 import { createFileTransfer } from "#ivlyrics/core/fileTransfer.mjs";
 import { createToastNotifications } from "#ivlyrics/core/toastNotifications.mjs";
@@ -376,15 +377,10 @@ export function createPageUtils({
     },
     /**
      * Determines if a color is light or dark.
-     * @param {string} color - The color in "rgb(r,g,b)" format.
+     * @param {string} color - The color as rgb(r,g,b), #rrggbb or #rgb.
      * @returns {boolean} - True if the color is light, false if dark.
      */
-    isColorLight(color) {
-      const [r, g, b] = color.match(/\d+/g).map(Number);
-      // Using the luminance formula
-      const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-      return luminance > 128;
-    },
+    isColorLight,
 
     /**
      * Current version of the ivLyrics app
