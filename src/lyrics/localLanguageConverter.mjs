@@ -4,7 +4,6 @@ const kuromojiPath = "https://cdn.jsdelivr.net/npm/kuroshiro-analyzer-kuromoji@1
 const aromanize = "https://cdn.jsdelivr.net/npm/aromanize@0.1.5/aromanize.min.js";
 const openCCPath = "https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.min.js";
 const pinyinProPath = "https://cdn.jsdelivr.net/npm/pinyin-pro@3.19.7/dist/index.min.js";
-const tinyPinyinPath = "https://cdn.jsdelivr.net/npm/tiny-pinyin/dist/tiny-pinyin.min.js";
 const dictPath = "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict";
 
 const PASSTHROUGH_LANGUAGES = [
@@ -23,7 +22,8 @@ export function createLocalLanguageConverter({ getDocument, getLibrary, getXMLHt
             this.OpenCC = null;
 
             this.applyKuromojiFix();
-            this.initializationPromise = this.initializeAsync(lang);
+            // A failed start is repeated by the first conversion, which reports it.
+            this.initializationPromise = this.initializeAsync(lang).catch(() => {});
         }
 
         async initializeAsync(lang) {
@@ -50,6 +50,8 @@ export function createLocalLanguageConverter({ getDocument, getLibrary, getXMLHt
                 });
 
                 script.addEventListener("error", () => {
+                    // A script that stays in the page would count as loaded.
+                    script.remove();
                     reject(new Error(`Failed to load script: ${url}`));
                 });
 
@@ -72,7 +74,6 @@ export function createLocalLanguageConverter({ getDocument, getLibrary, getXMLHt
                 case "zh":
                     await this.includeExternal(openCCPath);
                     this.includeExternal(pinyinProPath).catch(() => { });
-                    this.includeExternal(tinyPinyinPath).catch(() => { });
                     break;
                 default:
                     if (PASSTHROUGH_LANGUAGES.includes(langCode)) this.finished[langCode] = true;
@@ -95,12 +96,11 @@ export function createLocalLanguageConverter({ getDocument, getLibrary, getXMLHt
             const { prototype } = getXMLHttpRequest();
             if (typeof prototype.realOpen !== "undefined") return;
             prototype.realOpen = prototype.open;
-            prototype.open = function (method, url, bool) {
-                if (url.indexOf(dictPath.replace("https://", "https:/")) === 0) {
-                    this.realOpen(method, url.replace("https:/", "https://"), bool);
-                } else {
-                    this.realOpen(method, url, bool);
-                }
+            // Every request of the client passes here. An async argument that was
+            // left out must stay out, because undefined asks for a blocking request.
+            prototype.open = function (method, url, ...args) {
+                const isDictionary = String(url).startsWith(dictPath.replace("https://", "https:/"));
+                return this.realOpen(method, isDictionary ? String(url).replace("https:/", "https://") : url, ...args);
             };
         }
 
@@ -111,8 +111,9 @@ export function createLocalLanguageConverter({ getDocument, getLibrary, getXMLHt
                 case "ja":
                     if (this.kuroshiro) return;
                     await this.waitForGlobals(["Kuroshiro", "KuromojiAnalyzer"], 10000);
-                    this.kuroshiro = new (getLibrary("Kuroshiro").default)();
-                    await this.kuroshiro.init(new (getLibrary("KuromojiAnalyzer"))({ dictPath }));
+                    const kuroshiro = new (getLibrary("Kuroshiro").default)();
+                    await kuroshiro.init(new (getLibrary("KuromojiAnalyzer"))({ dictPath }));
+                    this.kuroshiro = kuroshiro;
                     this.finished.ja = true;
                     break;
 
@@ -204,7 +205,7 @@ export function createLocalLanguageConverter({ getDocument, getLibrary, getXMLHt
             const urls = [
                 pinyinProPath,
                 "https://cdn.jsdelivr.net/npm/pinyin-pro@3.19.7/dist/index.js",
-                "https://unpkg.com/pinyin-pro@3.19.7/dist/index.min.js",
+                "https://unpkg.com/pinyin-pro@3.19.7/dist/index.js",
             ];
             for (const url of urls) {
                 try {
@@ -216,27 +217,8 @@ export function createLocalLanguageConverter({ getDocument, getLibrary, getXMLHt
             return false;
         }
 
-        async loadTinyPinyin() {
-            if (getLibrary("TinyPinyin") !== undefined) return true;
-            const urls = [
-                tinyPinyinPath,
-                "https://unpkg.com/tiny-pinyin/dist/tiny-pinyin.min.js",
-            ];
-            for (const url of urls) {
-                try {
-                    await this.includeExternal(url);
-                    await this.waitForGlobals(["TinyPinyin"], 8000);
-                    return true;
-                } catch { }
-            }
-            return false;
-        }
-
         async convertToPinyin(text, options = {}) {
             try {
-                if (await this.loadTinyPinyin()) {
-                    return getLibrary("TinyPinyin").convertToPinyin(text || "");
-                }
                 if (await this.loadPinyinPro()) {
                     const toneType = options.toneType || "mark";
                     const type = options.type || "string";
