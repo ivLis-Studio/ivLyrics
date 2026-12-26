@@ -67,6 +67,17 @@ body.ivlyrics-fullscreen-container-mounted #main video {
   }
 }
 
+/* With reduced motion the colour shapes stay where their path begins. */
+.lyrics-lyricsContainer-LyricsContainer.motion-reduced .color-gradient-bg .gradient-blob {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-lyricsContainer-LyricsContainer .color-gradient-bg .gradient-blob {
+    animation-play-state: paused;
+  }
+}
+
 #lyrics-fullscreen-container .lyrics-lyricsContainer-LyricsContainer::-webkit-scrollbar {
   background-color: transparent;
   /* transparent scrollbar track */

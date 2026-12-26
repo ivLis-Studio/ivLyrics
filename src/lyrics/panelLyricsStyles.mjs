@@ -351,9 +351,18 @@ body.${activeBodyClass} [data-testid="lyrics-npv-section"] {
   transition-duration: 1ms !important;
 }
 
+/* With reduced motion the colour shapes stay where their path begins. */
+.ivlyrics-panel-lyrics-section.motion-reduced .ivlyrics-panel-bg-blob {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ivlyrics-panel-lines-stack {
     transition-duration: 1ms !important;
+  }
+
+  .ivlyrics-panel-bg-gradient .ivlyrics-panel-bg-blob {
+    animation-play-state: paused;
   }
 }
 
