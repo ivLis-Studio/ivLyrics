@@ -156,10 +156,14 @@ apply_removal() {
 }
 
 read_spicetify_apps() {
-    if ! spicetify config custom_apps; then
+    local apps
+    if ! apps=$(spicetify config custom_apps); then
+        # Spicetify explains itself on standard output, for example to root.
+        printf '%s\n' "$apps" >&2
         print_substep "Could not read the active Spicetify configuration." "error" >&2
         return 1
     fi
+    printf '%s\n' "$apps"
 }
 
 is_ivlyrics_registered() {

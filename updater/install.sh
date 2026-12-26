@@ -455,6 +455,8 @@ lock_installer_guard() {
         return 2
     fi
 
+    # A run with sudo leaves a guard that belongs to root and cannot be opened.
+    [ ! -e "$guard" ] || [ -w "$guard" ] || rm -f -- "$guard"
     exec 8>>"$guard" || return 1
     # A child may still hold the descriptor briefly after the installer exits.
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
@@ -465,10 +467,14 @@ lock_installer_guard() {
 }
 
 read_spicetify_apps() {
-    if ! spicetify config custom_apps; then
+    local apps
+    if ! apps=$(spicetify config custom_apps); then
+        # Spicetify explains itself on standard output, for example to root.
+        printf '%s\n' "$apps" >&2
         print_substep "Could not read the active Spicetify configuration." "error" >&2
         return 1
     fi
+    printf '%s\n' "$apps"
 }
 
 is_ivlyrics_registered() {
@@ -629,6 +635,8 @@ if ! TARGET_DIR=$(resolve_custom_apps_dir); then
     print_substep "Could not locate the active config with 'spicetify -c'." "error"
     exit 1
 fi
+# Stop here when Spicetify refuses to work, before creating or downloading files.
+read_spicetify_apps > /dev/null || exit 1
 print_substep "Using $TARGET_DIR" "success"
 
 # Step 4: Check target directory
@@ -641,6 +649,10 @@ if [ ! -d "$TARGET_DIR" ]; then
         print_substep "Failed to create directory" "error"
         exit 1
     fi
+fi
+if [ ! -w "$TARGET_DIR" ]; then
+    print_substep "No permission to write to $TARGET_DIR. An earlier run with sudo may have created it." "error"
+    exit 1
 fi
 print_substep "Directory ready" "success"
 

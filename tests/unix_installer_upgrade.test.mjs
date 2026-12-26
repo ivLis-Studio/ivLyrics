@@ -385,6 +385,39 @@ test('a redundant Unix update does not probe or stop Spotify', { skip: !canRun }
     assert.deepEqual(fx.readEvents(), []);
 });
 
+test('the Unix installer shows why Spicetify refuses to work before it changes anything', { skip: !canRun }, context => {
+    const fx = installerFixture(context);
+    writeFileSync(join(fx.root, 'bin/spicetify'), `#!/bin/bash
+if [ "$*" = -c ]; then printf '%s/config-xpui.ini\\n' "$IVL_TEST_PROFILE"; exit 0; fi
+printf 'error  Spicetify should NOT be run with administrator or root privileges\\n'
+exit 1
+`, { mode: 0o755 });
+    const result = fx.run();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /should NOT be run with administrator or root privileges/);
+    assert.doesNotMatch(result.stdout, /Downloading/);
+    assert.equal(existsSync(join(fx.apps, '.ivLyrics-install.guard')), false);
+    assert.equal(readFileSync(join(fx.app, 'version.txt'), 'utf8'), previous);
+});
+
+test('a guard file left behind by sudo does not block a Unix upgrade', { skip: !canRun }, context => {
+    const fx = installerFixture(context);
+    writeFileSync(join(fx.apps, '.ivLyrics-install.guard'), '', { mode: 0o444 });
+    const result = fx.run();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(readFileSync(join(fx.app, 'version.txt'), 'utf8').trim(), latest);
+});
+
+test('the Unix installer names a CustomApps folder it may not write to', { skip: !canRun || process.getuid() === 0 }, context => {
+    const fx = installerFixture(context);
+    spawnSync('chmod', ['555', fx.apps]);
+    const result = fx.run();
+    spawnSync('chmod', ['755', fx.apps]);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /No permission to write to .*CustomApps/);
+    assert.doesNotMatch(result.stdout, /may be in progress/);
+});
+
 // Stands in for Spotify for Linux, whose main process ignores SIGTERM. A stop request
 // (MPRIS Quit or pkill) starts the shutdown, and the client stays visible for `exitProbes`
 // more probes, like one that is still writing a crash dump after pkill stopped its helpers.
