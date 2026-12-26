@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Cloud-PC-Einstellungen dauerhaft löschen?",
       "conflict": "Cloud-Einstellungen wurden auf einem anderen Gerät geändert. Vor erneutem Hochladen aktualisieren.",
       "failed": "Cloud-Sync fehlgeschlagen: {error}",
-      "excluded": "API-Schlüssel, Kontotoken, Caches, Voreinstellungen und Song-Offsets bleiben auf diesem Gerät.",
+      "excluded": "API-Schlüssel, Kontotoken, Caches, Voreinstellungen, Song-Offsets und lokale Lyrics bleiben auf diesem Gerät.",
     },
     "settingsPresets": {
       "title": "Einstellungs-Presets",

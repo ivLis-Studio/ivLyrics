@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Radera dina PC-inställningar permanent från molnet?",
       "conflict": "Inställningarna ändrades på en annan enhet. Uppdatera innan du laddar upp igen.",
       "failed": "Molnsynkronisering misslyckades: {error}",
-      "excluded": "API-nycklar, kontotoken, cache, förinställningar och spåroffset stannar på den här enheten.",
+      "excluded": "API-nycklar, kontotoken, cache, förinställningar, spåroffset och lokala texter stannar på den här enheten.",
     },
     "settingsPresets": {
       "title": "Inställningsförval",

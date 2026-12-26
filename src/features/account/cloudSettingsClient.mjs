@@ -1,6 +1,6 @@
 import { accountSessionChangedError } from "./discordAccountSession.mjs";
 
-const SYNCED_REVISION_KEY = "ivLyrics:cloud-save-revision";
+const APPLIED_REVISION_KEY = "ivLyrics:cloud-save-revision";
 
 export function createCloudSettingsClient({ readLocalStorage, getCrypto, request }) {
   const capabilities = new Map();
@@ -39,16 +39,17 @@ export function createCloudSettingsClient({ readLocalStorage, getCrypto, request
       }
     },
 
-    // The revision this computer last uploaded or applied for an account.
-    getSyncedCloudRevision({ userHash }) {
-      const [account, revision] = (readLocalStorage().getItem(SYNCED_REVISION_KEY) || "").split(" ");
-      return account === userHash ? Number(revision) || 0 : 0;
+    // Whether this computer saved or applied a cloud copy, so that replacing
+    // it loses nothing from elsewhere.
+    hasCloudSettings({ userHash }, { revision, data }) {
+      return data?.deviceId === this.getCloudSaveDeviceId()
+        || readLocalStorage().getItem(APPLIED_REVISION_KEY) === `${userHash} ${revision}`;
     },
-    setSyncedCloudRevision({ userHash }, revision) {
+    rememberAppliedCloudSettings({ userHash }, { revision }) {
       try {
-        readLocalStorage().setItem(SYNCED_REVISION_KEY, `${userHash} ${revision}`);
+        readLocalStorage().setItem(APPLIED_REVISION_KEY, `${userHash} ${revision}`);
       } catch {
-        // The next upload asks once more.
+        // The next upload asks before it replaces the copy.
       }
     },
 

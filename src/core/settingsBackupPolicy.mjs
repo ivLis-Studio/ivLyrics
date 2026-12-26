@@ -38,6 +38,8 @@ const PRIVATE_OR_TRANSIENT_STORAGE_KEYS = new Set([
 ]);
 const CLOUD_SYNC_EXCLUDED_STORAGE_KEYS = new Set([
   `${SETTINGS_NAMESPACE}:settings-presets`,
+  // The cloud accepts 256 KB, which a few imported songs exceed.
+  LOCAL_LYRICS_KEY,
 ]);
 // Saved connections of any OpenAI-compatible provider hold their API keys.
 const CLOUD_SYNC_EXCLUDED_KEY_SUFFIXES = ['extra-endpoints', 'fallback-providers'];

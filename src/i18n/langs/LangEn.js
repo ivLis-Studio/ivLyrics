@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Permanently delete your cloud PC settings?",
       "conflict": "Cloud settings changed on another device. Refresh before uploading again.",
       "failed": "Cloud sync failed: {error}",
-      "excluded": "API keys, account tokens, caches, presets, and per-track offsets stay on this device.",
+      "excluded": "API keys, account tokens, caches, presets, per-track offsets, and local lyrics stay on this device.",
     },
     "settingsPresets": {
       "title": "Settings Presets",

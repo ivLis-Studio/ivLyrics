@@ -1820,7 +1820,7 @@ export default {
     "confirmDelete": "Bulut PC ayarları kalıcı olarak silinsin mi?",
     "conflict": "Ayarlar başka bir cihazda değişti. Yeniden yüklemeden önce yenileyin.",
     "failed": "Bulut eşitleme başarısız: {error}",
-    "excluded": "API anahtarları, hesap belirteçleri, önbellekler, hazır ayarlar ve parça ofsetleri bu cihazda kalır.",
+    "excluded": "API anahtarları, hesap belirteçleri, önbellekler, hazır ayarlar, parça ofsetleri ve yerel sözler bu cihazda kalır.",
   },
   "settingsPresets": {
     "title": "Ayar Hazır Ayarları",

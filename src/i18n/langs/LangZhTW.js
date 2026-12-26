@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "永久刪除雲端電腦設定？",
       "conflict": "雲端設定已在其他裝置上變更。請重新整理後再上傳。",
       "failed": "雲端同步失敗：{error}",
-      "excluded": "API 金鑰、帳戶權杖、快取、預設和單曲偏移量僅保留在此裝置上。",
+      "excluded": "API 金鑰、帳戶權杖、快取、預設、單曲偏移量和本機歌詞僅保留在此裝置上。",
     },
     "settingsPresets": {
       "title": "設定預設",

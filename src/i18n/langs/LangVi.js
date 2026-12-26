@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Xóa vĩnh viễn cài đặt PC trên đám mây?",
       "conflict": "Cài đặt đã thay đổi trên thiết bị khác. Hãy làm mới trước khi tải lên lại.",
       "failed": "Đồng bộ đám mây thất bại: {error}",
-      "excluded": "Khóa API, token tài khoản, bộ nhớ đệm, cấu hình sẵn và độ lệch từng bài hát chỉ nằm trên thiết bị này.",
+      "excluded": "Khóa API, token tài khoản, bộ nhớ đệm, cấu hình sẵn, độ lệch từng bài hát và lời bài hát cục bộ chỉ nằm trên thiết bị này.",
     },
     "settingsPresets": {
       "title": "Cài đặt sẵn",

@@ -96,7 +96,7 @@ export function createSettingsCloudSyncPanel({
           }, busyAction === "delete" ? getCloudSyncText("deleting", "Deleting…") : getCloudSyncText("delete", "Delete cloud data"))
         ),
         react.createElement("div", { className: "setting-description" },
-          getCloudSyncText("excluded", "API keys, account tokens, caches, presets, and per-track offsets stay on this device."))
+          getCloudSyncText("excluded", "API keys, account tokens, caches, presets, per-track offsets, and local lyrics stay on this device."))
       )
     );
   };

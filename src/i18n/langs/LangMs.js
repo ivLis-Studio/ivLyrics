@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Padam tetapan PC awan secara kekal?",
       "conflict": "Tetapan berubah pada peranti lain. Segar semula sebelum memuat naik lagi.",
       "failed": "Penyegerakan awan gagal: {error}",
-      "excluded": "Kunci API, token akaun, cache, pratetap dan ofset setiap lagu kekal pada peranti ini.",
+      "excluded": "Kunci API, token akaun, cache, pratetap, ofset setiap lagu dan lirik setempat kekal pada peranti ini.",
     },
     "settingsPresets": {
       "title": "Pratetap Tetapan",

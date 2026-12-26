@@ -290,7 +290,7 @@ function cloudRestoreFixture() {
       isDiscordUserHash: () => true,
       fetchDiscordSupportTier: async () => "monthly",
       fetchCloudSettings: async () => ({ exists: true, revision: 1, data: { settings: { [font]: 52 } } }),
-      setSyncedCloudRevision() {},
+      rememberAppliedCloudSettings() {},
     },
     confirm: () => true,
     notifyError: message => messages.push(message),
@@ -364,7 +364,7 @@ test("an upload replaces a cloud copy from another computer only after showing i
           fetchCloudSettings: async () => cloud,
           async saveCloudSettings(settings, base) {
             assert.equal(base, cloud.revision);
-            return cloud = { exists: true, revision: base + 1, data: { settings } };
+            return cloud = { exists: true, revision: base + 1, data: { settings, deviceId: this.getCloudSaveDeviceId() } };
           },
           deleteCloudSettings: async () => { cloud = { exists: false, revision: 0, data: null }; },
         },

@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Hapus pengaturan PC cloud secara permanen?",
       "conflict": "Pengaturan berubah di perangkat lain. Segarkan sebelum mengunggah lagi.",
       "failed": "Sinkronisasi cloud gagal: {error}",
-      "excluded": "Kunci API, token akun, cache, preset, dan offset per lagu tetap di perangkat ini.",
+      "excluded": "Kunci API, token akun, cache, preset, offset per lagu, dan lirik lokal tetap di perangkat ini.",
     },
     "settingsPresets": {
       "title": "Preset Pengaturan",

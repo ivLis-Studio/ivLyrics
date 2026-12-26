@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Trvale smazat cloudová nastavení PC?",
       "conflict": "Nastavení byla změněna na jiném zařízení. Před dalším nahráním je obnovte.",
       "failed": "Cloudová synchronizace selhala: {error}",
-      "excluded": "API klíče, tokeny účtu, mezipaměti, předvolby a posuny skladeb zůstávají na tomto zařízení.",
+      "excluded": "API klíče, tokeny účtu, mezipaměti, předvolby, posuny skladeb a místní texty zůstávají na tomto zařízení.",
     },
     "settingsPresets": {
       "title": "Předvolby nastavení",

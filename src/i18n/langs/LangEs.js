@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "¿Eliminar permanentemente los ajustes de PC de la nube?",
       "conflict": "Los ajustes cambiaron en otro dispositivo. Actualiza antes de volver a subir.",
       "failed": "Error de sincronización: {error}",
-      "excluded": "Las claves API, tokens, cachés, preajustes y desfases por canción permanecen en este dispositivo.",
+      "excluded": "Las claves API, tokens, cachés, preajustes, desfases por canción y letras locales permanecen en este dispositivo.",
     },
     "settingsPresets": {
       "title": "Preajustes de configuración",

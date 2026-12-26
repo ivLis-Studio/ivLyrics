@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "永久删除云端电脑设置？",
       "conflict": "云设置已在另一台设备上更改。请刷新后再上传。",
       "failed": "云同步失败：{error}",
-      "excluded": "API 密钥、账户令牌、缓存、预设和单曲偏移量仅保留在此设备上。",
+      "excluded": "API 密钥、账户令牌、缓存、预设、单曲偏移量和本地歌词仅保留在此设备上。",
     },
     "settingsPresets": {
       "title": "设置预设",

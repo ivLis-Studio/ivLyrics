@@ -860,8 +860,8 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
     ],
     limits: [
       "An exported settings file can contain your API keys; do not share it.",
-      "Cloud sync leaves out API keys, login, caches, presets and per-song offsets.",
-      "A reset cannot be undone; export first.",
+      "Cloud sync leaves out API keys, login, caches, presets, per-song offsets and local lyrics.",
+      "A reset cannot be undone; export first. Local lyrics are kept.",
     ],
     settings: ["export-settings", "import-settings", "export-db", "import-db", "settings-presets", "cloud-sync", "reset-settings"],
     related: ["discord-login", "setup-wizard"],

@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "클라우드 PC 설정을 영구적으로 삭제할까요?",
       "conflict": "다른 기기에서 클라우드 설정이 변경되었습니다. 새로고침한 후 다시 업로드하세요.",
       "failed": "클라우드 동기화 실패: {error}",
-      "excluded": "API 키, 계정 토큰, 캐시, 프리셋, 곡별 오프셋은 이 기기에만 유지됩니다.",
+      "excluded": "API 키, 계정 토큰, 캐시, 프리셋, 곡별 오프셋, 로컬 가사는 이 기기에만 유지됩니다.",
     },
     "settingsPresets": {
       "title": "설정 프리셋",

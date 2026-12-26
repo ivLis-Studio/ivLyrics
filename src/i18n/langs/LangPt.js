@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Excluir permanentemente as configurações do PC da nuvem?",
       "conflict": "As configurações mudaram em outro dispositivo. Atualize antes de enviar novamente.",
       "failed": "Falha na sincronização: {error}",
-      "excluded": "Chaves de API, tokens, caches, predefinições e deslocamentos por faixa ficam neste dispositivo.",
+      "excluded": "Chaves de API, tokens, caches, predefinições, deslocamentos por faixa e letras locais ficam neste dispositivo.",
     },
     "settingsPresets": {
       "title": "Predefinições de configurações",

@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Supprimer définitivement vos réglages PC cloud ?",
       "conflict": "Les réglages cloud ont changé sur un autre appareil. Actualisez avant un nouvel envoi.",
       "failed": "Échec de la synchronisation : {error}",
-      "excluded": "Les clés API, jetons, caches, préréglages et décalages par morceau restent sur cet appareil.",
+      "excluded": "Les clés API, jetons, caches, préréglages, décalages par morceau et paroles locales restent sur cet appareil.",
     },
     "settingsPresets": {
       "title": "Préréglages des paramètres",

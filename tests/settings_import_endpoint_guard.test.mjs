@@ -343,7 +343,8 @@ test("applied settings add imported lyrics without deleting those of this comput
     await h.storage[restore]({ [font]: "40", [lyricsKey]: JSON.stringify(restored) });
     assert.deepEqual(JSON.parse(h.values.get(lyricsKey)), { ...here, ...restored });
     assert.equal(h.values.get(font), "40");
-    assert.equal((await h.storage.exportCloudConfig())[lyricsKey], h.values.get(lyricsKey));
+    assert.equal((await h.storage.exportConfig())[lyricsKey], h.values.get(lyricsKey));
+    assert.equal(Object.hasOwn(await h.storage.exportCloudConfig(), lyricsKey), false, "the cloud holds settings only");
 
     await h.storage[restore]({ [font]: "41", [lyricsKey]: "not lyrics" });
     assert.deepEqual(JSON.parse(h.values.get(lyricsKey)), { ...here, ...restored });

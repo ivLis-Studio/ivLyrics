@@ -1820,7 +1820,7 @@ export default {
       "confirmDelete": "Eliminare definitivamente le impostazioni PC cloud?",
       "conflict": "Le impostazioni sono cambiate su un altro dispositivo. Aggiorna prima di ricaricare.",
       "failed": "Sincronizzazione non riuscita: {error}",
-      "excluded": "Chiavi API, token, cache, preset e offset dei brani restano su questo dispositivo.",
+      "excluded": "Chiavi API, token, cache, preset, offset dei brani e testi locali restano su questo dispositivo.",
     },
     "settingsPresets": {
       "title": "Preset impostazioni",
