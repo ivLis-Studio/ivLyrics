@@ -1,4 +1,20 @@
+import { isKeyboardShortcutComposition } from '../../core/keyboardShortcut.mjs';
 import { SYNC_CREATOR_CUSTOM_FALLBACK_OPTIONS } from './syncCreatorVocalStyles.mjs';
+
+// Escape closes the open dialog. The overlay closes the whole editor for an
+// Escape that nobody claimed.
+export function useSyncCreatorDialogEscape({ react: { useEffect }, document, closeDialog }) {
+	useEffect(() => {
+		if (!closeDialog) return undefined;
+		const handleEscape = (event) => {
+			if (event.key !== 'Escape' || isKeyboardShortcutComposition(event)) return;
+			event.preventDefault();
+			closeDialog();
+		};
+		document.addEventListener('keydown', handleEscape, true);
+		return () => document.removeEventListener('keydown', handleEscape, true);
+	}, [document, closeDialog]);
+}
 
 const renderBulkCustomSpeakerDialog = (react, i18n, s, { open, color, fallback, getPickerColor, onColorChange, onFallbackChange, onClose, onApply }) => open && react.createElement('div', {
 	style: s.lrcLibModal,
@@ -6,9 +22,6 @@ const renderBulkCustomSpeakerDialog = (react, i18n, s, { open, color, fallback, 
 	'aria-modal': true,
 	onClick: (event) => {
 		if (event.target === event.currentTarget) onClose();
-	},
-	onKeyDown: (event) => {
-		if (event.key === 'Escape') onClose();
 	}
 },
 	react.createElement('div', { style: { ...s.lrcLibContent, maxWidth: '440px' } },

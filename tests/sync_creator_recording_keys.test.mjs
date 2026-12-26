@@ -3,6 +3,7 @@ import test from 'node:test';
 import { bindSyncCreatorRecordingShortcuts } from '#ivlyrics/features/sync/syncCreatorRecordingShortcuts.mjs';
 import { createSyncCreatorShortcutSettings } from '#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs';
 import { renderSyncCreatorProgressPanel } from '#ivlyrics/features/sync/syncCreatorProgressPanels.mjs';
+import { useSyncCreatorDialogEscape } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
 import { useSyncCreatorLineActions } from '#ivlyrics/features/sync/syncCreatorLineActions.mjs';
 import { readSyncCreatorInputSeconds } from '#ivlyrics/features/sync/syncCreatorSeek.mjs';
 import { createSyncCreatorLyricDocument } from '#ivlyrics/features/sync/syncCreatorLyricText.mjs';
@@ -168,4 +169,28 @@ test('marks follow the key and pointer events and not their late handlers', t =>
 	assert.equal(h.input()[5], 8.8);
 	h.pointerEvent('mouseup', 9, { button: 0, clientX: 5, clientY: 0, timeStamp: 950 });
 	assert.equal(h.advances, 1);
+});
+test('Escape closes an open dialog and leaves the editor alone', () => {
+	const listeners = new Set();
+	const closed = [];
+	const document = {
+		addEventListener: (type, listener, capture) => { assert.deepEqual([type, capture], ['keydown', true]); listeners.add(listener); },
+		removeEventListener: (type, listener) => listeners.delete(listener),
+	};
+	let cleanup;
+	const open = closeDialog => useSyncCreatorDialogEscape({ react: { useEffect: effect => { cleanup = effect(); } }, document, closeDialog });
+	open(null);
+	assert.equal(listeners.size, 0);
+	open(() => closed.push('dialog'));
+	const press = event => {
+		let claimed = false;
+		for (const listener of listeners) listener({ preventDefault: () => { claimed = true; }, ...event });
+		return claimed;
+	};
+	assert.equal(press({ key: 'Enter' }), false);
+	assert.equal(press({ key: 'Escape', isComposing: true }), false);
+	assert.equal(press({ key: 'Escape' }), true);
+	assert.deepEqual(closed, ['dialog']);
+	cleanup();
+	assert.equal(listeners.size, 0);
 });

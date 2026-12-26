@@ -41,7 +41,7 @@ import { useSyncCreatorSourceOperations } from '#ivlyrics/features/sync/syncCrea
 import { createSyncCreatorLrclibClient } from '#ivlyrics/features/sync/syncCreatorLrclibClient.mjs';
 import { resolveSyncCreatorLrclibSubmissionSource } from '#ivlyrics/features/sync/syncCreatorLrclibSubmissionSource.mjs';
 import { useSyncCreatorFurigana } from '#ivlyrics/features/sync/syncCreatorFurigana.mjs';
-import { renderSyncCreatorDialogs } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
+import { renderSyncCreatorDialogs, useSyncCreatorDialogEscape } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
 import {
     createSyncCreatorPronunciationConsent, useSyncCreatorCharacterPronunciation,
 } from '#ivlyrics/features/sync/syncCreatorCharacterPronunciation.mjs';
@@ -1483,6 +1483,13 @@ export function createSyncDataCreator({
 			})
 		);
 
+		const closeBulkSpeakerDialog = useCallback(() => setShowBulkCustomSpeakerDialog(false), []);
+		useSyncCreatorDialogEscape({
+			react, document,
+			closeDialog: showBulkCustomSpeakerDialog ? closeBulkSpeakerDialog
+				: showCharacterPronunciationConsent ? cancelCharacterPronunciationConsent : null,
+		});
+
 		const { showLivePreview, renderLivePreviewOverlay } = useSyncCreatorLivePreview({
 			react,
 			mode,
@@ -1602,7 +1609,7 @@ export function createSyncDataCreator({
 				open: showBulkCustomSpeakerDialog, color: bulkCustomSpeakerColor, fallback: bulkCustomSpeakerFallback,
 				getPickerColor: () => sanitizeSyncCreatorSpeakerColor('CUSTOM', bulkCustomSpeakerColor, true, bulkCustomSpeakerFallback),
 				onColorChange: setBulkCustomSpeakerColor, onFallbackChange: setBulkCustomSpeakerFallback,
-				onClose: () => setShowBulkCustomSpeakerDialog(false), onApply: applyBulkCustomSpeaker,
+				onClose: closeBulkSpeakerDialog, onApply: applyBulkCustomSpeaker,
 			},
 			pronunciationConsent: {
 				open: showCharacterPronunciationConsent,

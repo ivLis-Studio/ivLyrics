@@ -48,6 +48,8 @@ test("sync creator uses one root and honors Escape claimed by recording controls
   assert.equal(rendered.props.children.props.trackInfo, trackInfo);
   document.dispatchEvent(new CustomEvent("keydown", { key: "Escape", defaultPrevented: true }));
   assert.ok(document.getElementById(syncOverlayId));
+  document.dispatchEvent(new CustomEvent("keydown", { key: "Escape", isComposing: true }));
+  assert.ok(document.getElementById(syncOverlayId), "Escape ends the text composition first");
   document.dispatchEvent(new CustomEvent("keydown", { key: "Escape" }));
   assert.equal(unmounts, 1);
   assert.equal(document.getElementById(syncOverlayId), null);

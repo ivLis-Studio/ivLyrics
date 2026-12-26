@@ -145,7 +145,10 @@ export function useSyncCreatorLivePreview({
 	useEffect(() => {
 		if (!showLivePreview) return undefined;
 		const handlePreviewEscape = (event) => {
-			if (event?.key === 'Escape' || event?.key === 'Esc') setMode('idle');
+			if (event?.key !== 'Escape' && event?.key !== 'Esc') return;
+			// The overlay closes the whole editor for an Escape that nobody claimed.
+			event.preventDefault();
+			setMode('idle');
 		};
 		const document = getDocument();
 		document.addEventListener('keydown', handlePreviewEscape, true);

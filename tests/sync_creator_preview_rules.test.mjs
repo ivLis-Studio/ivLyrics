@@ -144,8 +144,11 @@ test("the live preview uses the playback line, both vocals and the original Esca
 	assert.deepEqual(duet.map(node => node.props.mainText), ['AB', 'CD']);
 	assert.ok(duet.every(node => node.props.position === 1400 && node.props.liveClock === liveClock));
 	assert.equal(find(overlayAt(4100), 'line')[0].props.mainText, 'End');
-	listeners.get('keydown')({ key: 'Escape' });
+	let claimed = 0;
+	listeners.get('keydown')({ key: 'a', preventDefault: () => assert.fail('other keys pass') });
+	listeners.get('keydown')({ key: 'Escape', preventDefault: () => { claimed++; } });
 	assert.deepEqual(changes, ['idle']);
+	assert.equal(claimed, 1, 'an unclaimed Escape closes the whole editor');
 	cleanup();
 	assert.equal(listeners.size, 0);
 });
