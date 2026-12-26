@@ -108,6 +108,23 @@ test("typesetting cases text with the type module's own rule", () => {
 	assert.equal(casedText(null, "latin", false), "null");
 });
 
+test("words squeezed into a few milliseconds do not keep the grid searching", () => {
+	const words = Array.from({ length: 30 }, (_, index) => ({ start: 5000 + index, end: 5001 + index }));
+	const cosine = Math.cos;
+	let passes = 0;
+	Math.cos = (value) => {
+		if ((passes += 1) > 100_000) throw new Error("the search does not end");
+		return cosine(value);
+	};
+	try {
+		const grid = beatGridOf([{ start: 5000, words }], null);
+		assert.ok(grid.times.length < 100);
+		assert.ok(grid.period > 0 && grid.period <= 2000);
+	} finally {
+		Math.cos = cosine;
+	}
+});
+
 test("the beat grid fitted to the words is fitted once for the same onsets", () => {
 	const model = buildModel(song());
 	const expected = beatGridOf(model, null);

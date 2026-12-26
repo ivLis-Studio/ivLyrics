@@ -17,6 +17,11 @@ const onsetsOf = (lines) => {
 };
 const lineStartsOf = (lines) => lines.map((line) => line.start).filter(Number.isFinite);
 
+// Steps tried (ms). The last fit is refined a little past the range, never on and on:
+// words squeezed into a few milliseconds fit every longer step a bit better.
+const STEP_RANGE = [150, 450];
+const STEP_LIMIT = 500;
+
 /** The grid fitted to the onsets (at least 24, in time order) and the line starts. */
 const fitWordGrid = (onsets, starts) => {
 	// 1. The grid words fall on (the coarsest that still fits them all: eighths, or the beat itself), over the whole song.
@@ -34,14 +39,14 @@ const fitWordGrid = (onsets, starts) => {
 	};
 	const fits = [];
 	let peak = 0;
-	for (let step = 150; step <= 450; step += 0.5) {
+	for (let step = STEP_RANGE[0]; step <= STEP_RANGE[1]; step += 0.5) {
 		const fit = coherenceAt(step);
 		fits.push({ step, ...fit });
 		peak = Math.max(peak, fit.r);
 	}
 	if (peak < 0.3) return null;
 	let tatum = fits.filter((fit) => fit.r >= peak * 0.92).reduce((a, b) => (b.step > a.step ? b : a));
-	for (let step = tatum.step - 0.5; step <= tatum.step + 0.5; step += 0.05) {
+	for (let step = tatum.step - 0.5; step <= Math.min(tatum.step + 0.5, STEP_LIMIT); step += 0.05) {
 		const fit = coherenceAt(step);
 		if (fit.r > tatum.r) tatum = { step, ...fit };
 	}
