@@ -333,6 +333,23 @@ export function createSyncDataOpenDb({
         return payload;
     }
 
+    // Published files never change, and the current file of a day becomes the
+    // delta of that day. An index built from the same base therefore only misses
+    // the deltas added since and the current file. Returns -1 for another base.
+    function countStoredOpenDbDeltas(stored, signature) {
+        if (!stored?.providerMap || !stored.signature) return -1;
+        try {
+            const previous = JSON.parse(stored.signature);
+            const latest = JSON.parse(signature);
+            return previous.base && previous.base === latest.base && previous.schema === latest.schema
+                && previous.deltas.every((delta, index) => delta && delta === latest.deltas[index])
+                ? previous.deltas.length
+                : -1;
+        } catch (error) {
+            return -1;
+        }
+    }
+
     async function loadOpenDbState(force = false, rebuild = false) {
         if (!force && isOpenDbStateFresh(_openDbState)) {
             return _openDbState;
@@ -364,7 +381,7 @@ export function createSyncDataOpenDb({
                 }
                 const signature = getOpenDbManifestSignature(manifest);
                 const manifestMetadata = getOpenDbManifestMetadata(manifest);
-                const stored = readOpenDbStorage();
+                const stored = _openDbState?.signature ? _openDbState : readOpenDbStorage();
                 if (!rebuild && stored?.signature === signature && stored?.providerMap) {
                     _openDbState = {
                         ...stored,
@@ -380,30 +397,25 @@ export function createSyncDataOpenDb({
                     return _openDbState;
                 }
 
-                const providerMap = {};
-                if (manifest?.base?.url) {
-                    const basePayload = await fetchOpenDbJson(getOpenDbFileUrl(manifest.base.url));
-                    applyOpenDbPayload(
-                        providerMap,
-                        validateOpenDbBasePayload(basePayload, manifest.base)
-                    );
+                const storedDeltaCount = rebuild ? -1 : countStoredOpenDbDeltas(stored, signature);
+                const newDeltas = manifest.deltas.slice(Math.max(0, storedDeltaCount));
+                const readFile = file => fetchOpenDbJson(getOpenDbFileUrl(file.url));
+                const [basePayload, ...changes] = await Promise.all([
+                    storedDeltaCount < 0 ? readFile(manifest.base) : null,
+                    ...newDeltas.map(readFile),
+                    readFile(manifest.current),
+                ]);
+
+                const providerMap = basePayload ? {} : normalizeOpenDbProviderMap(stored.providerMap);
+                if (basePayload) {
+                    applyOpenDbPayload(providerMap, validateOpenDbBasePayload(basePayload, manifest.base));
                 }
-                for (const delta of Array.isArray(manifest?.deltas) ? manifest.deltas : []) {
-                    if (delta?.url) {
-                        const deltaPayload = await fetchOpenDbJson(getOpenDbFileUrl(delta.url));
-                        applyOpenDbPayload(
-                            providerMap,
-                            validateOpenDbDeltaPayload(deltaPayload, 'delta', delta.date || '')
-                        );
-                    }
-                }
-                if (manifest?.current?.url) {
-                    const currentPayload = await fetchOpenDbJson(getOpenDbFileUrl(manifest.current.url));
-                    applyOpenDbPayload(
-                        providerMap,
-                        validateOpenDbDeltaPayload(currentPayload, 'delta-current')
-                    );
-                }
+                changes.forEach((payload, index) => {
+                    const delta = newDeltas[index];
+                    applyOpenDbPayload(providerMap, delta
+                        ? validateOpenDbDeltaPayload(payload, 'delta', delta.date || '')
+                        : validateOpenDbDeltaPayload(payload, 'delta-current'));
+                });
 
                 _openDbState = {
                     fetchedAt: now(),
