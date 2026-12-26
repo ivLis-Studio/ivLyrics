@@ -19,6 +19,12 @@ export function createAiModelSetting(getSetting, defaultModel, retiredDefaults) 
     };
 }
 
+// Zero is a valid temperature. It asks for the most predictable answer.
+export function readAiTemperature(getSetting) {
+    const temperature = parseFloat(getSetting('adv-temperature-value', 0.3));
+    return Number.isFinite(temperature) ? temperature : 0.3;
+}
+
 // Request parameters from the "Advanced API Parameters" section below.
 export function readAiAdvancedRequestParams(getSetting, { maxTokens = 16000, temperature = true } = {}) {
     const params = {};
@@ -28,7 +34,7 @@ export function readAiAdvancedRequestParams(getSetting, { maxTokens = 16000, tem
     }
     const useTemperature = temperature !== null && getSetting('adv-temperature-enabled', temperature);
     if (useTemperature) {
-        params.temperature = parseFloat(getSetting('adv-temperature-value', 0.3)) || 0.3;
+        params.temperature = readAiTemperature(getSetting);
     }
     return params;
 }
@@ -66,7 +72,7 @@ export function createAiAdvancedParamsSection({ React, getSetting, setSetting, a
                         React.createElement('input', { type: 'checkbox', checked: temperatureEnabled, onChange: (e) => { setTemperatureEnabled(e.target.checked); setSetting('adv-temperature-enabled', e.target.checked); } }),
                         React.createElement('span', null, aiText('temperature', 'Temperature'))
                     ),
-                    React.createElement('input', { type: 'number', value: temperatureValue, disabled: !temperatureEnabled, 'aria-label': aiText('temperature', 'Temperature'), step: '0.1', min: '0', max: '2', onChange: (e) => { const v = parseFloat(e.target.value) || 0.3; setTemperatureValue(v); setSetting('adv-temperature-value', v); } })
+                    React.createElement('input', { type: 'number', value: temperatureValue, disabled: !temperatureEnabled, 'aria-label': aiText('temperature', 'Temperature'), step: '0.1', min: '0', max: '2', onChange: (e) => { const v = parseFloat(e.target.value); setTemperatureValue(e.target.value); if (Number.isFinite(v)) setSetting('adv-temperature-value', v); } })
                 )] : []),
                 React.createElement('small', null, aiText('advancedParamsDesc', 'Uncheck to exclude parameter from API request.'))
             )

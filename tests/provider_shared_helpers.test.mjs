@@ -76,8 +76,9 @@ test("advanced request parameters keep their defaults and opt-outs", () => {
         "adv-maxTokens-value": "2048", "adv-temperature-value": "0.9",
     })), { max_tokens: 2048, temperature: 0.9 });
     assert.deepEqual(readAiAdvancedRequestParams(settingsFrom({
-        "adv-maxTokens-value": "not a number", "adv-temperature-value": 0,
+        "adv-maxTokens-value": "not a number", "adv-temperature-value": "not a number",
     })), { max_tokens: 16000, temperature: 0.3 });
+    assert.equal(readAiAdvancedRequestParams(settingsFrom({ "adv-temperature-value": 0 })).temperature, 0);
     assert.deepEqual(readAiAdvancedRequestParams(settingsFrom({
         "adv-maxTokens-enabled": false, "adv-temperature-enabled": false,
     })), {});
@@ -121,9 +122,14 @@ test("the advanced parameters section reads and saves the same provider keys", (
     inputs[0].props.onChange({ target: { checked: false } });
     inputs[1].props.onChange({ target: { value: "" } });
     inputs[3].props.onChange({ target: { value: "1.5" } });
+    inputs[3].props.onChange({ target: { value: "0" } });
+    inputs[3].props.onChange({ target: { value: "" } });
     assert.deepEqual(saved, [
-        ["adv-expanded", true], ["adv-maxTokens-enabled", false], ["adv-maxTokens-value", 16000], ["adv-temperature-value", 1.5],
+        ["adv-expanded", true], ["adv-maxTokens-enabled", false], ["adv-maxTokens-value", 16000],
+        ["adv-temperature-value", 1.5], ["adv-temperature-value", 0],
     ]);
+    const temperature = elements(React.render(AdvancedParamsSection)).filter(node => node.type === "input")[3];
+    assert.equal(temperature.props.value, "", "an emptied field can be typed into again");
 });
 
 test("the connection test row marks success and failure the same way", () => {

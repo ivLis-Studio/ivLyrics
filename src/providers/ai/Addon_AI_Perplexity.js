@@ -14,6 +14,7 @@ import { createBuiltinAiProviderServices } from "./builtinAiProviderServices.mjs
 import {
     createAiAddonSettingAccess,
     createAiAdvancedParamsSection,
+    readAiTemperature,
     renderAiConnectionTestRow,
     useAiApiKeyValue,
     renderAiModelRow,
@@ -184,7 +185,7 @@ export default function initializePerplexityAddon(services = createBuiltinAiProv
         }
         const useTemperature = getSetting('adv-temperature-enabled', true);
         if (useTemperature) {
-            params.temperature = parseFloat(getSetting('adv-temperature-value', 0.3)) || 0.3;
+            params.temperature = readAiTemperature(getSetting);
         }
         return params;
     }
