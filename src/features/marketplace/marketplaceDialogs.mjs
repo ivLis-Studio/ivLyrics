@@ -18,6 +18,7 @@ export function createMarketplaceDialogs({ react, host, i18n }) {
     }
 
     const ConfirmModal = react.memo(({ message, onConfirm, onCancel }) => {
+        const dialogRef = useRef(null);
         const handleOverlayClick = useCallback((e) => {
             if (e.target === e.currentTarget) onCancel();
         }, [onCancel]);
@@ -25,7 +26,11 @@ export function createMarketplaceDialogs({ react, host, i18n }) {
         useEffect(() => {
             const handleKey = (e) => {
                 if (e.key === 'Escape') onCancel();
-                if (e.key === 'Enter') onConfirm();
+                // A focused button of the dialog handles Enter itself, and a
+                // held key belongs to the button that opened the dialog.
+                if (e.key !== 'Enter' || dialogRef.current?.contains(e.target)) return;
+                e.preventDefault();
+                if (!e.repeat) onConfirm();
             };
             host.addEventListener('keydown', handleKey);
             return () => host.removeEventListener('keydown', handleKey);
@@ -35,7 +40,7 @@ export function createMarketplaceDialogs({ react, host, i18n }) {
             className: 'ivlyrics-marketplace-confirm-overlay',
             onClick: handleOverlayClick
         },
-            react.createElement('div', { className: 'ivlyrics-marketplace-confirm-modal' },
+            react.createElement('div', { className: 'ivlyrics-marketplace-confirm-modal', ref: dialogRef },
                 react.createElement('div', { className: 'ivlyrics-marketplace-confirm-message' }, message),
                 renderMarketplaceConfirmButtons(
                     onCancel,
