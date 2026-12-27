@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readPcStylesheet } from "../.github/scripts/pc_stylesheet.mjs";
 import { createLyricsBackgroundStyles } from "#ivlyrics/lyrics/lyricsBackgroundStyles.mjs";
+import { renderLyricsStaticBackground } from "#ivlyrics/lyrics/lyricsPageFullscreenView.mjs";
 
 const css = readPcStylesheet();
 
@@ -12,24 +13,47 @@ function selectorAt(index) {
     return css.slice(start, open).replace(/\s+/g, " ").trim();
 }
 
-// A blur stays on the compositor, and runs again on every frame, when its
-// element lists filter in will-change or is itself a moving layer. Static
-// content rasterizes its blur once instead; the pixels are the same.
+const react = { createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat().filter(Boolean) }) };
+const { computeLyricsBackgroundStyle } = createLyricsBackgroundStyles({
+    getVisualSettings: () => ({ "background-brightness": 60, "album-bg-blur": 20 }),
+    isColorLight: () => false,
+    getTrackArtwork: () => "https://i.scdn.co/image/artwork",
+});
+const coverStyle = computeLyricsBackgroundStyle({
+    isSyncCreatorActive: false, isFADMode: false, effectiveBackgroundMode: "gradient-background",
+    dynamicColors: null, colors: {},
+});
+const renderBackground = (options) => renderLyricsStaticBackground({
+    react, shouldRenderStaticBackground: true, isSyncCreatorActive: false, effectiveBackgroundMode: "gradient-background",
+    motionUsesTrackBackground: false, backgroundStyle: coverStyle, ...options,
+});
+
+// The compositor applies the filter of a layer again in every frame. The blur
+// of an element inside a layer belongs to the picture of the layer instead,
+// which is drawn once.
 test("the artwork background rasterizes its blur once", () => {
-    const { computeLyricsBackgroundStyle } = createLyricsBackgroundStyles({
-        getVisualSettings: () => ({ "background-brightness": 60, "album-bg-blur": 20 }),
-        isColorLight: () => false,
-        getTrackArtwork: () => "https://i.scdn.co/image/artwork",
-    });
-    const style = computeLyricsBackgroundStyle({
-        isSyncCreatorActive: false, isFADMode: false, effectiveBackgroundMode: "gradient-background",
-        dynamicColors: null, colors: {},
-    });
-    assert.equal(style.filter, "brightness(0.6) blur(20px)");
-    assert.equal(style.willChange, "transform, opacity");
-    const rule = /^#ivLyrics-gradient-background \{([^}]*)\}/m.exec(css);
+    assert.equal(coverStyle.filter, "brightness(0.6) blur(20px)");
+    const layer = renderBackground();
+    assert.equal(layer.props.id, "ivLyrics-gradient-background");
+    assert.equal(layer.props.style, undefined);
+    const [picture] = layer.children;
+    assert.equal(picture.props.className, "ivlyrics-still-background");
+    assert.equal(picture.props.style, coverStyle);
+    for (const property of ["willChange", "transform", "WebkitTransform", "backfaceVisibility", "WebkitBackfaceVisibility"]) {
+        assert.equal(coverStyle[property], undefined, property + " would make a layer of the picture");
+    }
+    const rule = /^\.ivlyrics-still-background \{([^}]*)\}/m.exec(css);
     assert.ok(rule);
-    assert.match(rule[1], /will-change: transform, opacity;/);
+    assert.doesNotMatch(rule[1], /will-change|transform:|backface-visibility/);
+});
+
+test("a background that moves keeps its picture on the moving layer", () => {
+    for (const options of [{ effectiveBackgroundMode: "blur-gradient-background" }, { motionUsesTrackBackground: true }]) {
+        const layer = renderBackground(options);
+        assert.equal(layer.props.style, coverStyle);
+        assert.ok(layer.children.every(({ props }) => props.className !== "ivlyrics-still-background"));
+    }
+    assert.equal(renderBackground({ shouldRenderStaticBackground: false }), false);
 });
 
 test("fade blur is painted by each row's children, not by the moving row", () => {

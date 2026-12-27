@@ -115,10 +115,18 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   transform: translateZ(0);
-  /* No filter here: a will-change filter re-blurs the static artwork on the
-     compositor every frame instead of rasterizing it once (same pixels). */
   will-change: transform, opacity;
   contain: paint;
+}
+
+/* A cover or a plain colour does not move, so it lies on a still layer inside
+   the one above and its blur and dimming are drawn once. As a filter of that
+   layer, the compositor blurred the whole window again in every frame. */
+.ivlyrics-still-background {
+  position: absolute;
+  inset: 0;
+  transition: background-color 0.5s ease, background-image 0.5s ease,
+    filter 0.5s ease, background 1.5s ease;
 }
 
 /* Color Gradient Background */

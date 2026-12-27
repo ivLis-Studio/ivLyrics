@@ -81,9 +81,6 @@ export function createLyricsBackgroundStyles({ getVisualSettings, isColorLight, 
     colors,
   }) => {
     const backgroundStyle = {};
-    // A static artwork blur is rasterized once with this layer. Naming filter
-    // in will-change kept it on the compositor, which re-ran the full-screen
-    // blur on every frame; the rasterized pixels are the same.
     const compositedBackgroundStyle = {
       willChange: "transform, opacity",
       backfaceVisibility: "hidden",
@@ -104,7 +101,6 @@ export function createLyricsBackgroundStyles({ getVisualSettings, isColorLight, 
       const albumArtUrl = getTrackArtwork();
 
       if (albumArtUrl) {
-        Object.assign(backgroundStyle, compositedBackgroundStyle);
         backgroundStyle.backgroundImage = `url(${albumArtUrl})`;
         backgroundStyle.backgroundRepeat = "no-repeat";
         backgroundStyle.filter = `brightness(${brightness}) blur(${blurAmount}px)`;

@@ -82,16 +82,21 @@ export function renderLyricsFullscreenOverlay({
 export function renderLyricsStaticBackground({
   react, shouldRenderStaticBackground, isSyncCreatorActive, effectiveBackgroundMode, motionUsesTrackBackground, backgroundStyle,
 }) {
-  return shouldRenderStaticBackground && react.createElement("div", {
+  if (!shouldRenderStaticBackground) return false;
+  const hasMovingShapes = !isSyncCreatorActive && effectiveBackgroundMode === "blur-gradient-background";
+  // The motion view reads and changes the picture and the filter of the layer it moves.
+  const isStill = !hasMovingShapes && !motionUsesTrackBackground;
+  return react.createElement("div", {
     id: "ivLyrics-gradient-background",
     className: [
-      !isSyncCreatorActive && effectiveBackgroundMode === "blur-gradient-background" ? "color-gradient-bg" : "",
+      hasMovingShapes ? "color-gradient-bg" : "",
       // Motion lyrics turn and zoom this layer with their camera, as they do the video.
       motionUsesTrackBackground ? "ivlyrics-video-background-camera" : "",
     ].filter(Boolean).join(" "),
-    style: backgroundStyle,
+    style: isStill ? undefined : backgroundStyle,
   },
-    !isSyncCreatorActive && effectiveBackgroundMode === "blur-gradient-background" && [
+    isStill && react.createElement("div", { className: "ivlyrics-still-background", style: backgroundStyle }),
+    hasMovingShapes && [
       react.createElement("div", { key: "blob1", className: "gradient-blob blob-1" }),
       react.createElement("div", { key: "blob2", className: "gradient-blob blob-2" }),
       react.createElement("div", { key: "blob3", className: "gradient-blob blob-3" }),
