@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SyncCreatorLoopBar, formatSyncLoopTime, useSyncCreatorTimingInsights } from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
+import {
+	SyncCreatorLoopBar, SyncInsightPlayhead, formatSyncLoopTime, useSyncCreatorTimingInsights,
+} from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
 
 // Runs the real hook with working effects and hand-driven timers.
 const createHooks = () => {
@@ -143,4 +145,55 @@ test("only the main button drags a loop edge", () => {
 		listeners.pointermove?.({ buttons: button === 2 ? 2 : 1, clientX: 200 });
 	}
 	assert.deepEqual(changes, [["start", 2000]]);
+});
+
+test("the playhead runs on its own while the song plays and is corrected by the checks", (t) => {
+	let check = null;
+	let clock = 50000;
+	t.mock.method(globalThis, "setInterval", callback => { check = callback; });
+	t.mock.method(globalThis, "clearInterval", () => {});
+	t.mock.method(performance, "now", () => clock);
+	const player = { position: 12000, playing: true, getProgress: () => player.position, isPlaying: () => player.playing };
+	const getPlayer = () => player;
+	// Like a browser: a start time makes the animation run, and pausing takes it away.
+	const starts = [];
+	let animation = null;
+	const node = { style: {}, animate: (keyframes, { duration }) => {
+		let start = null;
+		animation = {
+			duration, currentTime: 0, isCanceled: false, cancel: () => { animation.isCanceled = true; }, pause: () => { start = null; },
+			get startTime() { return start; }, set startTime(value) { start = value; starts.push(value); },
+			get playState() { return start === null ? "paused" : clock - start >= duration ? "finished" : "running"; },
+		};
+		return animation;
+	} };
+	const hooks = createHooks();
+	const render = (windowStart, windowEnd) => hooks.render(() => {
+		const element = SyncInsightPlayhead({ react: hooks.react, getPlayer, windowStart, windowEnd });
+		element.props.ref.current = node;
+	});
+	const advance = (ms, seekTo = null) => {
+		clock += ms;
+		player.position = seekTo ?? player.position + ms;
+		check();
+	};
+
+	render(10, 20);
+	assert.deepEqual([animation.duration, node.style.visibility, starts], [10000, "visible", [48000]]);
+	advance(100);
+	advance(350);
+	assert.equal(starts.length, 1, "nothing to correct, however late the check runs");
+	advance(100, 17000);
+	assert.equal(clock - animation.startTime, 7000, "a seek");
+	player.playing = false;
+	advance(100, 17010);
+	assert.deepEqual([animation.playState, animation.currentTime], ["paused", 7010]);
+	player.playing = true;
+	advance(100);
+	assert.equal(clock - animation.startTime, 7110);
+	advance(2890);
+	assert.equal(node.style.visibility, "hidden", "past the end of the window");
+	const previous = animation;
+	render(30, 40);
+	assert.deepEqual([previous.isCanceled, node.style.visibility, animation.playState], [true, "hidden", "paused"]);
 });

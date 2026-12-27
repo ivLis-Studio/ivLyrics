@@ -23,6 +23,10 @@ const SYNC_INSIGHT_SYLLABLE_CHAR = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hi
 const SYNC_INSIGHT_OVERLAP_SEC = 0.05;
 const SYNC_INSIGHT_OPEN_END_SEC = 4;
 const SYNC_INSIGHT_WINDOW_PAD_SEC = 0.5;
+// In a longer window the syllables of the other lines are only a few pixels wide.
+const SYNC_INSIGHT_SYLLABLE_WINDOW_SEC = 30;
+const SYNC_INSIGHT_PLAYHEAD_CHECK_MS = 100;
+const SYNC_INSIGHT_PLAYHEAD_DRIFT_MS = 5;
 const SYNC_INSIGHT_LANE_DB_FLOOR = -40;
 const SYNC_INSIGHT_MAX_ISSUES = 200;
 const SYNC_LOOP_PREROLL_MS = 1000;
@@ -476,29 +480,43 @@ const readSyncInsightAccentRgb = () => {
 	} catch {}
 	return '30,215,96';
 };
+// An animation over the whole window moves the playhead, so a playing song costs the editor no work in every frame.
+// The checks only have to notice seeks, pauses and drift.
 const SyncInsightPlayhead = ({ react, getPlayer, windowStart, windowEnd }) => {
 	const ref = react.useRef(null);
 	react.useEffect(() => {
-		let frame = 0;
-		let lastRatio = NaN;
-		const tick = () => {
-			const node = ref.current;
-			const position = readSyncCreatorPosition(getPlayer()?.getProgress?.());
-			const ratio = position === null ? -1 : (position / 1000 - windowStart) / (windowEnd - windowStart);
-			if (node && ratio !== lastRatio) {
-				lastRatio = ratio;
-				node.style.display = ratio >= 0 && ratio <= 1 ? 'block' : 'none';
-				node.style.left = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+		const node = ref.current;
+		if (!node) return undefined;
+		const duration = (windowEnd - windowStart) * 1000;
+		const animation = node.animate({ transform: ['translateX(0)', 'translateX(100%)'] }, { duration, fill: 'both' });
+		animation.pause();
+		const follow = () => {
+			const player = getPlayer();
+			const position = readSyncCreatorPosition(player?.getProgress?.());
+			const elapsed = position === null ? -1 : position - windowStart * 1000;
+			const isInside = elapsed >= 0 && elapsed < duration;
+			node.style.visibility = isInside ? 'visible' : 'hidden';
+			if (!isInside || player.isPlaying?.() !== true) {
+				animation.pause();
+				if (isInside) animation.currentTime = elapsed;
+				return;
 			}
-			frame = requestAnimationFrame(tick);
+			// Every frame shows the time since the start, so a late check does not move the playhead.
+			const startTime = performance.now() - elapsed;
+			if (animation.playState !== 'running' || Math.abs(animation.startTime - startTime) > SYNC_INSIGHT_PLAYHEAD_DRIFT_MS) animation.startTime = startTime;
 		};
-		tick();
-		return () => cancelAnimationFrame(frame);
+		follow();
+		const timer = setInterval(follow, SYNC_INSIGHT_PLAYHEAD_CHECK_MS);
+		return () => {
+			clearInterval(timer);
+			animation.cancel();
+		};
 	}, [getPlayer, windowStart, windowEnd]);
-	return react.createElement('div', {
-		ref,
-		style: { position: 'absolute', top: 0, bottom: 0, width: '2px', marginLeft: '-1px', background: 'var(--spice-text)', opacity: 0.85, pointerEvents: 'none', display: 'none', zIndex: 2 }
-	});
+	return react.createElement(
+		'div',
+		{ ref, style: { position: 'absolute', inset: 0, visibility: 'hidden', pointerEvents: 'none', zIndex: 2 } },
+		react.createElement('div', { style: { position: 'absolute', top: 0, bottom: 0, left: '-1px', width: '2px', background: 'var(--spice-text)', opacity: 0.85 } })
+	);
 };
 const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd, fill, style, onPointerDown, children }) => {
 	const canvasRef = react.useRef(null);
@@ -1420,7 +1438,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 	const hasWindow = windowStart !== null && windowEnd !== null && windowEnd > windowStart;
 	const span2 = hasWindow ? windowEnd - windowStart : 1;
 	const left = (time) => `${(time - windowStart) / span2 * 100}%`;
-	const otherBlocks = hasWindow ? collectVisibleOtherBlocks(model, view.lineIndex, windowStart, windowEnd, readingCtx) : [];
+	const otherBlocks = hasWindow && span2 <= SYNC_INSIGHT_SYLLABLE_WINDOW_SEC ? collectVisibleOtherBlocks(model, view.lineIndex, windowStart, windowEnd, readingCtx) : [];
 	const readout = (label, value, warnNegative) => react.createElement(
 		'span',
 		{ style: { whiteSpace: 'nowrap' } },
@@ -1608,6 +1626,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 
 export {
 	SyncCreatorLoopBar,
+	SyncInsightPlayhead,
 	applySyncInsightDragPreview,
 	buildSyncInsightBlocks,
 	buildSyncInsightModel,

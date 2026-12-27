@@ -47,7 +47,7 @@ const createEditor = (lines, parallelParts = null) => {
 	const hooks = createHooks();
 	const stripHooks = createHooks();
 	const editor = { data: { lines }, seeks: [] };
-	editor.render = ({ lineIndex = 0, mode = "preview" } = {}) => {
+	editor.render = ({ lineIndex = 0, mode = "preview", windowRange = null } = {}) => {
 		hooks.begin();
 		const activeParallelPart = parallelParts?.[0] || null;
 		const insights = useSyncCreatorTimingInsights({
@@ -63,6 +63,7 @@ const createEditor = (lines, parallelParts = null) => {
 		});
 		const panel = renderSyncCreatorTimingPanel({
 			react: hooks.react, i18n: null, styles: {}, lyricsText: "abc\ndef", view: insights.view, edit: insights.edit, seekTo: ms => editor.seeks.push(ms),
+			model: insights.model, windowRange,
 		});
 		const strip = collect(panel, node => typeof node.type === "function" && node.props.blocks)[0];
 		stripHooks.begin();
@@ -324,4 +325,11 @@ test("a clicked button in the timing tools does not keep Enter from the recorder
 		section.props.onClickCapture({ detail: 1, target });
 		assert.equal(blurred, 1);
 	}
+});
+
+test("a long window shows the syllables of the edited line only", () => {
+	const editor = createEditor(makeLines());
+	const otherBlocks = end => collect(editor.render({ windowRange: { start: 0, end } }).panel, node => node.props.otherBlocks)[0].props.otherBlocks;
+	assert.deepEqual(otherBlocks(8000).map(({ lineIndex, block }) => [lineIndex, block.text]), [[1, "d"], [1, "e"], [1, "f"]]);
+	assert.deepEqual(otherBlocks(240000), []);
 });
