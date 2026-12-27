@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Pilih automatik",
     "lyricsProviderCurrent": "Penyedia semasa",
     "lyricsProviderUnavailable": "Tidak tersedia",
+    "searchLyricsAgain": "Cari lirik sekali lagi",
     "trackBackground": "Latar Khusus",
     "trackBackgroundTitle": "Latar Khusus",
     "trackBackgroundSubtitle": "Pilih jenis latar untuk lagu ini sahaja. Opsyen terperinci seperti kabur, kecerahan dan skala video mengikuti tetapan latar lalai.",

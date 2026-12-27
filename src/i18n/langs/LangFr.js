@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Sélection automatique",
     "lyricsProviderCurrent": "Fournisseur actuel",
     "lyricsProviderUnavailable": "Indisponible",
+    "searchLyricsAgain": "Rechercher à nouveau les paroles",
     "trackBackground": "Arrière-plan du titre",
     "trackBackgroundTitle": "Arrière-plan du titre",
     "trackBackgroundSubtitle": "Choisissez le type d’arrière-plan uniquement pour ce titre. Les options détaillées comme le flou, la luminosité et l’échelle vidéo suivent les paramètres d’arrière-plan par défaut.",

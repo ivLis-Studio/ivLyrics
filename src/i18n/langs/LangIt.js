@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Selezione automatica",
     "lyricsProviderCurrent": "Provider attuale",
     "lyricsProviderUnavailable": "Non disponibile",
+    "searchLyricsAgain": "Cerca di nuovo il testo",
     "trackBackground": "Sfondo del brano",
     "trackBackgroundTitle": "Sfondo del brano",
     "trackBackgroundSubtitle": "Scegli il tipo di sfondo solo per questo brano. Le opzioni dettagliate come sfocatura, luminosità e scala video seguono le impostazioni di sfondo predefinite.",

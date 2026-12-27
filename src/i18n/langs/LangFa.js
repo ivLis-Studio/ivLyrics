@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "انتخاب خودکار",
     "lyricsProviderCurrent": "ارائه‌دهنده فعلی",
     "lyricsProviderUnavailable": "در دسترس نیست",
+    "searchLyricsAgain": "جستجوی دوباره متن ترانه",
     "trackBackground": "پس‌زمینه اختصاصی",
     "trackBackgroundTitle": "پس‌زمینه اختصاصی",
     "trackBackgroundSubtitle": "نوع پس‌زمینه را فقط برای این آهنگ انتخاب کنید. گزینه‌های جزئی مثل تاری، روشنایی و مقیاس ویدیو از تنظیمات پیش‌فرض پس‌زمینه پیروی می‌کنند.",

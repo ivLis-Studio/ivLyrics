@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Автовыбор",
     "lyricsProviderCurrent": "Текущий источник",
     "lyricsProviderUnavailable": "Недоступно",
+    "searchLyricsAgain": "Искать текст ещё раз",
     "trackBackground": "Фон трека",
     "trackBackgroundTitle": "Фон трека",
     "trackBackgroundSubtitle": "Выберите тип фона только для этого трека. Подробные параметры, такие как размытие, яркость и масштаб видео, берутся из настроек фона по умолчанию.",

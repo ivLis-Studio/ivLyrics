@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Seleção automática",
     "lyricsProviderCurrent": "Provedor atual",
     "lyricsProviderUnavailable": "Indisponível",
+    "searchLyricsAgain": "Buscar a letra novamente",
     "trackBackground": "Fundo individual",
     "trackBackgroundTitle": "Fundo individual",
     "trackBackgroundSubtitle": "Escolha o tipo de fundo apenas para esta faixa. Opções detalhadas como desfoque, brilho e escala do vídeo seguem as configurações de fundo padrão.",

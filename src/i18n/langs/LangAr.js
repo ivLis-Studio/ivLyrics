@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "اختيار تلقائي",
     "lyricsProviderCurrent": "المزود الحالي",
     "lyricsProviderUnavailable": "غير متاح",
+    "searchLyricsAgain": "البحث عن الكلمات مرة أخرى",
     "trackBackground": "خلفية خاصة",
     "trackBackgroundTitle": "خلفية خاصة",
     "trackBackgroundSubtitle": "اختر نوع الخلفية لهذا المسار فقط. تستخدم الخيارات التفصيلية مثل التمويه والسطوع ومقياس الفيديو إعدادات الخلفية الافتراضية.",

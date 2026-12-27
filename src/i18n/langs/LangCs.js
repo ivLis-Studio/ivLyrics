@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Automatický výběr",
     "lyricsProviderCurrent": "Aktuální poskytovatel",
     "lyricsProviderUnavailable": "Není k dispozici",
+    "searchLyricsAgain": "Znovu vyhledat text",
     "trackBackground": "Pozadí skladby",
     "trackBackgroundTitle": "Pozadí skladby",
     "trackBackgroundSubtitle": "Vyberte typ pozadí pouze pro tuto stopu. Možnosti detailů, jako je rozostření, jas a měřítko videa, se řídí výchozím nastavením pozadí.",

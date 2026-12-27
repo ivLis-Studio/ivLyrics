@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "자동 선택",
     "lyricsProviderCurrent": "현재 제공자",
     "lyricsProviderUnavailable": "사용할 수 없음",
+    "searchLyricsAgain": "가사 다시 찾기",
     "trackBackground": "개별 배경",
     "trackBackgroundTitle": "개별 배경",
     "trackBackgroundSubtitle": "이 곡에서만 사용할 배경 종류를 선택합니다. 블러, 밝기, 영상 배율 같은 세부 옵션은 기본 배경 설정을 따릅니다.",

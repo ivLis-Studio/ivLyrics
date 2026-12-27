@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "स्वतः चुनें",
     "lyricsProviderCurrent": "वर्तमान प्रदाता",
     "lyricsProviderUnavailable": "उपलब्ध नहीं",
+    "searchLyricsAgain": "लिरिक्स फिर से खोजें",
     "trackBackground": "अलग बैकग्राउंड",
     "trackBackgroundTitle": "अलग बैकग्राउंड",
     "trackBackgroundSubtitle": "सिर्फ इस ट्रैक के लिए बैकग्राउंड प्रकार चुनें। ब्लर, चमक और वीडियो स्केल जैसे विस्तृत विकल्प डिफ़ॉल्ट बैकग्राउंड सेटिंग्स का पालन करेंगे।",

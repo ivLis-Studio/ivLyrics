@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Otomatik Seç",
     "lyricsProviderCurrent": "Mevcut Sağlayıcı",
     "lyricsProviderUnavailable": "Kullanılamıyor",
+    "searchLyricsAgain": "Şarkı sözünü yeniden ara",
     "trackBackground": "Parça Arka Planı",
     "trackBackgroundTitle": "Parça Arka Planı",
     "trackBackgroundSubtitle": "Yalnızca bu parça için arka plan türünü seçin. Bulanıklık, parlaklık ve video ölçeği gibi ayrıntılı seçenekler varsayılan arka plan ayarlarını izler.",

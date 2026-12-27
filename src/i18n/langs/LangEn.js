@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Auto Select",
     "lyricsProviderCurrent": "Current Provider",
     "lyricsProviderUnavailable": "Unavailable",
+    "searchLyricsAgain": "Search for Lyrics Again",
     "trackBackground": "Track Background",
     "trackBackgroundTitle": "Track Background",
     "trackBackgroundSubtitle": "Choose the background type for this track only. Detail options like blur, brightness, and video scale follow the default background settings.",

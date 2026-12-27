@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "自動選擇",
     "lyricsProviderCurrent": "目前提供者",
     "lyricsProviderUnavailable": "無法使用",
+    "searchLyricsAgain": "重新尋找歌詞",
     "trackBackground": "單曲背景",
     "trackBackgroundTitle": "單曲背景",
     "trackBackgroundSubtitle": "只為目前歌曲選擇背景類型。模糊、亮度與影片縮放等詳細選項會沿用預設背景設定。",

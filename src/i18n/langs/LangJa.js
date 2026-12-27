@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "自動選択",
     "lyricsProviderCurrent": "現在のプロバイダー",
     "lyricsProviderUnavailable": "使用不可",
+    "searchLyricsAgain": "歌詞をもう一度探す",
     "trackBackground": "個別背景",
     "trackBackgroundTitle": "個別背景",
     "trackBackgroundSubtitle": "この曲だけで使用する背景の種類を選択します。ぼかし、明るさ、動画倍率などの詳細オプションは既定の背景設定に従います。",

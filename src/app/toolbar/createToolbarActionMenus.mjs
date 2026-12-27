@@ -171,8 +171,9 @@ export function createToolbarActionMenus({
     });
   });
 
-  // 현재 곡 panel: provider (or local lyrics), the song's own background, video
-  // selection while the video background is used, and the karaoke sync creator.
+  // 현재 곡 panel: provider (or local lyrics), another search for a song without
+  // lyrics, the song's own background, video selection while the video
+  // background is used, and the karaoke sync creator.
   const CurrentTrackMenu = ({ toolbar, actions, onOpenView, closePanel }) => {
     const hasLocalLyrics = toolbar.isLocalTrack && !!actions.getHasLocalLyrics?.();
     return react.createElement(
@@ -185,6 +186,17 @@ export function createToolbarActionMenus({
         hasLocalLyrics,
         onOpen: () => onOpenView("provider"),
       }),
+      // By itself, a song without lyrics is looked up again after half an hour at the earliest.
+      toolbar.trackUri && !toolbar.isLocalTrack && !toolbar.hasLyrics && !toolbar.isLyricsLoading
+        ? react.createElement(ToolbarMenuItem, {
+          icon: "refresh",
+          label: translate("menu.searchLyricsAgain"),
+          onClick: () => {
+            closePanel();
+            actions.onSearchLyricsAgain?.(toolbar.trackUri);
+          },
+        })
+        : null,
       react.createElement(TrackBackgroundButton, {
         trackUri: toolbar.trackUri,
         overrideMode: toolbar.backgroundOverride,

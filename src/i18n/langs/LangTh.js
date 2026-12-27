@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "เลือกอัตโนมัติ",
     "lyricsProviderCurrent": "ผู้ให้บริการปัจจุบัน",
     "lyricsProviderUnavailable": "ไม่พร้อมใช้งาน",
+    "searchLyricsAgain": "ค้นหาเนื้อเพลงอีกครั้ง",
     "trackBackground": "พื้นหลังเฉพาะเพลง",
     "trackBackgroundTitle": "พื้นหลังเฉพาะเพลง",
     "trackBackgroundSubtitle": "เลือกประเภทพื้นหลังสำหรับเพลงนี้เท่านั้น ตัวเลือกย่อยอย่างเบลอ ความสว่าง และสเกลวิดีโอจะใช้ตามการตั้งค่าพื้นหลังเริ่มต้น",

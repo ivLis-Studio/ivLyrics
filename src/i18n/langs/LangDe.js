@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Automatisch auswählen",
     "lyricsProviderCurrent": "Aktueller Anbieter",
     "lyricsProviderUnavailable": "Nicht verfügbar",
+    "searchLyricsAgain": "Songtext erneut suchen",
     "trackBackground": "Eigener Hintergrund",
     "trackBackgroundTitle": "Eigener Hintergrund",
     "trackBackgroundSubtitle": "Wähle den Hintergrundtyp nur für diesen Titel. Detailoptionen wie Unschärfe, Helligkeit und Videoskalierung folgen den Standard-Hintergrundeinstellungen.",

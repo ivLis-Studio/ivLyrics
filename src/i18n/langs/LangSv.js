@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Välj automatiskt",
     "lyricsProviderCurrent": "Aktuell källa",
     "lyricsProviderUnavailable": "Inte tillgänglig",
+    "searchLyricsAgain": "Sök efter låttexten igen",
     "trackBackground": "Spårbakgrund",
     "trackBackgroundTitle": "Spårbakgrund",
     "trackBackgroundSubtitle": "Välj bakgrundstyp endast för det här spåret. Detaljer som oskärpa, ljusstyrka och videoskala följer de förvalda bakgrundsinställningarna.",

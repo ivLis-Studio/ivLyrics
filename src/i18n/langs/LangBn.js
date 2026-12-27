@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "স্বয়ংক্রিয় নির্বাচন",
     "lyricsProviderCurrent": "বর্তমান প্রদানকারী",
     "lyricsProviderUnavailable": "অনুপলব্ধ",
+    "searchLyricsAgain": "আবার লিরিক্স খুঁজুন",
     "trackBackground": "আলাদা ব্যাকগ্রাউন্ড",
     "trackBackgroundTitle": "আলাদা ব্যাকগ্রাউন্ড",
     "trackBackgroundSubtitle": "শুধু এই গানের জন্য ব্যাকগ্রাউন্ড ধরন বেছে নিন। ব্লার, উজ্জ্বলতা ও ভিডিও স্কেলের মতো বিস্তারিত অপশন ডিফল্ট ব্যাকগ্রাউন্ড সেটিং অনুসরণ করবে।",

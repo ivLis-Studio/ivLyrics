@@ -836,6 +836,7 @@ export default {
     "lyricsProviderAuto": "Tự động chọn",
     "lyricsProviderCurrent": "Nhà cung cấp hiện tại",
     "lyricsProviderUnavailable": "Không khả dụng",
+    "searchLyricsAgain": "Tìm lại lời bài hát",
     "trackBackground": "Nền riêng",
     "trackBackgroundTitle": "Nền riêng",
     "trackBackgroundSubtitle": "Chọn kiểu nền chỉ cho bài hát này. Các tùy chọn chi tiết như làm mờ, độ sáng và tỷ lệ video sẽ theo cài đặt nền mặc định.",
