@@ -161,6 +161,7 @@ export function convertParsedToUnsynced(lyrics, isBelow) {
 const MAX_LOCAL_ROWS = 20_000;
 const MAX_LOCAL_TEXT_LENGTH = 1024 * 1024;
 const MAX_LOCAL_TIME_MS = 24 * 60 * 60 * 1000;
+const OPEN_ROW_MS = 4000;
 // A plain lyric can mention a time too, so only those in front of a line count.
 const LINE_TIME = /^\s*\[(\d+:[\d:.,]+)\]/;
 const WORD_TIME = /<(\d+:[\d:.,]+)>/g;
@@ -173,7 +174,7 @@ function timestampToMs(timestamp) {
   return time <= MAX_LOCAL_TIME_MS ? time : Number.NaN;
 }
 
-// A line carries several times when its text repeats later in the song.
+// A line carries several times, in any order, when its text repeats later in the song.
 function readLineTimes(line) {
   const times = [];
   let content = line;
@@ -183,26 +184,35 @@ function readLineTimes(line) {
     content = content.slice(tag[0].length);
     tag = content.match(LINE_TIME);
   }
-  return { times, content };
+  return { times: times.sort((left, right) => left - right), content };
 }
 
+// A full-width space keeps its width. Any other gap becomes one space.
+const readGap = space => (space.includes("\u3000") ? "\u3000" : space && " ");
+
 // Each word time ends the text before it and starts the text after it. The
-// first text starts with its line. An open last one ends with the line.
-function readTimedWords(content, lineStart) {
+// first text starts with its line. An open last one ends with the line. The
+// returned times count from the start of the line.
+function readTimedWords(content, lineTimes) {
   const words = [];
-  let startTime = lineStart;
+  let lineStart;
+  let startTime = 0;
   let position = 0;
   const addText = (text, endTime) => {
     const previous = words.at(-1);
-    if (previous && /^\s/.test(text) && !previous.text.endsWith(" ")) previous.text += " ";
     const word = text.trim();
-    if (word) words.push({ text: /\s$/.test(text) ? word + " " : word, startTime, endTime });
+    if (previous && !/\s$/.test(previous.text)) previous.text += readGap(text.slice(0, text.length - text.trimStart().length));
+    if (word) words.push({ text: word + readGap(text.slice(text.trimEnd().length)), startTime, endTime });
   };
   for (const tag of content.matchAll(WORD_TIME)) {
     const time = timestampToMs(tag[1]);
     if (!Number.isFinite(time)) continue;
-    addText(content.slice(position, tag.index), time);
-    startTime = time;
+    // The words of a repeated line are timed for one of its repetitions.
+    lineStart ??= lineTimes.findLast(lineTime => lineTime <= time) ?? lineTimes[0];
+    // Words are sung one after another, so their times never go back.
+    const endTime = Math.max(startTime, time - lineStart);
+    addText(content.slice(position, tag.index), endTime);
+    startTime = endTime;
     position = tag.index + tag[0].length;
   }
   if (position === 0) return [];
@@ -211,15 +221,15 @@ function readTimedWords(content, lineStart) {
   return words;
 }
 
-function createKaraokeRow({ text, startTime, words, shift }, lineEnd) {
+function createKaraokeRow({ text, startTime, words, lineTime }, lineEnd) {
   const syllables = words.length
     ? words.map(word => {
-      const wordStart = Math.max(0, word.startTime + shift);
-      const wordEnd = word.endTime === null ? lineEnd : word.endTime + shift;
+      const wordStart = Math.max(0, lineTime + word.startTime);
+      const wordEnd = word.endTime === null ? lineEnd : lineTime + word.endTime;
       return { text: word.text, startTime: wordStart, endTime: Math.max(wordStart + 1, wordEnd) };
     })
     : [{ text, startTime, endTime: lineEnd }];
-  return { text, startTime, endTime: Math.max(...syllables.map(syllable => syllable.endTime)), syllables };
+  return { text, startTime, endTime: syllables.at(-1).endTime, syllables };
 }
 
 function readRowEnds(rows, durationMs) {
@@ -228,7 +238,8 @@ function readRowEnds(rows, durationMs) {
   for (let index = rows.length - 1; index >= 0; index--) {
     const { startTime } = rows[index];
     if (rows[index + 1]?.startTime > startTime) nextStart = rows[index + 1].startTime;
-    ends[index] = Math.max(startTime + 1, nextStart);
+    // The length of the song can be unknown, or shorter than the lyrics.
+    ends[index] = nextStart > startTime ? nextStart : startTime + OPEN_ROW_MS;
   }
   return ends;
 }
@@ -249,7 +260,7 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
   for (const line of lines) {
     if (line.trim() === "") continue;
     const { times, content } = readLineTimes(line);
-    const words = times.length ? readTimedWords(content, times[0]) : [];
+    const words = times.length ? readTimedWords(content, times) : [];
     const text = words.length ? words.map(word => word.text).join("") : content.replaceAll(WORD_TIME, "").trim();
     // Keep provenance separate from the displayed note. A literal ♪ and a
     // timestamp with no lyric look identical once the LRC has been parsed.
@@ -259,7 +270,7 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
     for (const time of times) {
       const startTime = Math.max(0, time - offset);
       if (timedRows.at(-1)?.startTime > startTime) inFileOrder = false;
-      timedRows.push({ ...row, startTime, shift: time - times[0] - offset });
+      timedRows.push({ ...row, startTime, lineTime: time - offset });
     }
     // Repeated times multiply a line, so a small file can stand for a huge one.
     textLength += row.text.length * Math.max(1, times.length);

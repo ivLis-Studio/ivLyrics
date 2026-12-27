@@ -41,6 +41,27 @@ test("a line with several times is shown at each of them", () => {
 		[["Cho", 12_000, 12_500], ["rus", 12_500, 13_000]],
 	]);
 	assert.deepEqual(rows(parse("[00:09.00]Last\n[00:01.00]First").synced), [["First", 1000], ["Last", 9000]]);
+
+	// The latest time often comes first, while the words are timed for the earliest one.
+	assert.deepEqual(parse("[00:12.00][00:04.00]<00:04.00>Cho<00:04.50>rus<00:05.00>").karaoke, timed.karaoke);
+});
+
+test("words are drawn one after another, whatever their times say", () => {
+	const [back, early] = parse("[00:04.00]<00:04.00>a <00:03.00>b <00:05.00>c<00:06.00>\n[00:08.00]<00:07.00>d <00:07.50>e<00:09.00>").karaoke;
+	assert.deepEqual(syllables(back), [["a ", 4000, 4001], ["b ", 4000, 5000], ["c", 5000, 6000]]);
+	assert.deepEqual(syllables(early), [["d ", 8000, 8001], ["e", 8000, 9000]]);
+
+	// The last line stays on screen for a moment when the length of the song does not say more.
+	for (const [duration, start] of [[Number.NaN, "00:01.00"], [DURATION, "00:21.00"]]) {
+		const row = parseLocalLyrics(`[${start}]<${start}>Open end`, () => duration).karaoke[0];
+		assert.equal(row.endTime - row.startTime, 4000);
+	}
+});
+
+test("word-timed lines keep the full-width spaces of Japanese lyrics", () => {
+	const { synced, karaoke } = parse("[00:01.00]<00:01.00>君が　<00:02.00>好き<00:03.00>　だよ <00:04.00> ね<00:05.00>");
+	assert.equal(synced[0].text, "君が　好き　だよ ね");
+	assert.deepEqual(karaoke[0].syllables.map(syllable => syllable.text), ["君が　", "好き　", "だよ ", "ね"]);
 });
 
 test("a title line, a year or an impossible time does not cost a file its timing", () => {
