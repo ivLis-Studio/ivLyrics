@@ -8,12 +8,17 @@ test("pronunciation readings stay out of the word group's horizontal sizing", ()
 	// A reading wider than its character row must not widen charWordGroup:
 	// the group box is transparent, so any excess would show up as a
 	// hairline slit between adjacent character bubbles.
-	for (const name of ["charWordPronunciation", "charWordPronunciationPrimary"]) {
-		const style = styles[name];
-		assert.equal(style.width, "0", `${name} must leave the group width unchanged`);
-		assert.equal(style.whiteSpace, "nowrap");
-		assert.equal(style.justifyContent, "center");
-	}
+	const style = styles.charWordPronunciation;
+	assert.equal(style.width, "0", "charWordPronunciation must leave the group width unchanged");
+	assert.equal(style.whiteSpace, "nowrap");
+	assert.equal(style.justifyContent, "center");
+});
+
+test("primary readings size their word group so adjacent readings do not overlap", () => {
+	const style = styles.charWordPronunciationPrimary;
+	assert.equal(style.width, "auto");
+	assert.equal(style.whiteSpace, "nowrap");
+	assert.equal(style.justifyContent, "center");
 });
 
 test("word group styles never add transparent horizontal space around the row", () => {

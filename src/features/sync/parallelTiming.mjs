@@ -142,6 +142,22 @@ const findSyncCreatorParallelSourcePart = (targetPart, sourceParts) => {
 	}
 	return bestPart;
 };
+const getSyncCreatorPartEnd = part => Number(part?.ranges?.[part.ranges.length - 1]?.end);
+// The recorded vocal that sings the last timed character of a split line.
+const findSyncCreatorTailPart = (parts) => (Array.isArray(parts) ? parts : []).reduce((tail, part) => (
+	hasReusableSyncCreatorParallelChars(part, part) && !(getSyncCreatorPartEnd(part) <= getSyncCreatorPartEnd(tail)) ? part : tail
+), null);
+// A held end belongs to a last character, so it follows that character when a line is split, split again or rejoined.
+const getSyncCreatorInheritedLastCharEnd = (part, chars, existingLine, { sourcePart, isTail }) => {
+	const existingParts = Array.isArray(existingLine?.parallel?.parts) ? existingLine.parallel.parts : [];
+	const source = existingParts.length
+		? [sourcePart, ...existingParts].find(entry => getSyncCreatorPartEnd(entry) === getSyncCreatorPartEnd(part)
+			&& hasReusableSyncCreatorParallelChars(entry, entry)
+			&& entry.chars[entry.chars.length - 1] === chars?.[chars.length - 1])
+		: isTail ? existingLine : null;
+	const heldEnd = source?.lastCharEnd;
+	return isFiniteSyncCreatorTime(heldEnd) && heldEnd > chars?.[chars.length - 1] ? heldEnd : undefined;
+};
 const buildSyncCreatorExistingTimingIndex = (line) => {
 	const timingByAbsoluteIndex = new Map();
 	const partTimedIndexes = new Set();
@@ -367,6 +383,11 @@ function createSyncCreatorParallelEditing({ getSyncCreatorSyncDataValidationErro
 			granularity: granularity === 'line' && chars?.some(time => time !== chars[0]) ? 'character' : granularity
 		};
 		delete joined.parallel;
+		const tail = findSyncCreatorTailPart(line?.parallel?.parts);
+		if (tail) {
+			delete joined.lastCharEnd;
+			if (isFiniteSyncCreatorTime(tail.lastCharEnd) && tail.lastCharEnd > chars?.[chars.length - 1]) joined.lastCharEnd = tail.lastCharEnd;
+		}
 		return joined;
 	};
 
@@ -537,7 +558,10 @@ function createSyncCreatorParallelEditing({ getSyncCreatorSyncDataValidationErro
 export {
 	areSyncCreatorParallelRangesEqual,
 	createSyncCreatorParallelEditing,
+	findSyncCreatorTailPart,
 	getSyncCreatorConcurrentParallelParts,
+	getSyncCreatorInheritedLastCharEnd,
+	getSyncCreatorPartEnd,
 	getSyncCreatorParallelPreviewChars,
 	hasOrderedSyncCreatorTimes,
 	hasReusableSyncCreatorParallelChars,

@@ -1,4 +1,15 @@
+import {
+	buildSyncCreatorVisualPronunciationUnits, indexPronunciationUnits, normalizeSyncCreatorPronunciationUnits,
+} from './syncCreatorPronunciationReadings.mjs';
+
 const SYNC_CREATOR_PREVIEW_FULLWIDTH_CHAR_REGEX = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFF60\uFFDD-\uFFEF]/u;
+
+// Width a 24px bold primary reading needs: Hangul, kana and kanji fill the em, Latin letters about half.
+const estimateSyncCreatorPrimaryReadingWidth = (reading) => {
+	let width = 0;
+	for (const char of String(reading || '')) width += SYNC_CREATOR_PREVIEW_FULLWIDTH_CHAR_REGEX.test(char) ? 24 : 13.5;
+	return width > 0 ? Math.ceil(width + 8) : 0;
+};
 
 const buildSyncCreatorPreviewCharReadings = (chars, pronMap, units, glyphPx = 32) => {
 	// index -> { text, dx }, aligned with chars: a word unit's reading sits
@@ -40,6 +51,67 @@ const buildSyncCreatorPreviewCharReadings = (chars, pronMap, units, glyphPx = 32
 	return map.size > 0 ? map : null;
 };
 
+const getSyncCreatorPreviewLinePronunciation = (characterPronunciations, lyricsLines, mergedIndexes) => {
+	const resultLines = characterPronunciations?.lines;
+	if (!Array.isArray(resultLines) || !Array.isArray(mergedIndexes) || mergedIndexes.length === 0) return null;
+	const pronByLocal = new Map();
+	let offset = 0;
+	let firstLineData = null;
+	let firstLineChars = [];
+	mergedIndexes.forEach((lyricsIndex, position) => {
+		const lineChars = Array.from(String(lyricsLines?.[lyricsIndex] || ''));
+		const lineData = resultLines.find(line => Number(line?.index) === lyricsIndex) || resultLines[lyricsIndex] || null;
+		if (position === 0) {
+			firstLineData = lineData;
+			firstLineChars = lineChars;
+		}
+		(Array.isArray(lineData?.chars) ? lineData.chars : []).forEach((item, fallbackIndex) => {
+			const sourceIndex = Number.isInteger(Number(item?.i)) ? Number(item.i) : fallbackIndex;
+			const pronunciation = typeof item?.pronunciation === 'string' ? item.pronunciation.trim() : '';
+			if (pronunciation && sourceIndex >= 0 && sourceIndex < lineChars.length) pronByLocal.set(offset + sourceIndex, pronunciation);
+		});
+		offset += lineChars.length;
+	});
+	const units = mergedIndexes.length === 1 ? normalizeSyncCreatorPronunciationUnits(firstLineData, firstLineChars) : [];
+	return pronByLocal.size > 0 || units.length > 0 ? { pronByLocal, units } : null;
+};
+
+const buildSyncCreatorTimedReadingUnits = (chars, startsMs, endsMs, pronMap, units) => {
+	if (!Array.isArray(chars) || chars.length === 0) return null;
+	const hasMap = pronMap instanceof Map && pronMap.size > 0;
+	const groups = (Array.isArray(units) && units.length > 0 ? units : hasMap ? buildSyncCreatorVisualPronunciationUnits(chars, pronMap) : [])
+		.filter(item => item && Number.isInteger(item.start) && Number.isInteger(item.end) && item.start >= 0
+			&& item.end >= item.start && item.end < chars.length && String(item.pronunciation || '').trim());
+	if (!hasMap && groups.length === 0) return null;
+	const { unitByStart, covered } = indexPronunciationUnits(groups);
+	const timeAt = (list, index) => (Array.isArray(list) && Number.isFinite(list[index]) ? list[index] : null);
+	const phoneticUnits = [];
+	let hasReading = false;
+	for (let index = 0; index < chars.length; index++) {
+		const char = chars[index] ?? '';
+		if (/\s/u.test(char) || covered.has(index)) continue;
+		const group = unitByStart.get(index);
+		const end = group ? group.end : index;
+		const reading = String((group ? group.pronunciation : hasMap ? pronMap.get(index) : '') || '').trim();
+		let startTime = Infinity;
+		let endTime = -Infinity;
+		for (let cursor = index; cursor <= end; cursor++) {
+			const start = timeAt(startsMs, cursor);
+			const finish = timeAt(endsMs, cursor);
+			if (start !== null) startTime = Math.min(startTime, start);
+			if (finish !== null) endTime = Math.max(endTime, finish);
+		}
+		// Untimed (draft) units stay at Infinity so the fill row keeps them pending.
+		if (!Number.isFinite(startTime)) endTime = Infinity;
+		else endTime = Number.isFinite(endTime) ? Math.max(startTime, endTime) : startTime;
+		if (reading) hasReading = true;
+		if (phoneticUnits.length > 0) phoneticUnits[phoneticUnits.length - 1].text += ' ';
+		phoneticUnits.push({ text: reading || chars.slice(index, end + 1).join(''), startTime, endTime });
+	}
+	if (!hasReading) return null;
+	return { phonetic: phoneticUnits.map(unit => unit.text).join(''), phoneticUnits };
+};
+
 // WeakMap result cache: the preview rebuilds readings every render, but the
 // inputs are stable component memos, so cache hits keep the karaoke glyph
 // cache (keyed partly on readings identity) effective instead of resetting.
@@ -67,6 +139,9 @@ const getSyncCreatorPreviewFuriganaMap = (cache, text, buildMap, revision, ready
 };
 export {
 	buildSyncCreatorPreviewCharReadings,
+	buildSyncCreatorTimedReadingUnits,
+	estimateSyncCreatorPrimaryReadingWidth,
 	getCachedPreviewCharReadings,
 	getSyncCreatorPreviewFuriganaMap,
+	getSyncCreatorPreviewLinePronunciation,
 };

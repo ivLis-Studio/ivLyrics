@@ -43,6 +43,7 @@ export function bindSyncCreatorRecordingShortcuts({
 	scheduleInterval,
 	cancelInterval,
 	editLastCharacterEnd,
+	toggleLoop,
 	debug = () => {},
 }) {
 	let heldKey = null;
@@ -94,6 +95,12 @@ export function bindSyncCreatorRecordingShortcuts({
 		if (action === 'lastCharEnd') {
 			consume(event);
 			if (!event.repeat) editLastCharacterEnd(event);
+			return;
+		}
+		if (action === 'toggleLoop') {
+			consume(event);
+			// The key lies next to the recording keys, and a loop rests while recording.
+			if (!event.repeat && mode !== 'record') toggleLoop?.();
 			return;
 		}
 

@@ -86,5 +86,5 @@ export function useSyncCreatorNavigation({
 	const handleSeekOffset = useCallback(offsetMs => {
 		if (canStartOperation()) seekSyncCreatorByOffset(getPlayer(), offsetMs);
 	}, [canStartOperation, getPlayer]);
-	return { goToPrevLine, goToNextLine, goToFirstLine, selectParallelPart, handleSeek, handleSeekOffset };
+	return { goToPrevLine, goToNextLine, goToFirstLine, goToLine: navigateLine, selectParallelPart, handleSeek, handleSeekOffset };
 }

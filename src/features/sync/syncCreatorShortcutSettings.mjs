@@ -19,6 +19,7 @@ const shortcutsByAction = {
 	syllable: defineShortcut('syllable', ';'),
 	drag: defineShortcut('drag', '/', 'numpaddivide'),
 	lastCharEnd: defineShortcut('last-char-end', "`"),
+	toggleLoop: defineShortcut('toggle-loop', 'l'),
 };
 const shortcutEntries = Object.entries(shortcutsByAction);
 
