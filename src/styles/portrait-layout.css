@@ -183,10 +183,33 @@
   pointer-events: auto;
 }
 
-/* The lyrics credit lies over the volume row. Only its links take clicks there. */
-.portrait-mode:not(.layout-reversed) .lyrics-credit-footer,
-.portrait-mode:not(.layout-reversed) .lyrics-credit-footer-content {
-  pointer-events: none !important;
+/* The lyrics credit has a row of its own: above the sync controls in the left
+   corner and beside the menu button in the right one. The bar at the bottom
+   edge, the controls or in the reversed layout the song, ends above it. */
+@property --iv-lyrics-credit-height {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.portrait-mode .lyrics-credit-footer {
+  bottom: 48px !important;
+  max-width: min(calc(100% - 192px), 980px) !important;
+}
+
+.portrait-mode > .portrait-overlay-bottom:not(.layout-reversed),
+.portrait-mode > .portrait-overlay-top.layout-reversed {
+  --iv-lyrics-credit-height: inherit;
+  /* The credit and its distance to the edge. Without a credit both are 0. */
+  --iv-portrait-credit-row: calc(min(var(--iv-lyrics-credit-height) * 100, 52px) + var(--iv-lyrics-credit-height));
+}
+
+.portrait-mode > .portrait-overlay-bottom:not(.layout-reversed) {
+  padding-bottom: max(clamp(20px, 3svh, 36px), var(--iv-portrait-credit-row));
+}
+
+.portrait-mode > .portrait-overlay-top.layout-reversed {
+  padding-bottom: max(clamp(16px, 3svh, 28px), var(--iv-portrait-credit-row));
 }
 
 .portrait-overlay-bottom.hidden {

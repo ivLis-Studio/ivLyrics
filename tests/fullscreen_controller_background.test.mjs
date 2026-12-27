@@ -7,6 +7,7 @@ import { createFullscreenPlaybackControls } from "../src/features/fullscreen/ful
 import { useFullscreenControlReveal } from "../src/features/fullscreen/fullscreenControlReveal.mjs";
 import { createFullscreenTrackPanels } from "../src/features/fullscreen/fullscreenTrackPanels.mjs";
 import { createVinylStageControls } from "../src/features/player/vinylStageControls.mjs";
+import { observeCreditHeight } from "../src/lyrics/creator-profile/creditHeight.mjs";
 
 const styles = readPcStylesheet();
 const normalize = value => value.trim().replace(/\s+/g, " ");
@@ -262,11 +263,49 @@ test("the controls under the album leave with their fade, and the album rests wh
   }
 });
 
-test("nothing covers the player controls of a portrait window", () => {
-  for (const credit of [".lyrics-credit-footer", ".lyrics-credit-footer-content"]) {
-    assert.equal(declarations(".portrait-mode:not(.layout-reversed) " + credit)["pointer-events"], "none !important", "the lyrics credit lies over the volume row");
+test("the bar at the bottom edge of a portrait window ends above the lyrics credit", () => {
+  const height = "--iv-lyrics-credit-height", row = "--iv-portrait-credit-row";
+  const registration = styles.slice(styles.indexOf("@property " + height)).split("}")[0];
+  assert.match(registration, /inherits: false;/, "a new height must not restyle every lyric");
+  assert.match(registration, /initial-value: 0px;/, "without a credit nothing moves");
+  const creditBottom = Number.parseInt(declarations(".portrait-mode .lyrics-credit-footer").bottom, 10);
+  // The controls, or the song in the reversed layout.
+  for (const bar of [".portrait-mode > .portrait-overlay-bottom:not(.layout-reversed)", ".portrait-mode > .portrait-overlay-top.layout-reversed"]) {
+    const css = declarations(bar);
+    assert.equal(css[height], "inherit");
+    const [, offset] = /^calc\(min\(var\(--iv-lyrics-credit-height\) \* 100, (\d+)px\) \+ var\(--iv-lyrics-credit-height\)\)$/.exec(css[row]);
+    assert.ok(Number(offset) > creditBottom);
+    assert.match(css["padding-bottom"], /^max\(.*, var\(--iv-portrait-credit-row\)\)$/);
   }
-  assert.equal(declarations(".lyrics-credit-footer-link")["pointer-events"], "auto", "its links still work");
+});
+
+test("the page knows how tall the lyrics credit is", () => {
+  const values = new Map();
+  const page = { style: {
+    getPropertyValue: name => values.get(name) ?? "", setProperty: (name, value) => values.set(name, value), removeProperty: name => values.delete(name),
+  } };
+  const footer = { offsetHeight: 29, closest: selector => selector === ".lyrics-lyricsContainer-LyricsContainer" ? page : null };
+  let resize, watching = false;
+  class ResizeObserver {
+    constructor(callback) { resize = callback; }
+    observe(element) { watching = element === footer; }
+    disconnect() { watching = false; }
+  }
+  const release = observeCreditHeight(footer, { ResizeObserver });
+  assert.ok(watching);
+  resize();
+  assert.equal(values.get("--iv-lyrics-credit-height"), "29px");
+  // More names wrap into more lines.
+  footer.offsetHeight = 86;
+  resize();
+  assert.equal(values.get("--iv-lyrics-credit-height"), "86px");
+  release();
+  assert.ok(!watching);
+  assert.equal(values.size, 0, "a page without a credit gives the row back");
+  assert.equal(observeCreditHeight(null, { ResizeObserver }), undefined);
+});
+
+test("nothing covers the player controls of a portrait window", () => {
   // The reversed layout has the bar at the top edge, where the strip of the view switcher starts 68px down.
   const switcher = ".portrait-mode.layout-reversed > .fullscreen-presentation-dock:has(~ .portrait-overlay-bottom)";
   assert.equal(declarations(switcher).top, "168px");

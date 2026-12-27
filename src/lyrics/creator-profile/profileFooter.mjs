@@ -8,13 +8,14 @@ import {
 	shouldFetchCreatorGreetingTranslation,
 } from "./profileData.mjs";
 import { createCreatorTrackCover, createCreatorTrackRow, createSyncScoreBadge } from "./profileTracks.mjs";
+import { observeCreditHeight } from "./creditHeight.mjs";
 
 import { createCreatorProfileModal } from "./profileModal.mjs";
 
 export function createCreatorProfileFooter({
 	react, translate, profileApi, notify, fetchCover, getPlaylistPickerButton,
 	readTheme, writeTheme, prefersLightTheme, getLocaleCandidates, getDefaultLocale,
-	getReactDOM, getPortalBody, listenForKeyDown, openTrack,
+	getReactDOM, getPortalBody, listenForKeyDown, openTrack, getResizeObserver = () => undefined,
 }) {
 	const { useState, useMemo, useEffect, useRef, useCallback } = react;
 
@@ -72,6 +73,8 @@ export function createCreatorProfileFooter({
 		const [decorationPending, setDecorationPending] = useState(false);
 		const requestIdRef = useRef(0);
 		const greetingTranslationRequestIdRef = useRef(0);
+		const footerRef = useRef(null);
+		useEffect(() => observeCreditHeight(footerRef.current, { ResizeObserver: getResizeObserver() }), [!provider]);
 
 		useEffect(() => {
 			const discordIds = visibleContributors
@@ -507,6 +510,7 @@ export function createCreatorProfileFooter({
 			"div",
 			{
 				className: "lyrics-credit-footer",
+				ref: footerRef,
 				style: {
 					position: "absolute",
 					bottom: "40px",

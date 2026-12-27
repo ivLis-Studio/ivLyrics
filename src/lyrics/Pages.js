@@ -113,6 +113,7 @@ export function createLyricsRenderer({
 			return () => window.removeEventListener("keydown", listener);
 		},
 		openTrack: (trackId) => Spicetify?.Platform?.History?.push?.(`/track/${trackId}`),
+		getResizeObserver: () => window.ResizeObserver,
 	});
 	publishCompatibility("CreditFooter", CreditFooter);
 
