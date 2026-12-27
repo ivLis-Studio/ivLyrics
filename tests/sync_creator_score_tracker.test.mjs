@@ -124,6 +124,7 @@ test('failed network response retries the same event ID and sequence after crash
 test('a rejected work event is retained but never repeatedly posted by heartbeat, edits, flush or close', async () => {
   const rejection = Object.assign(new Error('Bad Request'), { status: 400 });
   const value = fixture({ request: () => { throw rejection; } });
+  value.tracker.enqueue('import', snapshot(1));
   await assert.rejects(value.tracker.flush(), error => error === rejection);
   const rejected = copy(value.tracker.__test.getState().queue[0]);
   assert.equal(value.sent.length, 1);
@@ -139,8 +140,8 @@ test('a rejected work event is retained but never repeatedly posted by heartbeat
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(value.sent.length, 1);
   assert.deepEqual(value.tracker.__test.getState().queue[0], rejected);
-  assert.equal(value.tracker.__test.getState().queue[1].action, 'record');
-  assert.equal(value.stored().queue.length, 2);
+  assert.deepEqual(value.tracker.__test.getState().queue.map(event => event.action), ['start', 'import', 'record']);
+  assert.equal(value.stored().queue.length, 3);
   assert.equal(value.tracker.__test.getState().sequence, 0);
 });
 
@@ -150,11 +151,13 @@ test('transient server errors remain retryable with the same durable event', asy
     if (fail) throw Object.assign(new Error('Unavailable'), { status: 503 });
     return { success: true, sessionId: 'server-session', sequence: event.sequence };
   } });
+  value.tracker.enqueue('import', snapshot(1));
   await assert.rejects(value.tracker.flush(), /Unavailable/);
   const event = copy(value.sent[0]);
   fail = false;
   await value.tracker.flush();
-  assert.deepEqual(value.sent.at(-1), event);
+  assert.deepEqual(value.sent.map(({ action }) => action), ['start', 'start', 'import']);
+  assert.deepEqual(value.sent[1], event);
   assert.equal(value.tracker.__test.getState().queue.length, 0);
   value.tracker.stop();
 });
@@ -407,7 +410,6 @@ for (const [label, error] of [
   ['another validation error', Object.assign(new Error('Invalid work snapshot: Line 1, char 1: invalid time value'), { status: 400 })],
   ['another endpoint', Object.assign(new Error('Invalid sync data: Line 1, char 1: time goes backwards'), { status: 400 })],
   ['server failure', Object.assign(backwardsSnapshotError(), { status: 500 })],
-  ['session conflict', Object.assign(backwardsSnapshotError(), { status: 409 })],
   ['untyped status', Object.assign(backwardsSnapshotError(), { status: '400' })]
 ]) {
   test(`snapshot recovery refuses ${label} and preserves the original queue`, async () => {
@@ -459,9 +461,10 @@ test('submission fails closed when pending work cannot be acknowledged', async (
 
 test('idle editor earns no time and a real interaction grants at most 60 seconds without another input', async () => {
   const { tracker, setClock, sent } = fixture();
+  tracker.enqueue('import', snapshot(1));
   await tracker.flush();
   setClock(20000); tracker.heartbeat();
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 2);
   tracker.interact();
   for (const clock of [40000, 60000, 80000, 100000, 120000]) {
     setClock(clock); tracker.heartbeat(); await tracker.flush();
@@ -470,8 +473,50 @@ test('idle editor earns no time and a real interaction grants at most 60 seconds
   tracker.stop();
 });
 
+test('looking at a song in the editor sends and stores nothing', async () => {
+  const { tracker, setClock, sent, stored } = fixture();
+  await tracker.flush();
+  for (let clock = 0; clock <= 100000; clock += 20000) {
+    setClock(clock); tracker.interact(); tracker.heartbeat();
+  }
+  tracker.observe(snapshot(0));
+  tracker.stop();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, []);
+  assert.equal(stored(), null);
+});
+
+test('the first edit opens the session and brings the last seconds before it', async () => {
+  const target = { start: 0, end: 1, inputCount: 2, inputIndexes: [0, 1], ranges: [{ start: 0, end: 1 }] };
+  const { tracker, setClock, sent } = fixture();
+  await tracker.ready;
+  for (let clock = 0; clock <= 100000; clock += 20000) {
+    setClock(clock); tracker.interact(); tracker.heartbeat();
+  }
+  tracker.enqueue('record', snapshot(1), target);
+  await tracker.flush();
+  assert.deepEqual(sent.map(event => [event.action, event.sequence, event.syncData.lines.length, event.activeSeconds]),
+    [['start', 0, 0, 40], ['record', 1, 1, 40]]);
+  assert.deepEqual(sent[1].target, target);
+  assert.equal(tracker.__test.getPendingSeconds(), 0, 'earlier time cannot be claimed later');
+  tracker.stop();
+});
+
+test('lyrics chosen before the first edit are where the work starts', async () => {
+  const chosen = count => ({ ...snapshot(count), source: { ...snapshot(0).source, lrclibId: '2', lyricsFingerprint: 'lrclib-def-456' } });
+  const { tracker, sent } = fixture();
+  await tracker.ready;
+  tracker.observe(chosen(0));
+  tracker.enqueue('record', chosen(1), { start: 0, end: 1, inputCount: 1 });
+  tracker.observe(snapshot(1));
+  await tracker.flush();
+  assert.deepEqual(sent.map(event => [event.action, event.syncData.source.lrclibId, event.syncData.lines.length]), [['start', '2', 0], ['record', '2', 1]]);
+  tracker.stop();
+});
+
 test('hidden/suspended intervals and closing/reopening never invent active work time', async () => {
   const { tracker, setClock, setActive, sent, stored } = fixture();
+  tracker.enqueue('import', snapshot(1));
   await tracker.flush();
   tracker.interact();
   setClock(10000); tracker.heartbeat(); await tracker.flush();
@@ -488,11 +533,12 @@ test('hidden/suspended intervals and closing/reopening never invent active work 
 
 test('account switch cannot send or claim queued work under another identity', async () => {
   const { tracker, setAuthorized, sent } = fixture();
+  tracker.enqueue('import', snapshot(1));
   await tracker.flush();
   setAuthorized(false);
   assert.equal(tracker.enqueue('import', snapshot(50)), false);
   await assert.rejects(tracker.submission(snapshot(50)), /account changed/);
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 2);
   tracker.stop();
 });
 
@@ -537,21 +583,36 @@ test('resume acknowledges an exact event ID and snapshot without replaying a sav
   fixtureValue.tracker.stop();
 });
 
-test('divergent server work leaves the queue intact and stops repeated background conflicts', async () => {
-  const fixtureValue = fixture({ saved: { version: 1, scope: 'account-A:USAAA2600001:lrclib', sessionId: 'server-session', sequence: 2, queue: [], lastSnapshot: snapshot(1) },
+test('other work in the session of this editor leads to a session of its own with every pending edit', async () => {
+  const target = { start: 2, end: 3, inputCount: 2, inputIndexes: [2, 3], ranges: [{ start: 2, end: 3 }] };
+  const { tracker, sent } = fixture({ saved: { version: 1, scope: 'account-A:USAAA2600001:lrclib', sessionId: 'shared-session', sequence: 2, queue: [], lastSnapshot: snapshot(1) },
     request: event => {
-      if (event.action === 'resume') return { success: true, sessionId: 'server-session', sequence: 20, syncData: snapshot(49), lastEventId: 'another-editor', sameSession: true };
-      throw Object.assign(new Error('stale'), { status: 409 });
+      if (event.action === 'resume') return { success: true, sessionId: 'shared-session', sequence: 20, syncData: snapshot(49), lastEventId: 'another-editor', sameSession: true };
+      if (event.sessionId === 'shared-session') throw Object.assign(new Error('stale'), { status: 409 });
+      return { success: true, sessionId: 'new-session', sequence: event.sequence };
     } });
-  fixtureValue.tracker.enqueue('import', snapshot(50));
-  await assert.rejects(fixtureValue.tracker.flush(), /현재 초안은 보존/);
-  const count = fixtureValue.sent.length;
-  fixtureValue.tracker.heartbeat();
-  await assert.rejects(fixtureValue.tracker.submission(snapshot(50)), /현재 초안은 보존/);
-  assert.equal(fixtureValue.sent.length, count);
-  assert.equal(fixtureValue.tracker.__test.getState().queue[0].action, 'import');
-  assert.equal(fixtureValue.tracker.__test.getState().queue.length, 1);
-  fixtureValue.tracker.stop();
+  tracker.enqueue('record', snapshot(2), target);
+  tracker.enqueue('import', snapshot(50));
+  assert.deepEqual(await tracker.submission(snapshot(50)), { workSessionId: 'new-session', workSequence: 3 });
+  assert.deepEqual(sent.map(event => event.action), ['record', 'resume', 'start', 'record', 'import', 'checkpoint']);
+  assert.deepEqual(sent[2].syncData, snapshot(1), 'it starts from what the server last confirmed');
+  assert.deepEqual(sent[3].target, target);
+  tracker.stop();
+});
+
+test('a server that refuses every session keeps the queue and stops background conflicts', async () => {
+  const saved = { version: 1, scope: 'account-A:USAAA2600001:lrclib', sessionId: 'server-session', sequence: 2, queue: [], lastSnapshot: snapshot(1) };
+  const { tracker, sent } = fixture({ saved, repairSnapshot: () => assert.fail('a conflict repairs nothing'),
+    request: () => { throw Object.assign(backwardsSnapshotError(), { status: 409 }); } });
+  tracker.enqueue('import', snapshot(50));
+  await assert.rejects(tracker.flush(), /현재 초안은 보존/);
+  const count = sent.length;
+  assert.ok(count <= 4, sent.map(event => event.action).join(' '));
+  tracker.heartbeat();
+  await assert.rejects(tracker.submission(snapshot(50)), /현재 초안은 보존/);
+  assert.equal(sent.length, count);
+  assert.deepEqual(tracker.__test.getState().queue.map(event => event.action), ['start', 'import']);
+  tracker.stop();
 });
 
 test('an idle other session is handed over using its unchanged server baseline', async () => {
@@ -575,10 +636,14 @@ test('same contents with a different event ID cannot silently discard pending ma
     lastSnapshot: snapshot(1), queue: [{ eventId: 'my-record-event', action: 'record', syncData: after, target: { start: 2, end: 3 }, activeSeconds: 0 }] },
     request: event => {
       if (event.action === 'resume') return { success: true, sessionId: 'server-session', sequence: 3, syncData: after, lastEventId: 'different-record-event', sameSession: true };
-      throw Object.assign(new Error('stale'), { status: 409 });
+      if (event.sessionId === 'server-session') throw Object.assign(new Error('stale'), { status: 409 });
+      return { success: true, sessionId: 'new-session', sequence: event.sequence };
     } });
-  await assert.rejects(fixtureValue.tracker.flush(), /현재 초안은 보존/);
-  assert.equal(fixtureValue.tracker.__test.getState().queue[0].eventId, 'my-record-event');
+  await fixtureValue.tracker.flush();
+  assert.deepEqual(fixtureValue.sent.map(event => event.action), ['record', 'resume', 'start', 'record']);
+  assert.deepEqual(fixtureValue.sent[2].syncData, snapshot(1));
+  assert.equal(fixtureValue.sent[3].eventId, 'my-record-event');
+  assert.deepEqual(fixtureValue.sent[3].target, { start: 2, end: 3 });
   fixtureValue.tracker.stop();
 });
 
@@ -973,7 +1038,6 @@ test('storing the queue again while the server is unreachable encodes only the n
   const { tracker, stored } = fixture({
     codec: counting, request: () => { throw new Error('offline'); }, save: value => { saves.push(diffs); diffs = 0; },
   });
-  await assert.rejects(tracker.flush(), /offline/);
   for (let count = 1; count <= 12; count++) {
     tracker.enqueue('record', snapshot(count), { start: count * 2 - 2, end: count * 2 - 1, inputCount: 1, ranges: [{ start: count * 2 - 2, end: count * 2 - 1 }] });
     await assert.rejects(tracker.flush(), /offline/);

@@ -86,6 +86,7 @@ export function createSyncCreatorScoreTracker(options) {
   };
   let state = { version: 1, scope, sessionId: '', sequence: 0, queue: [] };
   let latest = compact(options.initialSyncData);
+  let baseline = latest;
   let loading = true;
   let stopped = false;
   let processing = null;
@@ -105,6 +106,12 @@ export function createSyncCreatorScoreTracker(options) {
     persistChain.catch(() => undefined);
     return persistChain;
   };
+  const needsSession = () => !state.sessionId && !state.queue.some(event => event.action === 'start');
+  // The first edit opens the session. Until then nothing is sent, because
+  // opening the editor to look at a song is no work.
+  const openSession = (activeSeconds, syncData = baseline) => {
+    state.queue.unshift({ eventId: eventId(), action: 'start', syncData: clone(syncData), activeSeconds });
+  };
   const ready = Promise.resolve(options.storage?.getScoreWork?.(scope)).catch(() => null).then(saved => {
     const pending = state.queue;
     if ([1, 2].includes(saved?.version) && saved.scope === scope && Array.isArray(saved.queue)) {
@@ -112,11 +119,9 @@ export function createSyncCreatorScoreTracker(options) {
       state = { ...restored, lastSnapshot: restored.lastSnapshot ? compact(restored.lastSnapshot) : undefined,
         queue: [...restored.queue.map(event => ({ ...event, syncData: compact(event.syncData) })), ...pending] };
     }
-    if (!state.sessionId && !state.queue.some(event => event.action === 'start')) {
-      state.queue.unshift({ eventId: eventId(), action: 'start', syncData: compact(options.initialSyncData), activeSeconds: 0 });
-    }
+    if (state.queue.length && needsSession()) openSession(state.queue[0].activeSeconds);
     loading = false;
-    persist();
+    if (state.queue.length) persist();
   });
 
   const sample = () => {
@@ -134,11 +139,14 @@ export function createSyncCreatorScoreTracker(options) {
     if (options.isActive?.() === true && isAuthorized()) lastInteraction = now();
   };
   const enqueue = (action, syncData = latest, target) => {
-    if (stopped || !isAuthorized()) return false;
+    if (stopped || !isAuthorized() || (action === 'heartbeat' && needsSession())) return false;
+    const opensSession = !loading && needsSession();
     sample();
     latest = compact(syncData);
     const activeSeconds = Math.min(HEARTBEAT_MS * 2 / 1000, Math.floor(pendingSeconds));
-    pendingSeconds -= activeSeconds;
+    // Of the time before the first edit only the last part counts.
+    pendingSeconds = opensSession ? 0 : pendingSeconds - activeSeconds;
+    if (opensSession) openSession(activeSeconds);
     state.queue.push({ eventId: eventId(), action, syncData: clone(latest), ...(target ? { target: clone(target) } : {}), activeSeconds });
     if (!loading) persist();
     flush().catch(error => { lastError = error; });
@@ -218,50 +226,43 @@ export function createSyncCreatorScoreTracker(options) {
         await persist();
         return true;
       };
-      // Recover from a 409 conflict: resume the server session, discard only
-      // acknowledged events, then let the caller retry the current event.
+      // Recover from a 409 conflict: compare with the session on the server,
+      // discard only acknowledged events, then let the caller retry the event.
       const resolveScoreConflict = async (next, error) => {
         if (error?.status !== 409) throw error;
-        const failure = new Error('다른 작업 상태와 충돌했습니다. 현재 초안은 보존됩니다. 다른 편집기를 닫고 이 작업을 다시 열어 주세요.');
-        failure.status = 409;
         if (recoveredEvents.has(next.eventId)) {
-          conflictError = failure;
-          throw failure;
+          conflictError = Object.assign(new Error('다른 작업 상태와 충돌했습니다. 현재 초안은 보존됩니다. 다른 편집기를 닫고 이 작업을 다시 열어 주세요.'), { status: 409 });
+          throw conflictError;
         }
-        let resumed;
-        try {
-          resumed = await options.request({ action: 'resume', eventId: eventId(),
-            ...(codec ? { formatVersion: 6 } : {}),
-            isrc: options.isrc, provider: 'lrclib', ...(state.sessionId ? { sessionId: state.sessionId } : {}) });
-        } catch (resumeError) {
-          if (resumeError?.status === 409) conflictError = failure;
-          throw conflictError || resumeError;
+        let resumed = null;
+        if (state.sessionId) {
+          try {
+            resumed = await options.request({ action: 'resume', eventId: eventId(),
+              ...(codec ? { formatVersion: 6 } : {}),
+              isrc: options.isrc, provider: 'lrclib', sessionId: state.sessionId });
+          } catch (resumeError) {
+            if (![404, 409].includes(resumeError?.status)) throw resumeError;
+          }
         }
-        if (!resumed?.success || !resumed.sessionId || !Number.isSafeInteger(resumed.sequence) || !resumed.syncData) {
-          conflictError = failure;
-          throw failure;
-        }
+        if (!isAuthorized()) throw new Error('Sync scoring account changed.');
+        recoveredEvents.add(next.eventId);
+        const saved = resumed?.success && resumed.sameSession !== false && resumed.sessionId === state.sessionId
+          && Number.isSafeInteger(resumed.sequence) && resumed.syncData ? resumed : null;
         // Only acknowledged events may be discarded. Similar data alone
         // cannot erase an import boundary or assert that a record was saved.
-        const acknowledged = state.queue.findIndex(event => event.eventId === resumed.lastEventId
-          && equivalent(event.syncData, resumed.syncData));
-        const unchanged = equivalent(state.lastSnapshot || (!state.sequence ? options.initialSyncData : null), resumed.syncData);
-        if (acknowledged < 0 && !unchanged) {
-          conflictError = failure;
-          throw failure;
-        }
-        recoveredEvents.add(next.eventId);
-        if (acknowledged >= 0) state.queue.splice(0, acknowledged + 1);
-        state.lastSnapshot = compact(resumed.syncData);
-        if (codec) state.lastHash = await codec.hash(state.lastSnapshot);
-        state.sessionId = resumed.sessionId;
-        state.sequence = resumed.sequence;
-        if (resumed.sameSession === false) {
-          // An idle other session may be handed over, always using its
-          // unchanged server snapshot as the new baseline.
+        const acknowledged = saved ? state.queue.findIndex(event => event.eventId === saved.lastEventId
+          && equivalent(event.syncData, saved.syncData)) : -1;
+        if (acknowledged >= 0 || (saved && equivalent(state.lastSnapshot || (!state.sequence ? baseline : null), saved.syncData))) {
+          state.queue.splice(0, acknowledged + 1);
+          state.lastSnapshot = compact(saved.syncData);
+          if (codec) state.lastHash = await codec.hash(state.lastSnapshot);
+          state.sequence = saved.sequence;
+        } else if (next.action !== 'start') {
+          // Another editor took this session, or it is gone. The work of this
+          // one goes on in a new session, from what the server last confirmed.
           state.sessionId = '';
           state.sequence = 0;
-          state.queue.unshift({ eventId: eventId(), action: 'start', syncData: compact(resumed.syncData), activeSeconds: 0 });
+          openSession(0, state.lastSnapshot);
         }
         for (const event of state.queue) delete event.request;
         await persist();
@@ -354,7 +355,11 @@ export function createSyncCreatorScoreTracker(options) {
   return {
     scope, ready, interact, enqueue, flush, heartbeat,
     suspend() { sample(); lastInteraction = -Infinity; },
-    observe(syncData) { latest = compact(syncData); },
+    observe(syncData) {
+      latest = compact(syncData);
+      // Lyrics chosen before the first edit are where the work starts.
+      if (!state.queue.length && needsSession() && sourceKey(latest) !== sourceKey(baseline)) baseline = latest;
+    },
     async submission(syncData) {
       if (conflictError) throw conflictError;
       if (rejectedWorkError) {
@@ -371,7 +376,7 @@ export function createSyncCreatorScoreTracker(options) {
       heartbeat();
       stopped = true;
       if (timer !== null) (options.clearInterval || globalThis.clearInterval)(timer);
-      persist();
+      if (state.sessionId || state.queue.length) persist();
     },
     __test: { sample, getState: () => clone(state), getPendingSeconds: () => pendingSeconds }
   };

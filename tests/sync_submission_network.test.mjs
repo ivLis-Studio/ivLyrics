@@ -123,6 +123,7 @@ test('a work-service outage preserves the queued snapshot and reuses its event a
     storage: { saveScoreWork: async (_, data) => { stored = structuredClone(data); } },
     request: transport.request,
   });
+  tracker.enqueue('import', snapshot);
   await assert.rejects(tracker.flush(), error => error.status === 503);
   const failedEvent = sent[0];
   assert.deepEqual(stored.queue[0].syncData, snapshot);
@@ -130,7 +131,7 @@ test('a work-service outage preserves the queued snapshot and reuses its event a
   unavailable = false;
   const receipt = await tracker.submission(snapshot);
   assert.equal(sent.find(event => event.eventId === failedEvent.eventId && event !== failedEvent).sequence, failedEvent.sequence);
-  assert.deepEqual(receipt, { workSessionId: 'work', workSequence: 1 });
+  assert.deepEqual(receipt, { workSessionId: 'work', workSequence: 2 });
   assert.deepEqual(stored.queue, []);
   tracker.stop();
 });

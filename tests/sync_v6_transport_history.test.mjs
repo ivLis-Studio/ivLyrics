@@ -33,7 +33,7 @@ function trackerFixture(receiver, initial, saved) {
 }
 test('v6 writer patches one row and sends reference-only heartbeat with exact crash retries', async()=>{
   const receiver=server(), initial=snapshot(); const first=trackerFixture(receiver,initial);
-  await first.tracker.flush(); first.tracker.interact(); first.tick(20000); first.tracker.heartbeat(); await first.tracker.flush();
+  first.tracker.enqueue('import',initial); await first.tracker.flush(); first.tracker.interact(); first.tick(20000); first.tracker.heartbeat(); await first.tracker.flush();
   assert.equal(receiver.sent.at(-1).action,'heartbeat');
   const changed=copy(initial); changed.lines[35].timing.startMs+=10;
   receiver.loseAck(); first.tracker.enqueue('record',changed,{start:350,end:359,inputCount:1});
