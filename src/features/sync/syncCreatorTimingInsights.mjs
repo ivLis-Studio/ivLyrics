@@ -17,6 +17,9 @@ const SYNC_INSIGHT_SAME_STAMP_SEC = 0.002;
 const SYNC_INSIGHT_MIN_GAP_SEC = SYNC_INSIGHT_SAME_STAMP_SEC + 0.001;
 const SYNC_INSIGHT_SHORT_SEC = 0.04;
 const SYNC_INSIGHT_LONG_SEC = 2.5;
+// Characters that are a syllable of their own. Other scripts spell a syllable with several letters, and most letters
+// are sung in less than 40 ms, so their words are judged as a whole.
+const SYNC_INSIGHT_SYLLABLE_CHAR = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const SYNC_INSIGHT_OVERLAP_SEC = 0.05;
 const SYNC_INSIGHT_OPEN_END_SEC = 4;
 const SYNC_INSIGHT_WINDOW_PAD_SEC = 0.5;
@@ -136,22 +139,26 @@ const getSyncInsightLineSpan = (targets) => {
 };
 const buildSyncInsightBlocks = (times, chars, endTime) => {
 	const blocks = [];
-	// Whitespace never bridges two words: it joins whichever neighbour its stamp is closer to.
+	const isSpace = (index) => !String(chars?.[index] ?? '').trim();
+	// Whitespace joins whichever neighbour its stamp is closer to.
 	let pendingStart = -1;
 	let pendingText = '';
 	for (let index = 0; index < times.length; index++) {
 		const time = times[index];
 		const char = String(chars?.[index] ?? '');
-		if (!char.trim()) {
+		if (isSpace(index)) {
 			if (pendingStart < 0) pendingStart = index;
 			pendingText += char;
 			continue;
 		}
 		const last = blocks[blocks.length - 1];
-		if (last && pendingStart < 0 && time - last.lastTime <= SYNC_INSIGHT_SAME_STAMP_SEC) {
-			last.text += char;
+		// One mark can cover several words: a synced line stores the same stamp for all of its characters.
+		if (last && (pendingStart < 0 ? time - last.lastTime <= SYNC_INSIGHT_SAME_STAMP_SEC : time === last.lastTime)) {
+			last.text += pendingText + char;
 			last.lastTime = time;
 			last.lastIndex = index;
+			pendingStart = -1;
+			pendingText = '';
 			continue;
 		}
 		let firstIndex = index;
@@ -180,11 +187,21 @@ const buildSyncInsightBlocks = (times, chars, endTime) => {
 		block.lastStamp = times[block.lastIndex];
 	}
 	blocks.forEach((block, index) => {
+		const previous = blocks[index - 1];
 		const next = blocks[index + 1];
 		block.end = next ? next.time : isFiniteSyncCreatorTime(endTime) && endTime > block.time ? endTime : null;
 		block.duration = block.end === null ? null : block.end - block.time;
 		block.text = block.text.trim() || block.text;
-		block.flag = block.duration === null ? 'open' : block.duration < SYNC_INSIGHT_SHORT_SEC ? 'short' : next && block.duration > SYNC_INSIGHT_LONG_SEC ? 'long' : null;
+		const continuesWord = previous && !isSpace(previous.lastIndex) && !isSpace(block.firstIndex)
+			&& !SYNC_INSIGHT_SYLLABLE_CHAR.test(previous.text + block.text);
+		block.word = continuesWord ? previous.word : { text: '', time: block.time };
+		block.word.text += block.text;
+		block.word.duration = block.end === null ? null : block.end - block.word.time;
+	});
+	blocks.forEach((block, index) => {
+		const isShort = block.word.duration !== null && block.word.duration < SYNC_INSIGHT_SHORT_SEC;
+		const isLong = index < blocks.length - 1 && block.duration > SYNC_INSIGHT_LONG_SEC;
+		block.flag = block.duration === null ? 'open' : isShort ? 'short' : isLong ? 'long' : null;
 	});
 	return blocks;
 };
@@ -252,9 +269,9 @@ const collectSyncHealthIssues = (model, lyricDocument, findMergedOwnerLineIndex,
 				continue;
 			}
 			const blocks = buildSyncInsightBlocks(target.times, target.indexes.map((index) => model.fullChars[index]), target.lastCharEnd);
-			const short = blocks.filter((block) => block.flag === 'short');
+			const short = [...new Set(blocks.filter((block) => block.flag === 'short').map((block) => block.word))];
 			if (short.length) {
-				const shortest = short.reduce((best, block) => block.duration < best.duration ? block : best);
+				const shortest = short.reduce((best, word) => word.duration < best.duration ? word : best);
 				push(lineIndex, 'warn', prefix + T('short', '{count} syllable(s) under 40ms (“{text}” {ms})', { count: short.length, text: shortest.text, ms: formatSyncInsightMs(shortest.duration) }));
 			}
 			const long = blocks.filter((block) => block.flag === 'long');

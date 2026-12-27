@@ -19,15 +19,41 @@ const makeDocument = lyricsLines => {
 };
 
 // A word stamped 1 ms per character merges; a 20 ms tap is short; a 3 s gap is long.
-const wordBlocks = buildSyncInsightBlocks([1, 1.001, 1.002, 1.003, 1.5, 1.52, 4.6], ["t", "h", "e", " ", "a", "b", "c"], 5);
+const wordBlocks = buildSyncInsightBlocks([1, 1.001, 1.002, 1.003, 1.5, 1.52, 4.6], ["t", "h", "e", " ", "가", "나", "다"], 5);
 
 test("timing blocks merge word stamps and flag short and long syllables", () => {
-	assert.deepEqual(wordBlocks.map(block => block.text), ["the", "a", "b", "c"]);
+	assert.deepEqual(wordBlocks.map(block => block.text), ["the", "가", "나", "다"]);
 	assert.deepEqual(wordBlocks.map(block => block.flag), [null, "short", "long", null]);
 
 	const open = buildSyncInsightBlocks([1, 4], ["a", "b"], null);
 	assert.equal(open[0].flag, "long");
 	assert.equal(open[1].flag, "open");
+});
+
+test("letters are judged by their word, because most of them are sung in less than 40 ms", () => {
+	const text = Array.from("say it");
+	const spread = buildSyncInsightBlocks([1, 1.03, 1.06, 1.09, 1.2, 1.23], text, 1.5);
+	assert.equal(spread.length, 5);
+	assert.deepEqual(spread.map(block => block.flag), [null, null, null, null, null]);
+
+	const letters = { lines: [{ start: 0, end: 5, chars: [1, 1.01, 1.02, 1.03, 1.035, 1.045], lastCharEnd: 2 }] };
+	const document = makeDocument(["say it"]);
+	const [issue, ...others] = collectSyncHealthIssues(buildSyncInsightModel(letters, document), document, () => -1, null);
+	assert.match(issue.message, /^1 syllable\(s\) under 40ms \(“say” 35ms\)$/);
+	assert.deepEqual(others, []);
+});
+
+test("one mark for a line or word unit is one block, spaces included", () => {
+	const document = makeDocument(["we run (far)"]);
+	const line = { start: 0, end: 11, granularity: "line", chars: Array(12).fill(4) };
+	const words = { ...line, granularity: "word", chars: [4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6] };
+	for (const [row, texts] of [[line, ["we run (far)"]], [words, ["we", "run (", "far)"]]]) {
+		const model = buildSyncInsightModel({ lines: [row] }, document);
+		const { blocks } = getSyncInsightCurrentView({ model, lineIndex: 0, activePartId: "", playbackTimeline: [] });
+		assert.deepEqual(blocks.map(block => block.text), texts);
+		assert.deepEqual([blocks[0].firstIndex, blocks.at(-1).lastIndex], [0, 11]);
+		assert.deepEqual(collectSyncHealthIssues(model, document, () => -1, null), []);
+	}
 });
 
 test("a space stamped with the next word joins that word, not the previous one", () => {
