@@ -99,7 +99,8 @@ export function bindSyncCreatorRecordingShortcuts({
 		}
 		if (action === 'toggleLoop') {
 			consume(event);
-			if (!event.repeat) toggleLoop?.();
+			// The key lies next to the recording keys, and a loop rests while recording.
+			if (!event.repeat && mode !== 'record') toggleLoop?.();
 			return;
 		}
 

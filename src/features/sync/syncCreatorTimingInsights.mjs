@@ -600,6 +600,10 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd, f
 		title: T('audioLaneHint', 'Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.')
 	}), children);
 };
+// Enter finishes a line while recording. A button clicked with the mouse would keep it to itself.
+const releaseSyncInsightClickFocus = (event) => {
+	if (event.detail > 0) event.target.closest?.('button')?.blur();
+};
 // Follows one pointer drag. Escape gives it up, because the editor closes on an Escape that nobody claims.
 const startSyncInsightDrag = (event, { move, finish }) => {
 	const target = event.currentTarget;
@@ -1014,7 +1018,7 @@ const renderSyncCreatorHealthPanel = ({ react, i18n, styles: s, lyricsText, issu
 	const visible = issues.slice(0, SYNC_INSIGHT_MAX_ISSUES);
 	return react.createElement(
 		'div',
-		{ className: 'sync-creator-section sync-creator-health-section', style: s.panel },
+		{ className: 'sync-creator-section sync-creator-health-section', style: s.panel, onClickCapture: releaseSyncInsightClickFocus },
 		react.createElement(
 			'button',
 			{
@@ -1433,6 +1437,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 		{
 			ref: resize?.panelRef,
 			className: 'sync-creator-section sync-creator-timing-section',
+			onClickCapture: releaseSyncInsightClickFocus,
 			style: { ...s.panel, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: '0 1 auto', minHeight: 0, borderTop: `1px solid ${TOSS_BORDER}`, borderBottom: 'none', padding: resize ? 0 : '10px 0 0' }
 		},
 		resize && renderSyncCreatorResizeHandle({
@@ -1612,6 +1617,7 @@ export {
 	getSyncInsightCurrentView,
 	getSyncInsightDragBounds,
 	getSyncLoopAutoRange,
+	releaseSyncInsightClickFocus,
 	renderSyncCreatorHealthPanel,
 	renderSyncCreatorTimingPanel,
 	syncInsightText,

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SyncCreatorLoopBar, renderSyncCreatorTimingPanel, useSyncCreatorTimingInsights } from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
+import {
+	SyncCreatorLoopBar, renderSyncCreatorHealthPanel, renderSyncCreatorTimingPanel, useSyncCreatorTimingInsights,
+} from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
 import { bindSyncCreatorRecordingShortcuts } from "#ivlyrics/features/sync/syncCreatorRecordingShortcuts.mjs";
 import { createSyncCreatorShortcutSettings } from "#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs";
 
@@ -284,9 +286,10 @@ test("the loop shortcut toggles once per press and yields to an existing binding
 	const stored = {};
 	const listeners = {};
 	let toggles = 0;
+	let mode = "idle";
 	const dispose = bindSyncCreatorRecordingShortcuts({
 		eventTarget: { addEventListener: (type, listener) => { listeners[type] = listener; }, removeEventListener() {} },
-		getRecordingContext: () => ({ mode: "idle" }), isPointerRecording: () => false, getPlayer: () => null,
+		getRecordingContext: () => ({ mode }), isPointerRecording: () => false, getPlayer: () => null,
 		settings: createSyncCreatorShortcutSettings({ readStoredSetting: key => stored[key], readVisualSetting: () => null }),
 		keyboardDragRef: { current: null }, scheduleInterval() {}, cancelInterval() {}, editLastCharacterEnd() {},
 		toggleLoop: () => { toggles++; },
@@ -296,8 +299,29 @@ test("the loop shortcut toggles once per press and yields to an existing binding
 	press(true);
 	press(true);
 	assert.equal(toggles, 1);
+	mode = "record";
+	press(false);
+	assert.equal(toggles, 1, "a slip from a recording key leaves the loop alone");
+	mode = "idle";
 	stored["sync-creator-char-forward-key"] = "l";
 	press(false);
 	assert.equal(toggles, 1);
 	dispose();
+});
+
+test("a clicked button in the timing tools does not keep Enter from the recorder", () => {
+	const editor = createEditor(makeLines());
+	const { panel, insights } = editor.render();
+	const health = renderSyncCreatorHealthPanel({
+		react: createHooks().react, i18n: null, styles: {}, lyricsText: "abc\ndef", issues: insights.issues, currentLineIndex: 0,
+		collapsed: false, setCollapsed() {}, onSelect() {},
+	});
+	for (const section of [panel, health]) {
+		let blurred = 0;
+		const target = { closest: selector => (selector === "button" ? { blur: () => { blurred++; } } : null) };
+		section.props.onClickCapture({ detail: 0, target });
+		assert.equal(blurred, 0, "a button used from the keyboard keeps the focus");
+		section.props.onClickCapture({ detail: 1, target });
+		assert.equal(blurred, 1);
+	}
 });

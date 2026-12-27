@@ -25,8 +25,8 @@ import { renderSyncCreatorCurrentLineTools } from '#ivlyrics/features/sync/syncC
 import { renderSyncCreatorPlaybackPanel, renderSyncCreatorManualSplitEditor } from '#ivlyrics/features/sync/syncCreatorRecordingPanels.mjs';
 import { renderSyncCreatorHeader } from '#ivlyrics/features/sync/syncCreatorHeader.mjs';
 import {
-    SyncCreatorLoopBar, formatSyncLoopTime, renderSyncCreatorHealthPanel, renderSyncCreatorTimingPanel,
-    syncInsightText, useSyncCreatorTimingInsights,
+    SyncCreatorLoopBar, formatSyncLoopTime, releaseSyncInsightClickFocus, renderSyncCreatorHealthPanel,
+    renderSyncCreatorTimingPanel, syncInsightText, useSyncCreatorTimingInsights,
 } from '#ivlyrics/features/sync/syncCreatorTimingInsights.mjs';
 import {
     getSyncCreatorRecordingHint, renderSyncCreatorProgressPanel, renderSyncCreatorShortcutGuide,
@@ -1669,7 +1669,7 @@ export function createSyncDataCreator({
 							onRangeChange: timingInsights.loop.changeLoopEdge,
 							onRangeMove: timingInsights.loop.setLoopRange,
 						}),
-						loopControls: react.createElement('div', { style: { ...s.offsetCompactRow, marginTop: '4px' } },
+						loopControls: react.createElement('div', { style: { ...s.offsetCompactRow, marginTop: '4px' }, onClickCapture: releaseSyncInsightClickFocus },
 							react.createElement('button', {
 								type: 'button',
 								style: {
