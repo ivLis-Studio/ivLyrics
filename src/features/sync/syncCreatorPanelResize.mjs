@@ -1,5 +1,10 @@
-const SOURCE_RAIL = { min: 190, max: 460, fallback: 260, storageKey: 'ivLyrics:syncCreator:source-rail-width' };
-const INSPECTOR_RAIL = { min: 250, max: 500, fallback: 340, storageKey: 'ivLyrics:syncCreator:inspector-rail-width' };
+const SOURCE_RAIL = { min: 190, max: 460, storageKey: 'ivLyrics:syncCreator:source-rail-width' };
+const INSPECTOR_RAIL = { min: 250, max: 500, storageKey: 'ivLyrics:syncCreator:inspector-rail-width' };
+// Until a width is chosen, smaller windows keep more room for the lyrics.
+const getDefaultRailWidths = (workspaceWidth) => {
+	if (workspaceWidth > 1200) return { source: 260, inspector: 340 };
+	return workspaceWidth > 960 ? { source: 220, inspector: 280 } : { source: 205, inspector: 250 };
+};
 const CENTER_COLUMN = { min: 360, max: 560 };
 const CONTENT_MARGIN = 14;
 const RAIL_HANDLE_WIDTH = 9;
@@ -8,6 +13,9 @@ export const RESIZE_HANDLE_HEIGHT = 9;
 // Matches the stage's min-height in sync-creator-workspace.css.
 const STAGE_MIN_HEIGHT = 160;
 const TIMING_PANEL_STORAGE_KEY = 'ivLyrics:syncCreator:timing-panel-height';
+const TIMING_PANEL_COLLAPSED_KEY = 'ivLyrics:syncCreator:timing-panel-collapsed';
+// In a lower window the open panel covers part of the lyrics, so it starts folded there until the user opens it.
+const TIMING_PANEL_OPEN_WINDOW_HEIGHT = 900;
 const KEYBOARD_STEP = 24;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -21,10 +29,18 @@ const readStoredSize = (getStorage, key, min, max, fallback) => {
 	}
 };
 
-const writeStoredSize = (getStorage, key, size) => {
+const readTimingPanelCollapsed = (getStorage) => {
+	let stored = null;
 	try {
-		if (size === null) getStorage()?.removeItem(key);
-		else getStorage()?.setItem(key, String(Math.round(size)));
+		stored = getStorage()?.getItem(TIMING_PANEL_COLLAPSED_KEY);
+	} catch {}
+	return stored === 'true' || (stored !== 'false' && globalThis.innerHeight < TIMING_PANEL_OPEN_WINDOW_HEIGHT);
+};
+
+const writeStored = (getStorage, key, value) => {
+	try {
+		if (value === null) getStorage()?.removeItem(key);
+		else getStorage()?.setItem(key, String(value));
 	} catch {
 		// Resizing still works for this session when storage is unavailable.
 	}
@@ -74,8 +90,8 @@ export function getSyncCreatorRailLayout(sourcePreference, inspectorPreference, 
 export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver, showInspector }) {
 	const { useState, useRef, useEffect } = react;
 	const [widths, setWidths] = useState(() => ({
-		source: readStoredSize(getStorage, SOURCE_RAIL.storageKey, SOURCE_RAIL.min, SOURCE_RAIL.max, SOURCE_RAIL.fallback),
-		inspector: readStoredSize(getStorage, INSPECTOR_RAIL.storageKey, INSPECTOR_RAIL.min, INSPECTOR_RAIL.max, INSPECTOR_RAIL.fallback),
+		source: readStoredSize(getStorage, SOURCE_RAIL.storageKey, SOURCE_RAIL.min, SOURCE_RAIL.max, null),
+		inspector: readStoredSize(getStorage, INSPECTOR_RAIL.storageKey, INSPECTOR_RAIL.min, INSPECTOR_RAIL.max, null),
 	}));
 	const [workspaceWidth, setWorkspaceWidth] = useState(() => globalThis.innerWidth || 1280);
 	const [minWidths, setMinWidths] = useState(DEFAULT_MIN_WIDTHS);
@@ -122,14 +138,13 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 		};
 	}, [showInspector]);
 
-	const layout = getSyncCreatorRailLayout(widths.source, widths.inspector, workspaceWidth, showInspector, minWidths);
+	const defaults = getDefaultRailWidths(workspaceWidth);
+	const layout = getSyncCreatorRailLayout(widths.source ?? defaults.source, widths.inspector ?? defaults.inspector, workspaceWidth, showInspector, minWidths);
 	// Start from what is on screen, so a panel squeezed by a narrow window does not jump while the other is resized.
 	const shownWidths = () => ({ source: layout.source, inspector: showInspector ? layout.inspector : widths.inspector });
-	const persist = (next) => {
-		writeStoredSize(getStorage, SOURCE_RAIL.storageKey, next.source);
-		writeStoredSize(getStorage, INSPECTOR_RAIL.storageKey, next.inspector);
-	};
 	const getHandleProps = (side) => {
+		const { storageKey } = side === 'source' ? SOURCE_RAIL : INSPECTOR_RAIL;
+		const persist = (next) => writeStored(getStorage, storageKey, Math.round(next[side]));
 		const min = minWidths[side];
 		const max = side === 'source' ? layout.sourceMax : layout.inspectorMax;
 		// The inspector grows as its handle moves left.
@@ -194,6 +209,11 @@ export function useSyncCreatorRailResize({ react, getStorage, getResizeObserver,
 export function useSyncCreatorTimingPanelResize({ react, getStorage, getResizeObserver }) {
 	const { useState, useRef, useEffect } = react;
 	const [height, setHeight] = useState(() => readStoredSize(getStorage, TIMING_PANEL_STORAGE_KEY, TIMING_PANEL_MIN_HEIGHT, Infinity, null));
+	const [collapsed, setCollapsed] = useState(() => readTimingPanelCollapsed(getStorage));
+	const toggleCollapsed = () => {
+		setCollapsed(!collapsed);
+		writeStored(getStorage, TIMING_PANEL_COLLAPSED_KEY, !collapsed);
+	};
 	const panelRef = useRef(null);
 	const dragRef = useRef(null);
 	// Observed instead of measured while rendering, which would force a layout on every editor render.
@@ -274,13 +294,13 @@ export function useSyncCreatorTimingPanelResize({ react, getStorage, getResizeOb
 			if (!drag) return;
 			dragRef.current = null;
 			releaseHandle(event);
-			if (drag.next !== null) writeStoredSize(getStorage, TIMING_PANEL_STORAGE_KEY, drag.next);
+			if (drag.next !== null) writeStored(getStorage, TIMING_PANEL_STORAGE_KEY, Math.round(drag.next));
 		},
 		onPointerCancel: cancel,
 		onLostPointerCapture: cancel,
 		onDoubleClick: () => {
 			setHeight(null);
-			writeStoredSize(getStorage, TIMING_PANEL_STORAGE_KEY, null);
+			writeStored(getStorage, TIMING_PANEL_STORAGE_KEY, null);
 		},
 		onKeyDown: (event) => {
 			if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -289,10 +309,10 @@ export function useSyncCreatorTimingPanelResize({ react, getStorage, getResizeOb
 			const { now, min, max } = measure(measureMinHeight());
 			const next = clamp(now + (event.key === 'ArrowUp' ? KEYBOARD_STEP : -KEYBOARD_STEP), min, max);
 			setHeight(next);
-			writeStoredSize(getStorage, TIMING_PANEL_STORAGE_KEY, next);
+			writeStored(getStorage, TIMING_PANEL_STORAGE_KEY, Math.round(next));
 		},
 	};
-	return { panelRef, height, handleProps };
+	return { panelRef, height, handleProps, collapsed, toggleCollapsed };
 }
 
 export const renderSyncCreatorResizeHandle = ({ react, styles: s, className, label, title = label, handleProps }) => {

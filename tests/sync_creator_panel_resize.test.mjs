@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
 	getSyncCreatorRailLayout, measureSyncCreatorPanelMinWidth, useSyncCreatorRailResize, useSyncCreatorTimingPanelResize,
@@ -7,6 +8,7 @@ import {
 const SOURCE_KEY = "ivLyrics:syncCreator:source-rail-width";
 const INSPECTOR_KEY = "ivLyrics:syncCreator:inspector-rail-width";
 const TIMING_KEY = "ivLyrics:syncCreator:timing-panel-height";
+const COLLAPSED_KEY = "ivLyrics:syncCreator:timing-panel-collapsed";
 
 const mount = (hook, props, stored = {}) => {
 	const storage = new Map(Object.entries(stored));
@@ -84,6 +86,35 @@ test("side panels resize in opposite directions, stop at their limits and are re
 	assert.deepEqual([reopened.storage.get(SOURCE_KEY), reopened.storage.get(INSPECTOR_KEY)], ["214", "300"]);
 });
 
+const setWindow = (t, size) => {
+	for (const [name, value] of Object.entries(size)) globalThis[name] = value;
+	t.after(() => { for (const name of Object.keys(size)) delete globalThis[name]; });
+};
+
+test("side panels start narrower in a smaller window, and only a chosen width is saved", (t) => {
+	const columns = { 1280: [260, 340], 1200: [220, 280], 960: [205, 250] };
+	for (const [innerWidth, [source, inspector]] of Object.entries(columns)) {
+		setWindow(t, { innerWidth: Number(innerWidth) });
+		const rails = mount(useSyncCreatorRailResize, { showInspector: true });
+		assert.equal(rails.render().gridTemplateColumns, source + "px 9px minmax(0, 1fr) 9px " + inspector + "px");
+		rails.render().getHandleProps("source").onKeyDown(key("ArrowRight"));
+		assert.deepEqual([...rails.storage], [[SOURCE_KEY, String(source + 24)]]);
+	}
+});
+
+test("the timing panel starts folded in a low window and remembers what the user chose", (t) => {
+	setWindow(t, { innerHeight: 800 });
+	const low = mount(useSyncCreatorTimingPanelResize, {});
+	assert.equal(low.render().collapsed, true);
+	low.render().toggleCollapsed();
+	assert.equal(low.render().collapsed, false);
+	assert.equal(mount(useSyncCreatorTimingPanelResize, {}, Object.fromEntries(low.storage)).render().collapsed, false);
+
+	setWindow(t, { innerHeight: 1000 });
+	assert.equal(mount(useSyncCreatorTimingPanelResize, {}).render().collapsed, false);
+	assert.equal(mount(useSyncCreatorTimingPanelResize, {}, { [COLLAPSED_KEY]: "true" }).render().collapsed, true);
+});
+
 test("an interrupted drag restores the previous widths and saves nothing", () => {
 	const rails = mount(useSyncCreatorRailResize, { showInspector: true });
 	const before = rails.render().gridTemplateColumns;
@@ -131,4 +162,10 @@ test("unusable stored sizes fall back to the defaults", () => {
 	assert.equal(rails.render().gridTemplateColumns.startsWith("260px"), true);
 	assert.equal(rails.render().getHandleProps("inspector")["aria-valuenow"] <= 500, true);
 	assert.equal(mount(useSyncCreatorTimingPanelResize, {}, { [TIMING_KEY]: "12" }).render().height, null);
+});
+
+test("the editor column scrolls when a small window cannot hold the lyrics area at its minimum height", () => {
+	const css = readFileSync(new URL("../src/styles/sync-creator-workspace.css", import.meta.url), "utf8");
+	assert.match(css, /\.sync-creator-editor-column > \.sync-creator-stage \{\s*min-height: 160px !important;/);
+	assert.match(css, /\.sync-creator-editor-column \{\s*overflow-y: auto !important;/);
 });

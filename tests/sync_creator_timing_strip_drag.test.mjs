@@ -333,3 +333,26 @@ test("a long window shows the syllables of the edited line only", () => {
 	assert.deepEqual(otherBlocks(8000).map(({ lineIndex, block }) => [lineIndex, block.text]), [[1, "d"], [1, "e"], [1, "f"]]);
 	assert.deepEqual(otherBlocks(240000), []);
 });
+
+test("a folded timing panel keeps its title and loads no audio analysis", () => {
+	const editor = createEditor(makeLines());
+	let toggled = 0;
+	const render = collapsed => {
+		const { insights } = editor.render();
+		const panel = renderSyncCreatorTimingPanel({
+			react: createHooks().react, i18n: null, styles: {}, lyricsText: "abc\ndef", view: insights.view, model: insights.model, seekTo() {},
+			resize: { panelRef: {}, height: 300, handleProps: {}, collapsed, toggleCollapsed: () => { toggled++; } },
+		});
+		return {
+			title: collect(panel, node => node.type === "button" && "aria-expanded" in node.props)[0],
+			parts: collect(panel, node => typeof node.type === "function").length, handles: collect(panel, node => node.props.role === "separator").length,
+		};
+	};
+	const open = render(false);
+	assert.ok(open.parts > 0);
+	assert.deepEqual([open.title.props["aria-expanded"], open.handles], [true, 1]);
+	const folded = render(true);
+	assert.deepEqual([folded.title.props["aria-expanded"], folded.handles, folded.parts], [false, 0, 0]);
+	folded.title.props.onClick();
+	assert.equal(toggled, 1);
+});

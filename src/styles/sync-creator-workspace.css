@@ -157,9 +157,14 @@ body.ivlyrics-sync-creator-covering > #main {
   background: rgba(var(--iv-sync-accent-rgb, 30, 215, 96), 0.72) !important;
 }
 
-/* In a short window the timing panel scrolls before the lyrics above it disappear. */
+/* In a short window the timing panel scrolls before the lyrics above it disappear.
+   With the search results open even that is too tall, and then the column scrolls. */
 .ivlyrics-sync-creator-shell .sync-creator-editor-column > .sync-creator-stage {
   min-height: 160px !important;
+}
+
+.ivlyrics-sync-creator-shell .sync-creator-editor-column {
+  overflow-y: auto !important;
 }
 
 .ivlyrics-sync-creator-shell .sync-creator-effect-strip button:hover:not(:disabled) {

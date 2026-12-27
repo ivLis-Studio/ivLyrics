@@ -1425,8 +1425,9 @@ const collectVisibleOtherBlocks = (model, activeLineIndex, windowStart, windowEn
 };
 const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view, model, readingCtx, windowRange, durationMs, trackUri, getPlayer, seekTo, edit, onSelectPart, onSelectLine, onWindowChange, resize }) => {
 	if (!lyricsText || !view) return null;
+	const collapsed = resize?.collapsed === true;
 	// At a chosen height the syllable rows and the audio lane share the extra space; otherwise the content sets the height.
-	const height = resize?.height ?? null;
+	const height = collapsed ? null : resize?.height ?? null;
 	const fill = height !== null;
 	const T = (key, fallback, values) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback, values);
 	const { rows, gapBefore, duration, gapAfter, prev, next, span } = view;
@@ -1438,7 +1439,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 	const hasWindow = windowStart !== null && windowEnd !== null && windowEnd > windowStart;
 	const span2 = hasWindow ? windowEnd - windowStart : 1;
 	const left = (time) => `${(time - windowStart) / span2 * 100}%`;
-	const otherBlocks = hasWindow && span2 <= SYNC_INSIGHT_SYLLABLE_WINDOW_SEC ? collectVisibleOtherBlocks(model, view.lineIndex, windowStart, windowEnd, readingCtx) : [];
+	const otherBlocks = !collapsed && hasWindow && span2 <= SYNC_INSIGHT_SYLLABLE_WINDOW_SEC ? collectVisibleOtherBlocks(model, view.lineIndex, windowStart, windowEnd, readingCtx) : [];
 	const readout = (label, value, warnNegative) => react.createElement(
 		'span',
 		{ style: { whiteSpace: 'nowrap' } },
@@ -1458,7 +1459,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 			onClickCapture: releaseSyncInsightClickFocus,
 			style: { ...s.panel, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flex: '0 1 auto', minHeight: 0, borderTop: `1px solid ${TOSS_BORDER}`, borderBottom: 'none', padding: resize ? 0 : '10px 0 0' }
 		},
-		resize && renderSyncCreatorResizeHandle({
+		resize && !collapsed && renderSyncCreatorResizeHandle({
 			react, styles: s, className: 'sync-creator-timing-resize-handle',
 			label: syncInsightText(i18n, 'syncCreator.timingPanelResize', 'Resize line timing panel'),
 			title: syncInsightText(i18n, 'syncCreator.timingPanelResizeHint', 'Drag up or down to resize. Double-click to reset.'),
@@ -1467,21 +1468,27 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 		react.createElement('div', { style: { flex: '0 1 auto', minHeight: 0, overflowY: 'auto', overflowX: 'hidden' } }, react.createElement('div', {
 			className: 'sync-creator-timing-content',
 			// A minimum, so contents that need more than the chosen height still show in full.
-			style: { boxSizing: 'border-box', padding: '1px 18px 12px', ...fill ? { minHeight: `${Math.round(height) - RESIZE_HANDLE_HEIGHT - 1}px`, display: 'flex', flexDirection: 'column' } : null }
+			style: { boxSizing: 'border-box', padding: collapsed ? '10px 18px' : '1px 18px 12px', ...fill ? { minHeight: `${Math.round(height) - RESIZE_HANDLE_HEIGHT - 1}px`, display: 'flex', flexDirection: 'column' } : null }
 		},
 		react.createElement(
-			'div',
-			{ style: { flex: 'none', display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' } },
-			react.createElement('span', { style: { ...s.panelTitle, marginBottom: 0, flex: 1 } }, T('title', 'Line timing')),
+			'button',
+			{
+				type: 'button',
+				onClick: resize?.toggleCollapsed,
+				'aria-expanded': !collapsed,
+				style: { ...s.panelTitle, flex: 'none', display: 'flex', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', width: '100%', marginBottom: collapsed ? 0 : '10px', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left' }
+			},
+			react.createElement('span', { style: { flex: 1 } }, T('title', 'Line timing')),
 			react.createElement(
 				'span',
-				{ style: { display: 'flex', gap: '12px', fontSize: '11px', fontVariantNumeric: 'tabular-nums', flexWrap: 'wrap' } },
+				{ style: { display: 'flex', gap: '12px', fontSize: '11px', fontWeight: '400', fontVariantNumeric: 'tabular-nums', flexWrap: 'wrap' } },
 				readout(T('gapBefore', '← gap'), gapBefore, true),
 				readout(span?.explicitEnd === false ? T('durationOpen', 'line ≥') : T('duration', 'line'), duration, false),
 				readout(T('gapAfter', 'gap →'), gapAfter, true)
-			)
+			),
+			react.createElement('span', { style: { fontSize: '10px', color: 'var(--spice-subtext)' } }, collapsed ? '▸' : '▾')
 		),
-		!hasWindow ? react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)' } }, T('noTiming', 'Not synced yet.')) : react.createElement(
+		!collapsed && (!hasWindow ? react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)' } }, T('noTiming', 'Not synced yet.')) : react.createElement(
 			react.Fragment,
 			null,
 			react.createElement(
@@ -1620,7 +1627,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 				react.createElement('span', null, '⬚ ', T('legendOpen', 'no end set')),
 				react.createElement('span', null, '┆ ', T('legendNeighbours', 'neighbour lines'))
 			)
-		)))
+		))))
 	);
 };
 
