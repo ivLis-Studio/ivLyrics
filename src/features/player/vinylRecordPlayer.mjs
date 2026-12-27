@@ -81,7 +81,9 @@ export function createVinylRecordPlayer({ react, host, document, i18n: I18n, use
         const topArcId = `${idPrefix}-arc-top`;
         const bottomArcId = `${idPrefix}-arc-bottom`;
 
-        return react.createElement("span", { className: "ivlyrics-vinyl-record" },
+        // Only the light on the grooves and the label turn. They lie beside the disc, so its shadow stays still.
+        return react.createElement(react.Fragment, null,
+            react.createElement("span", { className: "ivlyrics-vinyl-record" }),
             react.createElement("span", { className: "ivlyrics-vinyl-motion" }),
             react.createElement("span", { className: "ivlyrics-vinyl-label" },
                 react.createElement("span", { className: "ivlyrics-vinyl-label-ring" }),
@@ -368,6 +370,7 @@ export function createVinylRecordPlayer({ react, host, document, i18n: I18n, use
             role: "group",
             "aria-label": vinylModeLabel
         },
+            react.createElement("span", { className: "ivlyrics-vinyl-ground", "aria-hidden": "true" }),
             renderVinylVisualGroup(),
             renderVinylTonearm()
         );

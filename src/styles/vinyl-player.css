@@ -105,19 +105,18 @@
   z-index: 2;
   left: 45.055%;
   width: 54.945%;
+  --iv-vinyl-record-shadow: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.18));
   transform: translate3d(0, 0, 0);
-  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.18));
   cursor: pointer;
   scale: var(--iv-vinyl-record-scale, 1);
   transition:
     transform var(--iv-vinyl-record-duration) var(--iv-vinyl-record-ease),
-    filter var(--iv-vinyl-record-duration) ease,
     top 620ms cubic-bezier(0.22, 1, 0.36, 1),
     left 620ms cubic-bezier(0.22, 1, 0.36, 1),
     width 620ms cubic-bezier(0.22, 1, 0.36, 1),
     height 620ms cubic-bezier(0.22, 1, 0.36, 1),
     scale 620ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, filter;
+  will-change: transform;
 }
 
 .ivlyrics-vinyl-incoming-sleeve,
@@ -315,6 +314,8 @@
   outline-offset: 4px;
 }
 
+/* The still part of the record. Its shadow is drawn once, because the parts
+   that turn lie beside it. Around them, the compositor drew it in every frame. */
 .ivlyrics-vinyl-record {
   position: relative;
   display: block;
@@ -322,6 +323,8 @@
   height: 100%;
   overflow: hidden;
   border-radius: 50%;
+  filter: var(--iv-vinyl-record-shadow, none);
+  transition: filter var(--iv-vinyl-record-duration) ease;
   background:
     radial-gradient(circle at 50% 50%, transparent 0 22.5%, rgba(255, 255, 255, 0.018) 22.7% 23.1%, transparent 23.4% 42%, rgba(255, 255, 255, 0.013) 42.2% 42.7%, transparent 43%),
     conic-gradient(from 207deg, rgba(255, 255, 255, 0.02), transparent 29deg 112deg, rgba(255, 255, 255, 0.012) 143deg, transparent 176deg 284deg, rgba(255, 255, 255, 0.016) 317deg, transparent 352deg),
@@ -355,12 +358,12 @@
 .ivlyrics-vinyl-motion {
   position: absolute;
   z-index: 2;
-  inset: -3%;
+  inset: 0;
   border-radius: 50%;
   background: conic-gradient(from 12deg, transparent 0deg, rgba(255, 255, 255, 0.06) 14deg, transparent 32deg 103deg, rgba(255, 255, 255, 0.028) 125deg, transparent 151deg 239deg, rgba(255, 255, 255, 0.05) 260deg, transparent 285deg);
-  mix-blend-mode: screen;
   /* The compositor turns this layer and the label. An angle in a custom
-     property restyled the whole record on every frame. */
+     property restyled the whole record on every frame. The light is plain
+     white, so it needs no blend mode, which would cost a copy of the record. */
   animation: ivlyrics-vinyl-spin-record 6s linear infinite;
   animation-play-state: paused;
   will-change: transform;
@@ -697,14 +700,14 @@
   --iv-vinyl-record-duration: 460ms;
   z-index: 4;
   transform: translate3d(18.18%, 0, 0);
-  filter: drop-shadow(0 9px 8px rgba(0, 0, 0, 0.22));
+  --iv-vinyl-record-shadow: drop-shadow(0 9px 8px rgba(0, 0, 0, 0.22));
 }
 
 .ivlyrics-vinyl-player.is-sleeving .ivlyrics-vinyl-record-shell {
   --iv-vinyl-record-duration: 70ms;
   z-index: 0;
   transform: translate3d(18.18%, 0, 0);
-  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.12));
+  --iv-vinyl-record-shadow: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.12));
 }
 
 .ivlyrics-vinyl-player.is-sleeved .ivlyrics-vinyl-record-shell,
@@ -712,7 +715,7 @@
   --iv-vinyl-record-duration: 780ms;
   z-index: 0;
   transform: translate3d(-41.82%, 0, 0);
-  filter: none;
+  --iv-vinyl-record-shadow: none;
 }
 
 .ivlyrics-vinyl-player.is-unsleeving .ivlyrics-vinyl-record-shell,
@@ -720,28 +723,28 @@
   --iv-vinyl-record-duration: 780ms;
   z-index: 0;
   transform: translate3d(18.18%, 0, 0);
-  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.12));
+  --iv-vinyl-record-shadow: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.12));
 }
 
 .ivlyrics-vinyl-player.is-lifting .ivlyrics-vinyl-record-shell {
   --iv-vinyl-record-duration: 220ms;
   z-index: 4;
   transform: translate3d(18.18%, -1%, 0);
-  filter: drop-shadow(0 18px 14px rgba(0, 0, 0, 0.34));
+  --iv-vinyl-record-shadow: drop-shadow(0 18px 14px rgba(0, 0, 0, 0.34));
 }
 
 .ivlyrics-vinyl-player.is-settling .ivlyrics-vinyl-record-shell {
   --iv-vinyl-record-duration: 560ms;
   z-index: 4;
   transform: translate3d(0, 0, 0);
-  filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.22));
+  --iv-vinyl-record-shadow: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.22));
 }
 
 .ivlyrics-vinyl-player.is-track-record-clearing .ivlyrics-vinyl-record-shell {
   --iv-vinyl-record-duration: 180ms;
   z-index: 4;
   transform: translate3d(26%, -1%, 0);
-  filter: drop-shadow(0 16px 12px rgba(0, 0, 0, 0.3));
+  --iv-vinyl-record-shadow: drop-shadow(0 16px 12px rgba(0, 0, 0, 0.3));
 }
 
 .ivlyrics-vinyl-player:is(
@@ -779,7 +782,7 @@
   --iv-vinyl-record-duration: 680ms;
   z-index: 0;
   transform: translate3d(-82%, 0, 0);
-  filter: none;
+  --iv-vinyl-record-shadow: none;
 }
 
 .ivlyrics-vinyl-player.is-track-album-departing .ivlyrics-vinyl-outgoing-pair {
@@ -807,7 +810,8 @@
 }
 
 .ivlyrics-vinyl-player.is-track-handoff .ivlyrics-vinyl-sleeve,
-.ivlyrics-vinyl-player.is-track-handoff .ivlyrics-vinyl-record-shell {
+.ivlyrics-vinyl-player.is-track-handoff .ivlyrics-vinyl-record-shell,
+.ivlyrics-vinyl-player.is-track-handoff .ivlyrics-vinyl-record {
   transition: none;
 }
 
@@ -860,6 +864,57 @@
   max-width: 82vw;
   aspect-ratio: auto;
   filter: drop-shadow(0 24px 42px rgba(0, 0, 0, 0.3));
+}
+
+/* While the record only turns, nothing changes the outline of the player. Its
+   wide shadow then comes from two still shapes under the sleeve and the record
+   and is drawn once. Around the player, it was blurred again in every frame.
+   It is a little stronger, because the shadows of the parts add to the other. */
+.ivlyrics-vinyl-ground {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  display: var(--iv-vinyl-ground-display, none);
+  filter: drop-shadow(0 25px 44px rgba(0, 0, 0, 0.34));
+  pointer-events: none;
+}
+
+.ivlyrics-vinyl-ground::before,
+.ivlyrics-vinyl-ground::after {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: calc(var(--iv-vinyl-cover-size) - 4px);
+  background: #000;
+  content: "";
+}
+
+.ivlyrics-vinyl-ground::before {
+  top: 2px;
+  border-radius: var(--iv-vinyl-album-radius, 2.4%);
+  transform: translate(3%, -1%) rotate(-3deg) scale(0.78);
+  transform-origin: 22% 18%;
+  scale: var(--iv-vinyl-album-scale, 1);
+}
+
+.ivlyrics-vinyl-ground::after {
+  top: calc(var(--iv-vinyl-cover-size) * 0.4 + 2px);
+  border-radius: 50%;
+  transform: translateY(18%);
+  scale: var(--iv-vinyl-record-scale, 1);
+}
+
+.ivlyrics-vinyl-player--portrait-layout.is-playing:not(
+  .is-track-record-clearing,
+  .is-track-record-sleeving,
+  .is-track-album-departing,
+  .is-track-album-arriving,
+  .is-track-record-emerging,
+  .is-track-record-raised,
+  .is-track-handoff
+) {
+  --iv-vinyl-ground-display: block;
+  filter: none;
 }
 
 .ivlyrics-vinyl-player--portrait-layout .ivlyrics-vinyl-visual-group {
@@ -959,7 +1014,7 @@
 .ivlyrics-vinyl-player--portrait-layout.is-lifting .ivlyrics-vinyl-record-shell {
   --iv-vinyl-record-duration: 260ms;
   transform: translate3d(0, 19%, 0) scale(1.018);
-  filter: drop-shadow(0 20px 18px rgba(0, 0, 0, 0.34));
+  --iv-vinyl-record-shadow: drop-shadow(0 20px 18px rgba(0, 0, 0, 0.34));
 }
 
 .ivlyrics-vinyl-player--portrait-layout.is-settling .ivlyrics-vinyl-record-shell,
@@ -969,7 +1024,7 @@
 .ivlyrics-vinyl-player--portrait-layout.is-clearing .ivlyrics-vinyl-record-shell {
   --iv-vinyl-record-duration: 560ms;
   transform: translate3d(0, 18%, 0);
-  filter: drop-shadow(0 10px 9px rgba(0, 0, 0, 0.24));
+  --iv-vinyl-record-shadow: drop-shadow(0 10px 9px rgba(0, 0, 0, 0.24));
 }
 
 .ivlyrics-vinyl-player--portrait-layout.is-sleeving .ivlyrics-vinyl-record-shell {
@@ -981,7 +1036,7 @@
   --iv-vinyl-record-duration: 180ms;
   z-index: 4;
   transform: translate3d(0, 64%, 0);
-  filter: drop-shadow(0 16px 12px rgba(0, 0, 0, 0.3));
+  --iv-vinyl-record-shadow: drop-shadow(0 16px 12px rgba(0, 0, 0, 0.3));
 }
 
 .ivlyrics-vinyl-player--portrait-layout:is(

@@ -337,6 +337,7 @@
 .fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-outgoing-pair,
 .fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-sleeve,
 .fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-record-shell,
+.fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-record,
 .fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-tonearm,
 .fullscreen-vinyl-overlay.is-motion-disabled .ivlyrics-vinyl-tonearm-moving {
   transition-duration: 1ms !important;
@@ -452,6 +453,7 @@
   .ivlyrics-vinyl-visual-group,
   .ivlyrics-vinyl-sleeve,
   .ivlyrics-vinyl-record-shell,
+  .ivlyrics-vinyl-record,
   .ivlyrics-vinyl-tonearm-moving {
     transition-duration: 1ms !important;
   }
