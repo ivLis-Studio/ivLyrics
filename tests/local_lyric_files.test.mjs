@@ -50,6 +50,22 @@ test("a title line, a year or an impossible time does not cost a file its timing
 	assert.equal(parse("One\nTwo").synced, null);
 });
 
+test("a time inside a lyric does not turn plain lyrics into timed ones", () => {
+	const plain = parse("One\r\nMeet me at [12:30]\r\nTwo");
+	assert.deepEqual([plain.synced, plain.karaoke, plain.unsynced.map(row => row.text)], [null, null, ["One", "Meet me at [12:30]", "Two"]]);
+	assert.deepEqual(rows(parse("[00:01.00]Meet me at [12:30]").synced), [["Meet me at [12:30]", 1000]]);
+});
+
+test("the fraction of a time may follow a dot, a comma or a colon", () => {
+	for (const separator of [".", ",", ":"]) {
+		const time = "00:12" + separator + "25";
+		const { synced, karaoke } = parse(`[${time}]<${time}>One <00:13${separator}5>two<00:14${separator}125>`);
+		assert.deepEqual(rows(synced), [["One two", 12_250]], separator);
+		assert.deepEqual(syllables(karaoke[0]), [["One ", 12_250, 13_500], ["two", 13_500, 14_125]], separator);
+	}
+	assert.deepEqual(rows(parse("[1:05]One").synced), [["One", 65_000]]);
+});
+
 test("the offset tag moves lines and words, and a positive value shows them earlier", () => {
 	const file = offset => `[ti:Song]\r\n[offset:${offset}]\r\n[00:01.00][00:11.00]<00:01.00>One <00:01.50>two<00:02.00>\r\n[00:06.00]Three`;
 	for (const [offset, moved] of [["+500", -500], ["500", -500], [" -250 ", 250], ["0", 0], ["soon", 0]]) {

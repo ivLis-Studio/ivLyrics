@@ -161,14 +161,15 @@ export function convertParsedToUnsynced(lyrics, isBelow) {
 const MAX_LOCAL_ROWS = 20_000;
 const MAX_LOCAL_TEXT_LENGTH = 1024 * 1024;
 const MAX_LOCAL_TIME_MS = 24 * 60 * 60 * 1000;
-const LINE_TIME = /\[(\d+:[\d:.]+)\]/;
-const REPEATED_LINE_TIME = /^\s*\[(\d+:[\d:.]+)\]/;
-const WORD_TIME = /<(\d+:[\d:.]+)>/g;
+// A plain lyric can mention a time too, so only those in front of a line count.
+const LINE_TIME = /^\s*\[(\d+:[\d:.,]+)\]/;
+const WORD_TIME = /<(\d+:[\d:.,]+)>/g;
 const OFFSET = /^[ \t\uFEFF]*\[offset:[ \t]*([+-]?\d{1,9})[ \t]*\]/im;
 
+// The fraction follows a dot, in some files a comma or another colon.
 function timestampToMs(timestamp) {
-  const [minutes, seconds] = timestamp.split(":");
-  const time = Math.round(Number(minutes) * 60 * 1000 + Number(seconds) * 1000);
+  const [minutes, seconds, fraction = ""] = timestamp.split(/[:.,]/);
+  const time = Math.round(Number(minutes) * 60 * 1000 + Number(`${seconds}.${fraction}`) * 1000);
   return time <= MAX_LOCAL_TIME_MS ? time : Number.NaN;
 }
 
@@ -179,8 +180,8 @@ function readLineTimes(line) {
   let tag = content.match(LINE_TIME);
   while (tag && Number.isFinite(timestampToMs(tag[1]))) {
     times.push(timestampToMs(tag[1]));
-    content = content.slice(0, tag.index) + content.slice(tag.index + tag[0].length);
-    tag = content.match(REPEATED_LINE_TIME);
+    content = content.slice(tag[0].length);
+    tag = content.match(LINE_TIME);
   }
   return { times, content };
 }
