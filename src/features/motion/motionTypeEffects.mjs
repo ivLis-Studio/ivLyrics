@@ -68,6 +68,10 @@ export const wordEntrance = (fx, word, time, pace = 1) => {
 export const SETTLED = Object.freeze({ opacity: 1, transform: "none", filter: "", clip: "", shadow: "" });
 export const HIDDEN = Object.freeze({ opacity: 0, transform: "none", filter: "", clip: "", shadow: "" });
 const frame = (values) => ({ filter: "", clip: "", shadow: "", ...values });
+// The effects that show a word through a moving mask (clip), entering and leaving.
+const MASK_FX = new Set(["wipe", "open", "lift", "shutter", "brush"]);
+const MASK_EXITS = new Set(["wipe", "sink", "shut"]);
+export const isMasked = (fx, exit) => MASK_FX.has(fx) || MASK_EXITS.has(LETTER_EXITS[exit] || exit);
 // Masks that reveal a word leave this much room (em) round it for its
 // shadow, glow and overhanging letters, so nothing is cut off sharply.
 const SPILL_EM = 0.6;
