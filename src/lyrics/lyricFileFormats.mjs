@@ -253,10 +253,9 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
     .trim()
     .split(/\r\n|\r|\n/);
 
-  const fileRows = [];
-  const timedRows = [];
+  const plainRows = [];
   let textLength = 0;
-  let inFileOrder = true;
+  let previousTime = 0;
   for (const line of lines) {
     if (line.trim() === "") continue;
     const { times, content } = readLineTimes(line);
@@ -265,22 +264,21 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
     // Keep provenance separate from the displayed note. A literal ♪ and a
     // timestamp with no lyric look identical once the LRC has been parsed.
     const row = { text: text || "♪", words, timed: times.length > 0, timestampOnly: times.length > 0 && !text };
-    fileRows.push(row);
-    if (times.length > 1) inFileOrder = false;
+    // A line without a time stays below the line it follows in the file.
+    if (times.length) previousTime = times[0];
+    else times.push(previousTime);
     for (const time of times) {
-      const startTime = Math.max(0, time - offset);
-      if (timedRows.at(-1)?.startTime > startTime) inFileOrder = false;
-      timedRows.push({ ...row, startTime, lineTime: time - offset });
+      plainRows.push({ ...row, startTime: Math.max(0, time - offset), lineTime: time - offset });
     }
     // Repeated times multiply a line, so a small file can stand for a huge one.
-    textLength += row.text.length * Math.max(1, times.length);
-    if (textLength > MAX_LOCAL_TEXT_LENGTH || Math.max(fileRows.length, timedRows.length) > MAX_LOCAL_ROWS) {
+    textLength += row.text.length * times.length;
+    if (textLength > MAX_LOCAL_TEXT_LENGTH || plainRows.length > MAX_LOCAL_ROWS) {
       throw new Error("The file contains too many lyrics");
     }
   }
 
-  timedRows.sort((left, right) => left.startTime - right.startTime);
-  const plainRows = inFileOrder ? fileRows : [...fileRows.filter(row => !row.timed), ...timedRows];
+  plainRows.sort((left, right) => left.startTime - right.startTime);
+  const timedRows = plainRows.filter(row => row.timed);
   const findTimestampOnly = rows => rows.flatMap((row, index) => (row.timestampOnly ? [index] : []));
   const isSynced = timedRows.length > 0;
   const isKaraoke = timedRows.some(row => row.words.length > 0);

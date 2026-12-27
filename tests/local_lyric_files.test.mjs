@@ -41,6 +41,8 @@ test("a line with several times is shown at each of them", () => {
 		[["Cho", 12_000, 12_500], ["rus", 12_500, 13_000]],
 	]);
 	assert.deepEqual(rows(parse("[00:09.00]Last\n[00:01.00]First").synced), [["First", 1000], ["Last", 9000]]);
+	assert.deepEqual(parse("Title\n[00:04.00][00:12.00]Chorus\n(clap)\n[00:08.00]Verse\nWritten by").unsynced.map(row => row.text),
+		["Title", "Chorus", "(clap)", "Verse", "Written by", "Chorus"]);
 
 	// The latest time often comes first, while the words are timed for the earliest one.
 	assert.deepEqual(parse("[00:12.00][00:04.00]<00:04.00>Cho<00:04.50>rus<00:05.00>").karaoke, timed.karaoke);
