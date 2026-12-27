@@ -164,6 +164,7 @@ const MAX_LOCAL_TIME_MS = 24 * 60 * 60 * 1000;
 const LINE_TIME = /\[(\d+:[\d:.]+)\]/;
 const REPEATED_LINE_TIME = /^\s*\[(\d+:[\d:.]+)\]/;
 const WORD_TIME = /<(\d+:[\d:.]+)>/g;
+const OFFSET = /^[ \t\uFEFF]*\[offset:[ \t]*([+-]?\d{1,9})[ \t]*\]/im;
 
 function timestampToMs(timestamp) {
   const [minutes, seconds] = timestamp.split(":");
@@ -212,7 +213,7 @@ function readTimedWords(content, lineStart) {
 function createKaraokeRow({ text, startTime, words, shift }, lineEnd) {
   const syllables = words.length
     ? words.map(word => {
-      const wordStart = word.startTime + shift;
+      const wordStart = Math.max(0, word.startTime + shift);
       const wordEnd = word.endTime === null ? lineEnd : word.endTime + shift;
       return { text: word.text, startTime: wordStart, endTime: Math.max(wordStart + 1, wordEnd) };
     })
@@ -232,6 +233,8 @@ function readRowEnds(rows, durationMs) {
 }
 
 export function parseLocalLyrics(lyrics, readTrackDurationMs) {
+  // Milliseconds. A positive offset shows the lyrics earlier.
+  const offset = Number(lyrics.match(OFFSET)?.[1] ?? 0);
   // Preprocess lyrics by removing [tags] and empty lines
   const lines = lyrics
     .replaceAll(/\[[a-zA-Z]+:.+\]/g, "")
@@ -252,9 +255,10 @@ export function parseLocalLyrics(lyrics, readTrackDurationMs) {
     const row = { text: text || "♪", words, timed: times.length > 0, timestampOnly: times.length > 0 && !text };
     fileRows.push(row);
     if (times.length > 1) inFileOrder = false;
-    for (const startTime of times) {
+    for (const time of times) {
+      const startTime = Math.max(0, time - offset);
       if (timedRows.at(-1)?.startTime > startTime) inFileOrder = false;
-      timedRows.push({ ...row, startTime, shift: startTime - times[0] });
+      timedRows.push({ ...row, startTime, shift: time - times[0] - offset });
     }
     // Repeated times multiply a line, so a small file can stand for a huge one.
     textLength += row.text.length * Math.max(1, times.length);

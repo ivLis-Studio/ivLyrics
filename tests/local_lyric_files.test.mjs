@@ -50,11 +50,26 @@ test("a title line, a year or an impossible time does not cost a file its timing
 	assert.equal(parse("One\nTwo").synced, null);
 });
 
+test("the offset tag moves lines and words, and a positive value shows them earlier", () => {
+	const file = offset => `[ti:Song]\r\n[offset:${offset}]\r\n[00:01.00][00:11.00]<00:01.00>One <00:01.50>two<00:02.00>\r\n[00:06.00]Three`;
+	for (const [offset, moved] of [["+500", -500], ["500", -500], [" -250 ", 250], ["0", 0], ["soon", 0]]) {
+		const { synced, karaoke } = parse(file(offset));
+		assert.deepEqual(rows(synced), [["One two", 1000 + moved], ["Three", 6000 + moved], ["One two", 11_000 + moved]], offset);
+		assert.deepEqual(syllables(karaoke[2]), [["One ", 11_000 + moved, 11_500 + moved], ["two", 11_500 + moved, 12_000 + moved]], offset);
+	}
+	const early = parse(file(1600)).karaoke[0];
+	assert.deepEqual([early.startTime, syllables(early)], [0, [["One ", 0, 1], ["two", 0, 400]]]);
+});
+
 test("a small file cannot stand for more lyrics than the app can hold", () => {
 	assert.throws(() => parse("[00:01.00]".repeat(20_001) + "a"), /too many lyrics/);
 	assert.throws(() => parse("[00:01.00]".repeat(2000) + "a".repeat(1000)), /too many lyrics/);
 	assert.throws(() => parse("a\n".repeat(20_001)), /too many lyrics/);
 	assert.equal(parse("a\n".repeat(20_000)).unsynced.length, 20_000);
+	// Looking for the offset tag must not go through all blank lines again for each of them.
+	const start = performance.now();
+	parse("\n".repeat(100 * 1024) + "a");
+	assert.ok(performance.now() - start < 1000);
 });
 
 test("word-timed files saved by an earlier version are drawn again", () => {
