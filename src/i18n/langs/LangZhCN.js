@@ -3133,9 +3133,9 @@ export default {
       "rulerHint": "点击或拖动以跳转。滚动以平移。Ctrl/Cmd + 滚动以缩放。"
     },
     "loop": {
-      "hint": "循环当前行(含 1 秒预备)。拖动进度条上的手柄进行调整。录音时暂停。",
+      "hint": "循环当前行(含 1 秒预备)。拖动进度条上的手柄进行调整。录制时暂停。",
       "toggle": "循环本行",
-      "pausedRecording": "录音时暂停",
+      "pausedRecording": "录制时暂停",
       "reset": "重置为本行",
       "startHandle": "循环开始",
       "endHandle": "循环结束",

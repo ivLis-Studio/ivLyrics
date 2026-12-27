@@ -3133,9 +3133,9 @@ export default {
       "rulerHint": "點擊或拖曳以跳轉。捲動以平移。Ctrl/Cmd + 捲動以縮放。"
     },
     "loop": {
-      "hint": "循環目前這一行(含 1 秒預備)。拖曳進度條上的控點來調整。錄音時暫停。",
+      "hint": "循環目前這一行(含 1 秒預備)。拖曳進度條上的控點來調整。錄製時暫停。",
       "toggle": "循環本行",
-      "pausedRecording": "錄音時暫停",
+      "pausedRecording": "錄製時暫停",
       "reset": "重設為本行",
       "startHandle": "循環開始",
       "endHandle": "循環結束",
