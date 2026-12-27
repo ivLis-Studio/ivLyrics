@@ -2286,6 +2286,7 @@ test("a mask clips a word's letters in a child, so the glow comes with them and 
 	const css = readMotionScript("src/styles/motion-lyrics.css");
 	assert.match(css, /\.ivlyrics-motion-solid\.is-masked > \.ivlyrics-motion-reveal \{\s*text-shadow: none;/, "the clipped letters cast no glow of their own");
 	assert.match(css, /\.accent-glow [^{]*\.is-masked \{\s*filter:\s*drop-shadow/, "the word glows from what the mask shows");
+	assert.match(css, /\.is-lite \.ivlyrics-motion-solid,\s*\.ivlyrics-motion-stage\.is-lite \.ivlyrics-motion-reveal \{\s*filter: none !important;/, "lite quality blurs neither the word nor its clipped letters");
 });
 
 test("large static outlines can use an outside-only text mask instead of SVG morphology", () => {

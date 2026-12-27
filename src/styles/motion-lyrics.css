@@ -204,7 +204,8 @@
 }
 
 .ivlyrics-motion-stage.is-lite .ivlyrics-motion-word,
-.ivlyrics-motion-stage.is-lite .ivlyrics-motion-solid {
+.ivlyrics-motion-stage.is-lite .ivlyrics-motion-solid,
+.ivlyrics-motion-stage.is-lite .ivlyrics-motion-reveal {
   filter: none !important;
 }
 
