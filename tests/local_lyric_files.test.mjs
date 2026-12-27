@@ -114,10 +114,17 @@ test("a small file cannot stand for more lyrics than the app can hold", () => {
 test("word-timed files saved by an earlier version are drawn again", () => {
 	const saved = {
 		provider: "local", karaokeGranularity: "character",
-		synced: [{ text: "Hello  big  world", startTime: 1000 }, { text: "No word times", startTime: 9000 }],
+		synced: [
+			{ text: "Hello  big  world", startTime: 1000 }, { text: "No word times", startTime: 9000 },
+			{ text: "Next line", startTime: 59_000 }, { text: "君が好き", startTime: 80_000 }, { text: "♪", startTime: 90_000 },
+		],
 		karaoke: [
 			{ text: [{ word: "Hello ", time: 500 }, { word: "big ", time: 500 }, { word: "world ", time: 1000 }], startTime: 1000, karaokeGranularity: "character" },
 			{ text: [{ word: "times", time: 11_000 }], startTime: 9000, karaokeGranularity: "character" },
+			// A time in front of a word, the usual form, was saved as part of the word.
+			{ text: [{ word: "<00:59.00>Next ", time: 1000.0000000000073 }, { word: "line", time: 1000 }], startTime: 59_000 },
+			{ text: [{ word: "<01:20.00>君<01:20.50>が<01:21.00>好き", time: 2000 }], startTime: 80_000 },
+			{ text: [], startTime: 90_000 },
 		],
 	};
 	const current = { synced: [{ text: "Row", startTime: 0 }], karaoke: [{ text: "Row", startTime: 0, endTime: 1, syllables: [] }] };
@@ -127,9 +134,12 @@ test("word-timed files saved by an earlier version are drawn again", () => {
 	const { karaoke, karaokeGranularity, synced } = store.get("saved");
 	assert.equal(karaokeGranularity, "word");
 	assert.deepEqual(synced, saved.synced);
-	assert.deepEqual(rows(karaoke), [["Hello big world", 1000], ["No word times", 9000]]);
-	assert.deepEqual(syllables(karaoke[0]), [["Hello ", 1000, 1500], ["big ", 1500, 2000], ["world ", 2000, 3000]]);
+	assert.deepEqual(rows(karaoke), [["Hello big world", 1000], ...rows(saved.synced).slice(1)]);
+	assert.deepEqual(syllables(karaoke[0]), [["Hello ", 1000, 1500], ["big ", 1500, 2000], ["world", 2000, 3000]]);
 	assert.deepEqual(syllables(karaoke[1]), [["No word times", 9000, DURATION]]);
+	assert.deepEqual(syllables(karaoke[2]), [["Next ", 59_000, 60_000], ["line", 60_000, 61_000]]);
+	assert.deepEqual(syllables(karaoke[3]), [["君", 80_000, 80_500], ["が", 80_500, 81_000], ["好き", 81_000, 82_000]]);
+	assert.deepEqual(syllables(karaoke[4]), [["♪", 90_000, 90_001]]);
 	assert.deepEqual(store.get("current"), current);
 	assert.equal(store.get("missing"), null);
 });

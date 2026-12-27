@@ -193,7 +193,7 @@ const readGap = space => (space.includes("\u3000") ? "\u3000" : space && " ");
 // Each word time ends the text before it and starts the text after it. The
 // first text starts with its line. An open last one ends with the line. The
 // returned times count from the start of the line.
-function readTimedWords(content, lineTimes) {
+export function readTimedWords(content, lineTimes) {
   const words = [];
   let lineStart;
   let startTime = 0;
@@ -221,7 +221,7 @@ function readTimedWords(content, lineTimes) {
   return words;
 }
 
-function createKaraokeRow({ text, startTime, words, lineTime }, lineEnd) {
+export function createKaraokeRow({ text, startTime, words, lineTime }, lineEnd) {
   const syllables = words.length
     ? words.map(word => {
       const wordStart = Math.max(0, lineTime + word.startTime);

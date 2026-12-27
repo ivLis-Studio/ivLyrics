@@ -1,25 +1,34 @@
 import { applyKaraokeGranularity } from "../providers/lyrics/lyricsProviderTypes.mjs";
+import { createKaraokeRow, readTimedWords } from "./lyricFileFormats.mjs";
 import { withoutWhitespace } from "./lyricsWhitespace.mjs";
 
 export const LOCAL_LYRICS_STORAGE_KEY = "ivLyrics:local-lyrics";
 export const LOCAL_LYRICS_UPDATED_EVENT = "ivLyrics:local-lyrics-updated";
 
 // Word-timed files imported up to 8.0.13 were saved as { word, time } lists,
-// which no view can draw. Lines without word times had also lost their text.
+// which no view can draw. A word can still hold the times that stood before it
+// in the file, so the line is put together and read again. Lines without word
+// times had also lost their text.
 function restoreKaraokeRow({ karaokeGranularity, ...row }, syncedRow) {
   if (!Array.isArray(row.text)) return row;
-  let endTime = row.startTime;
-  const syllables = row.text.map(({ word, time }) => {
-    const startTime = endTime;
-    endTime += Math.max(1, time);
-    return { text: word, startTime, endTime };
-  });
-  endTime = Math.max(endTime, row.startTime + 1);
-  const words = syllables.map(syllable => syllable.text).join("").trimEnd();
-  const text = syncedRow?.startTime === row.startTime ? syncedRow.text : words;
-  return withoutWhitespace(words) === withoutWhitespace(text)
-    ? { ...row, text: words, endTime, syllables }
-    : { ...row, text, endTime, syllables: [{ text, startTime: row.startTime, endTime }] };
+  const { startTime } = row;
+  let endTime = startTime;
+  const content = row.text.map(({ word, time }) => {
+    endTime += time;
+    const end = Math.max(0, Math.round(endTime));
+    return `${word}<${Math.floor(end / 60000)}:${end % 60000 / 1000}>`;
+  }).join("");
+  const words = readTimedWords(content, [startTime]);
+  const wordText = words.map(word => word.text).join("");
+  const text = syncedRow?.startTime === startTime ? syncedRow.text : wordText || "♪";
+  const isComplete = withoutWhitespace(wordText) === withoutWhitespace(text);
+  return {
+    ...row,
+    ...createKaraokeRow(
+      isComplete ? { text: wordText, startTime, words, lineTime: startTime } : { text, startTime, words: [] },
+      Math.max(startTime + 1, endTime),
+    ),
+  };
 }
 
 function restoreKaraoke(lyrics) {
