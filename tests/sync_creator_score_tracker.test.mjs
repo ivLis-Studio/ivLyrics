@@ -605,11 +605,11 @@ test('a server that refuses every session keeps the queue and stops background c
   const { tracker, sent } = fixture({ saved, repairSnapshot: () => assert.fail('a conflict repairs nothing'),
     request: () => { throw Object.assign(backwardsSnapshotError(), { status: 409 }); } });
   tracker.enqueue('import', snapshot(50));
-  await assert.rejects(tracker.flush(), /현재 초안은 보존/);
+  await assert.rejects(tracker.flush(), /conflicts with a session open elsewhere/);
   const count = sent.length;
   assert.ok(count <= 4, sent.map(event => event.action).join(' '));
   tracker.heartbeat();
-  await assert.rejects(tracker.submission(snapshot(50)), /현재 초안은 보존/);
+  await assert.rejects(tracker.submission(snapshot(50)), /conflicts with a session open elsewhere/);
   assert.equal(sent.length, count);
   assert.deepEqual(tracker.__test.getState().queue.map(event => event.action), ['start', 'import']);
   tracker.stop();
@@ -655,7 +655,7 @@ test('an unrelated repeated 409 stops after one resume instead of looping foreve
       throw Object.assign(new Error('conflict'), { status: 409 });
     } });
   fixtureValue.tracker.enqueue('import', snapshot(50));
-  await assert.rejects(fixtureValue.tracker.flush(), /현재 초안은 보존/);
+  await assert.rejects(fixtureValue.tracker.flush(), /conflicts with a session open elsewhere/);
   assert.deepEqual(fixtureValue.sent.map(event => event.action), ['import', 'resume', 'import']);
   fixtureValue.tracker.stop();
 });

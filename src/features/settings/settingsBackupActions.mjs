@@ -71,9 +71,19 @@ export function createSettingsBackupActions({
   const setResult = ({ key, resultId }, result) => {
     update({ results: { ...snapshot.results, [key]: { id: resultId, ...result } } });
   };
+  const describeKnownError = error => {
+    if (error?.code === "database_in_use") {
+      return translate("settingsAdvanced.aboutTab.account.backup.databaseInUse", { name: error.database });
+    }
+    if (error?.code === "settings_import_interrupted") {
+      return translate("settingsAdvanced.aboutTab.account.backup.importInterrupted");
+    }
+    return null;
+  };
   const reportError = (operation, title, error, flatBottom) => {
-    const message = error?.message || error?.reason || String(error);
-    const cause = error?.cause?.message;
+    const known = describeKnownError(error) || describeKnownError(error?.cause);
+    const message = known || error?.message || error?.reason || String(error);
+    const cause = known ? null : error?.cause?.message;
     setResult(operation, {
       title: translate(title),
       detail: cause && cause !== message ? `${message} ${cause}` : message,

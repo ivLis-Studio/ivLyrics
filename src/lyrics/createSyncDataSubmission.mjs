@@ -9,7 +9,7 @@ export function createSyncDataSubmission({
         const { authOperation, isDraftCurrent = () => true } = options || {};
         if (!isDraftCurrent()) return null;
         const codec = getCodec();
-        if (!codec) throw new Error('Sync v6 codec is unavailable. Please update ivLyrics.');
+        if (!codec) throw new Error(translate('syncCreator.codecUnavailable') || 'Sync v6 codec is unavailable. Please update ivLyrics.');
         const encoded = codec.encode(syncData);
         if (String(provider || '').trim().toLowerCase() === 'lrclib') {
             const lrclibId = encoded?.source?.lrclibId === null || encoded?.source?.lrclibId === undefined
@@ -35,7 +35,7 @@ export function createSyncDataSubmission({
         if (!isDraftCurrent()) return null;
         assertAccountCurrent();
         if (!identity) {
-            throw new Error('이 곡의 ISRC를 확인할 수 없어 sync-data를 등록할 수 없습니다.');
+            throw new Error(translate('syncCreator.isrcMissing'));
         }
 
         const trackMetadata = getSyncDataTrackMetadata(identity.trackId, metadata);

@@ -1,4 +1,5 @@
 import { throwIfAiRequestAborted } from "./aiRequestCancellation.mjs";
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
 import { requestWithAiKeys } from "./aiKeyRotation.mjs";
 import { normalizePromptRequest } from "./aiProviderInputs.mjs";
 import { extractJSON } from "./aiResponseParsing.mjs";
@@ -76,18 +77,16 @@ async function consumeGeminiStream(response, output, transformResult) {
 }
 
 export function createGeminiTransport({
-    getAiRequest, getApiKeys, getBaseUrl, getSelectedModel, getGenerationConfig, readRequestAttempts, debug,
+    getAiRequest, getApiKeys, getBaseUrl, getSelectedModel, getGenerationConfig, readRequestAttempts, debug, text,
 }) {
     async function requestGemini(prompt, { attempts, transformResult, signal, stream, timeoutMs, overrides }) {
         const apiKeys = getApiKeys();
         if (apiKeys.length === 0) {
-            throw new Error(stream
-                ? '[Gemini] API key is required.'
-                : '[Gemini] API key is required. Please configure your Gemini API key in settings.');
+            throw createAiConfigurationError('Gemini', 'apiKeyRequired', text);
         }
         const model = getSelectedModel();
         if (!model) {
-            throw new Error(stream ? '[Gemini] Model is not selected.' : '[Gemini] Model is not selected. Please select a model in settings.');
+            throw createAiConfigurationError('Gemini', 'modelRequired', text);
         }
         const { systemPrompt, userPrompt } = normalizePromptRequest(prompt);
         const action = stream ? 'streamGenerateContent?alt=sse&key=' : 'generateContent?key=';

@@ -94,9 +94,7 @@ export async function regeneratePageWordSupplements(page, {
   const prefetch = getPrefetcher();
   const supplements = getSupplements();
   if (typeof prefetch !== "function" || !supplements) {
-    toast.error(
-      `${translate("notifications.wordDetailsRegenerateFailed") || "Word details regeneration failed"}: Word details unavailable.`
-    );
+    toast.error(translate("notifications.wordDetailsRegenerateFailed") || "Word details regeneration failed");
     return;
   }
 
@@ -111,7 +109,7 @@ export async function regeneratePageWordSupplements(page, {
     supplements.clearCaches?.(trackId);
     const cacheCleared = await getLyricsService()?.clearWordSupplementsCache?.(trackId);
     if (cacheCleared === false) {
-      throw new Error("Failed to clear word details cache.");
+      throw new Error(translate("translator.cacheClearFailed") || "Failed to clear word details cache.");
     }
     // Invalidate after the persistent clear so refetching lines cannot
     // re-read stale entries back into memory.
@@ -130,7 +128,7 @@ export async function regeneratePageWordSupplements(page, {
     const refetched = await prefetch(karaokeLines, { sourceLang, trackId, force: true });
     if (!page.isCurrentLyricsUri(uri)) return;
     if (!refetched) {
-      throw new Error("No word details available for this track.");
+      throw new Error(translate("translator.noResult") || "No word details available for this track.");
     }
     toast.success(
       translate("notifications.wordDetailsRegenerated") || "Word details regenerated."

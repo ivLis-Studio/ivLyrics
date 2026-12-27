@@ -277,7 +277,7 @@ export function useSyncCreatorCharacterPronunciation({
 			});
 			if (generationRequestId !== characterPronunciationGenerationRequestRef.current) return;
 			if (!isSyncCreatorCharacterPronunciationCompatible(result, lyricsLines)) {
-				throw new Error('Generated character pronunciation does not match the current lyrics.');
+				throw new Error(i18n.t('syncCreator.characterPronunciationMismatch') || 'Generated character pronunciation does not match the current lyrics.');
 			}
 			const hasAnyPronunciation = hasSyncCreatorCharacterPronunciation(result);
 

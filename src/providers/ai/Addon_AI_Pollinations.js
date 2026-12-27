@@ -169,9 +169,9 @@ export default function initializePollinationsAddon(services = createBuiltinAiPr
     // ============================================
 
     const chatCompletions = createChatCompletionsClient({
-        provider: 'Pollinations.ai', rejectionCode: 'POLLINATIONS_RESPONSE_REJECTED',
+        provider: 'Pollinations.ai', text: aiText, rejectionCode: 'POLLINATIONS_RESPONSE_REJECTED',
         endpoint: `${BASE_URL}/v1/chat/completions`, getAiRequest, debug, logName: 'Pollinations',
-        missingKeyMessage: () => 'Connect your Pollinations account in settings first.',
+        missingKey: 'accountRequired',
         streamExhaustedMessage: 'All retries exhausted',
         textOnlyResponses: true, isPermanentError: () => false,
     });

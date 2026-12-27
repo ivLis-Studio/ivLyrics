@@ -252,7 +252,7 @@ export function createPageCulturalAnnotations({
       const cacheCleared = await getLyricsCache().clearCulturalAnnotationsForTrack(getAnnotationTrackId(uri));
       if (!isCurrentRegeneration()) return;
       if (!cacheCleared) {
-        throw new Error("Failed to clear cultural annotation cache.");
+        throw new Error(translate("translator.cacheClearFailed") || "Failed to clear cultural annotation cache.");
       }
       const result = await requestAnnotations({
         lyricsState,
@@ -265,7 +265,7 @@ export function createPageCulturalAnnotations({
       });
       if (!isCurrentRegeneration()) return;
       if (!result) {
-        throw new Error("No cultural annotation result.");
+        throw new Error(translate("translator.noResult") || "No cultural annotation result.");
       }
       toast.success(
         translate("notifications.culturalAnnotationsRegenerated") ||

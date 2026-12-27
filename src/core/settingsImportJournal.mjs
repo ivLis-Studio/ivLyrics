@@ -23,7 +23,8 @@ export function hasInterruptedSettingsImport(storage) {
 
 export function assertSettingsImportRecovered(storage) {
   if (storage && hasInterruptedSettingsImport(storage)) {
-    throw new Error("Recover the interrupted settings import before retrying.");
+    throw Object.assign(new Error("Recover the interrupted settings import before retrying."),
+      { code: "settings_import_interrupted" });
   }
 }
 

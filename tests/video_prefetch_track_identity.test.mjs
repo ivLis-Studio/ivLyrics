@@ -354,7 +354,7 @@ test("video playback starts with an unavailable cache and uses it if startup com
 
 test("a song without a known recording reports in the language of the app", async () => {
     const calls = await runVideoResponse({ success: true, data: arabicPick }, "ready", "");
-    assert.deepEqual(calls, { writes: [], shown: [null], errors: ["videoBackground.notFound"] });
+    assert.deepEqual(calls, { writes: [], shown: [null], errors: ["videoBackground.isrcMissing"] });
 });
 
 function playbackLookup({ request = () => { throw new Error("unexpected background request"); }, ...overrides } = {}, isCurrent = () => true) {

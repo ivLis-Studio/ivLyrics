@@ -2,7 +2,7 @@ import { accountSessionChangedError } from "./discordAccountSession.mjs";
 
 const APPLIED_REVISION_KEY = "ivLyrics:cloud-save-revision";
 
-export function createCloudSettingsClient({ readLocalStorage, getCrypto, request }) {
+export function createCloudSettingsClient({ readLocalStorage, getCrypto, request, translate }) {
   const capabilities = new Map();
   const pendingCapabilities = new Map();
   const assertSession = (account, session) => {
@@ -81,7 +81,7 @@ export function createCloudSettingsClient({ readLocalStorage, getCrypto, request
       }).then(({ response, body }) => {
         assertSession(this, session);
         if (!response.ok || !body?.success || !body?.data?.token || !body?.data?.apiBaseUrl) {
-          const error = new Error(body?.error?.message || body?.error || "Cloud save authorization failed.");
+          const error = new Error(body?.error?.message || body?.error || translate?.("utils.serverError") || "Cloud save authorization failed.");
           error.status = response.status;
           error.code = body?.code || body?.error?.code || "";
           throw error;
@@ -118,7 +118,7 @@ export function createCloudSettingsClient({ readLocalStorage, getCrypto, request
         return { exists: false, revision: 0, data: null };
       }
       if (!response.ok || !body?.success) {
-        const error = new Error(body?.error?.message || body?.error || "Cloud settings request failed.");
+        const error = new Error(body?.error?.message || body?.error || translate?.("utils.serverError") || "Cloud settings request failed.");
         error.status = response.status;
         error.code = body?.error?.code || body?.code || "";
         error.details = body?.error?.details || null;

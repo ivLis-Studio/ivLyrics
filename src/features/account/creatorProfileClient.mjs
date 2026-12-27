@@ -145,7 +145,7 @@ export function createCreatorProfileClient({ readLocalStorage, request, translat
       });
       const body = await response.json();
       if (!response.ok || !body?.success) {
-        const error = new Error(body?.error || "Failed to save creator decoration.");
+        const error = new Error(body?.error || translate("utils.serverError") || "Failed to save creator decoration.");
         error.status = response.status;
         error.code = body?.code || "";
         throw error;
@@ -161,7 +161,7 @@ export function createCreatorProfileClient({ readLocalStorage, request, translat
       });
       const body = await response.json();
       if (!response.ok || !body?.success) {
-        throw new Error(body?.error || "Failed to reset creator decoration.");
+        throw new Error(body?.error || translate("utils.serverError") || "Failed to reset creator decoration.");
       }
       return body.data;
     },

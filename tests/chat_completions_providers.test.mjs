@@ -26,6 +26,7 @@ function loadAddon(initialize, getResponse, apiKeys = ["first-key", "second-key"
     };
     initialize({
         getManager: () => manager,
+        getI18n: () => null,
         getAiRequest: () => (url, options, timeout) => {
             const request = { url, ...options, body: JSON.parse(options.body), timeout };
             requests.push(request);

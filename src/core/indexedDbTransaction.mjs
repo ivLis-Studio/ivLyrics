@@ -4,7 +4,8 @@ export function openIdbDatabase(indexedDB, name, version, upgrade, { onRequestEr
         let abandoned = false;
         request.onblocked = () => {
             abandoned = true;
-            reject(new Error(`Close the other window using ${name} and retry.`));
+            reject(Object.assign(new Error(`Close the other window using ${name} and retry.`),
+                { code: "database_in_use", database: name }));
         };
         request.onupgradeneeded = (event) => {
             const tx = request.transaction;

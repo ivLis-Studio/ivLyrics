@@ -7,6 +7,7 @@
  */
 
 import { createPromptedAiCapabilities, requireResearchPrompt } from "./promptedAiCapabilities.mjs";
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
 import { createResearchStreamCallbacks } from "./researchStreamCallbacks.mjs";
 import { createBuiltinAiProviderServices } from "./builtinAiProviderServices.mjs";
 import {
@@ -161,7 +162,7 @@ export default function initializePaxsenixAddon(services = createBuiltinAiProvid
     function getSelectedModel() {
         const selectedModel = String(getSetting('model', '') || '').trim();
         if (!selectedModel || selectedModel === '__custom__') {
-            throw new Error('[Paxsenix] Select a model in AI provider settings first.');
+            throw createAiConfigurationError('Paxsenix', 'modelRequired', aiText);
         }
         return selectedModel;
     }
@@ -200,7 +201,7 @@ export default function initializePaxsenixAddon(services = createBuiltinAiProvid
 
     async function fetchPaxsenixWebResearch(title, artist, requestTimeoutMs, signal) {
         const apiKey = getApiKeys()[0];
-        if (!apiKey) throw new Error('[Paxsenix] API key is required.');
+        if (!apiKey) throw createAiConfigurationError('Paxsenix', 'apiKeyRequired', aiText);
 
         try {
             const query = `"${title}" "${artist}" song official interview credits release background performance fun facts`;
@@ -238,7 +239,7 @@ export default function initializePaxsenixAddon(services = createBuiltinAiProvid
     // ============================================
 
     const chatCompletions = createChatCompletionsClient({
-        provider: 'Paxsenix', rejectionCode: 'PAXSENIX_RESPONSE_REJECTED',
+        provider: 'Paxsenix', text: aiText, rejectionCode: 'PAXSENIX_RESPONSE_REJECTED',
         endpoint: `${BASE_URL}/chat/completions`, getAiRequest, debug,
         textOnlyResponses: true, preserveHttpStatus: true,
         isPermanentError: cause => (cause.status >= 400 && cause.status < 500 && cause.status !== 429)

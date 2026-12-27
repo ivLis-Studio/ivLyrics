@@ -142,7 +142,7 @@ export function createVideoBackgroundDiscovery({
                     if (!autoCurrent()) return;
                 }
                 if (!trackIsrc) {
-                    showFailure(translate("videoBackground.notFound"));
+                    showFailure(translate("videoBackground.isrcMissing"));
                     return;
                 }
                 trackFacts.isrc = trackIsrc;

@@ -183,7 +183,7 @@ export function createCommunityVideoService({
         const identity = await this.getCommunityVideoIdentity(trackUri);
         signal?.throwIfAborted();
         if (!identity) {
-          throw new Error(translate("communityVideo.submitError"));
+          throw new Error(translate("communityVideo.isrcMissing"));
         }
 
         await requireDiscordAuth(
@@ -212,7 +212,7 @@ export function createCommunityVideoService({
           const data = await response.json();
 
           if (!response.ok || !data.success) {
-            throw new Error(data.error || 'Failed to submit community video');
+            throw new Error(data.error || translate("communityVideo.submitError"));
           }
 
           logDebug(`[ivLyrics] Community video submitted: ${videoId}`);

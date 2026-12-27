@@ -1,4 +1,5 @@
 import { normalizePromptRequest } from "./aiProviderInputs.mjs";
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
 import { createStreamingOutput } from "./aiStreamingOutput.mjs";
 import { createResponsesAPIError, readChatCompletion, readOpenAiStream } from "./openAiResponseReader.mjs";
 import { isSupersededAbort, throwIfAiRequestAborted, waitForAiRetry } from "./aiRequestCancellation.mjs";
@@ -14,7 +15,7 @@ export function isOpenAIReasoningModel(model) {
 
 export function createOpenAiTransport({
     getAiRequest, readRequestAttempts, debug, normalizeBaseUrl, defaultBaseUrl: DEFAULT_OPENAI_BASE_URL, extractJSON,
-    getRequestTargets, ensureRequestTargets, getRequestBodyMergePatch, mergeRequestBody,
+    getRequestTargets, ensureRequestTargets, getRequestBodyMergePatch, mergeRequestBody, text,
 }) {
     function buildChatGPTRequestBody(model, prompt, { stream = false } = {}) {
         const { systemPrompt, userPrompt } = normalizePromptRequest(prompt);
@@ -218,7 +219,7 @@ export function createOpenAiTransport({
         callbacks = null, responsesApi = false, targetsOverride, signal,
     }) {
         throwIfAiRequestAborted(signal);
-        const targets = ensureRequestTargets(targetsOverride || getRequestTargets(capability), capability);
+        const targets = ensureRequestTargets(targetsOverride || getRequestTargets(capability), capability, text);
         const prefix = responsesApi ? '[ChatGPT Web Search]' : '[ChatGPT]';
         const attemptLabel = responsesApi ? 'Responses API attempt' : callbacks ? 'Stream attempt' : 'Attempt';
         const resetLabel = responsesApi ? 'Responses API stream' : 'provisional stream';
@@ -333,8 +334,8 @@ export function createOpenAiTransport({
         const baseUrl = normalizeBaseUrl(target.baseUrl) || DEFAULT_OPENAI_BASE_URL;
         const apiKey = String(target.apiKey || '').trim();
         const model = String(target.model || '').trim();
-        if (!apiKey) throw new Error('[ChatGPT] API key is required.');
-        if (!model) throw new Error('[ChatGPT] Model is required.');
+        if (!apiKey) throw createAiConfigurationError('ChatGPT', 'apiKeyRequired', text);
+        if (!model) throw createAiConfigurationError('ChatGPT', 'modelRequired', text);
         const endpoint = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
         let patch = null;
         try {

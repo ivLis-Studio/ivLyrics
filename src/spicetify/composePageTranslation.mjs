@@ -73,6 +73,7 @@ export function createPageTranslation({
     getCachedTranslationForText: cache.getCachedTranslationForText,
     createTranslationLineMapper: presentation.createTranslationLineMapper,
     canMakeCall,
+    translate,
     getRateLimitError: () => translate('notifications.tooManyTranslationRequests'),
     callProvider: (request) => getService('Translator').callGemini(request),
     getCacheRevision: trackId => getService('Translator')?.getCacheRevision?.(trackId),

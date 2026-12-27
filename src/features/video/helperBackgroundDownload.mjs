@@ -156,8 +156,12 @@ export function startHelperBackgroundDownload({
                     console.error(`[VideoBackground] Helper error: ${message}`);
 
                     // 에러 메시지 번역
-                    const translatedError = translateHelperMessage(message, translate) || translate("videoBackground.helperError");
-                    showVideoBackgroundError(translatedError);
+                    const helperError = translate("videoBackground.helperError");
+                    const translatedError = translateHelperMessage(message, translate);
+                    // Unrecognized helper text stays as a detail after the translated error.
+                    showVideoBackgroundError(translatedError && translatedError === message
+                        ? `${helperError} (${message})`
+                        : translatedError || helperError);
                 },
             });
         } catch (e) {

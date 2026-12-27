@@ -284,7 +284,7 @@ test("a video cannot be submitted for a song without a known recording, and the 
   const service = communityService({
     readSyncData: () => ({ resolveTrackIsrc: async () => "", getTrackIsrc: () => "" }), request: () => assert.fail("nothing is sent"),
   });
-  await assert.rejects(service.submitCommunityVideo("spotify:track:track", firstId, "Title"), { message: "communityVideo.submitError" });
+  await assert.rejects(service.submitCommunityVideo("spotify:track:track", firstId, "Title"), { message: "communityVideo.isrcMissing" });
 });
 
 test("a vote that could not be stored is reported", async () => {

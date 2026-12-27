@@ -1,6 +1,7 @@
 /** DeepL translation-only provider, using Spicetify's configured CORS proxy. */
 
 import { createBuiltinAiProviderServices } from "./builtinAiProviderServices.mjs";
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
 import { throwIfAiRequestAborted } from "./aiRequestCancellation.mjs";
 
 export default function initializeDeepLAddon(services = createBuiltinAiProviderServices(window)) {
@@ -31,7 +32,7 @@ export default function initializeDeepLAddon(services = createBuiltinAiProviderS
     }
     async function translate(text, lang, signal) {
         const key = getKey();
-        if (!key) throw new Error('[DeepL] API key is required');
+        if (!key) throw createAiConfigurationError('DeepL', 'apiKeyRequired', (name, fallback) => t(`settings.aiProviders.${name}`, fallback));
         const endpoint = getProxiedUrl(key);
         const target = targetLanguage(lang);
         const output = [];

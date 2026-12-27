@@ -95,6 +95,8 @@ export function createOpenAICompatibleAddon(config = {}, services = createBuilti
         return params ? String(fallback).replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match) : fallback;
     }
 
+    const aiText = (key, fallback) => t(`settings.aiProviders.${key}`, fallback);
+
     const connections = createOpenAiConnections({
         addonId: ADDON_INFO.id, defaultBaseUrl: DEFAULT_OPENAI_BASE_URL, getManager, getSetting, setSetting,
     });
@@ -111,7 +113,7 @@ export function createOpenAICompatibleAddon(config = {}, services = createBuilti
     } = createOpenAiTransport({
         getAiRequest, readRequestAttempts: () => getManager()?.getProviderRequestAttempts?.() ?? 3, debug,
         normalizeBaseUrl, defaultBaseUrl: DEFAULT_OPENAI_BASE_URL, extractJSON,
-        getRequestTargets, ensureRequestTargets, getRequestBodyMergePatch, mergeRequestBody,
+        getRequestTargets, ensureRequestTargets, getRequestBodyMergePatch, mergeRequestBody, text: aiText,
     });
 
     // ============================================
@@ -149,7 +151,7 @@ export function createOpenAICompatibleAddon(config = {}, services = createBuilti
          * 연결 테스트 (기본 + 추가 엔드포인트 전체)
          */
         async testConnection() {
-            const targets = ensureRequestTargets(getRequestTargets());
+            const targets = ensureRequestTargets(getRequestTargets(), null, aiText);
             let lastError = null;
             for (const target of targets) {
                 if (!target.model) continue;
@@ -206,7 +208,7 @@ export function createOpenAICompatibleAddon(config = {}, services = createBuilti
             // researchWebSearch (e.g. local OpenAI-compatible servers) cannot
             // serve /responses, so they are served without live search instead
             // of failing the whole request.
-            const tmiTargets = ensureRequestTargets(getRequestTargets('tmi'), 'tmi');
+            const tmiTargets = ensureRequestTargets(getRequestTargets('tmi'), 'tmi', aiText);
             const searchTargets = tmiTargets.filter(target => target.researchWebSearch !== false);
             const plainTargets = tmiTargets.filter(target => target.researchWebSearch === false);
             let responsesAttempted = false;

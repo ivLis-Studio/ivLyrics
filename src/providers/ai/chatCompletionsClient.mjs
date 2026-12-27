@@ -5,12 +5,9 @@ import { consumeJsonSse, hasBufferedJsonBody } from "./aiEventStream.mjs";
 import { createChatCompletionReader } from "./chatCompletionResponse.mjs";
 import { throwIfAiRequestAborted } from "./aiRequestCancellation.mjs";
 import { requestWithAiKeys } from "./aiKeyRotation.mjs";
+import { createAiConfigurationError } from "./aiConfigurationErrors.mjs";
 
 const finishReasonOf = (choice) => String(choice?.finish_reason ?? '').trim().toLowerCase();
-
-const defaultMissingKeyMessage = streaming => streaming
-    ? 'API key is required.'
-    : 'API key is required. Please configure your API key in settings.';
 
 function readTextOnlyChoice(data, streaming, error, rejectResponse) {
     const choice = data?.choices?.[0];
@@ -34,7 +31,7 @@ function readTextOnlyChoice(data, streaming, error, rejectResponse) {
 export function createChatCompletionsClient({
     provider, rejectionCode, endpoint, getAiRequest, debug, extraHeaders,
     logName = provider,
-    missingKeyMessage = defaultMissingKeyMessage,
+    text, missingKey = 'apiKeyRequired',
     streamExhaustedMessage = 'All API keys and retries exhausted',
     textOnlyResponses = false,
     preserveHttpStatus = false,
@@ -102,7 +99,7 @@ export function createChatCompletionsClient({
     async function request({ apiKeys, buildBody, attempts, transformResult, stream, timeoutMs, signal }) {
         throwIfAiRequestAborted(signal);
         if (!apiKeys.length) {
-            throw error(missingKeyMessage(!!stream));
+            throw createAiConfigurationError(provider, missingKey, text);
         }
         return requestWithAiKeys({
             apiKeys, attempts, signal,
