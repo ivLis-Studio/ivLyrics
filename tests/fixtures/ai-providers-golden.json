@@ -61,9 +61,9 @@
     }
   },
   "Claude": {
-    "empty": "a8e37ecd68fb01085d6b51352033d645c971096b9a6c50aa5ade1470487e9e5a",
-    "default": "4214fc6aab5e116a5c2548601f81944d6d42d5a840ec2e739e319a2dedb36a66",
-    "expanded": "98561acc9e94b2e83123c31851e413f06e4422529cac9db7e2ece8ddb04d800b",
+    "empty": "5e2ab850688baa64258ed274d2f498851df9fed39762fd833f89810bf55caf81",
+    "default": "a0142493afc00993f21f441b09c7c004fc4168ac358944408d598bdb7a223afc",
+    "expanded": "930fb7375810ee36b9f26ccee960acbf5048af7f13a00890748c8be50f0cbb5f",
     "translation": {
       "count": 1,
       "digest": "8d1c581752fa086501d961211f829b7df8c0b99596c0c3cab7913cb0622edb22"

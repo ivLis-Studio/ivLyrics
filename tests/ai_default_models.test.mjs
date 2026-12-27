@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { renderAiDefaultModelOptions } from "#ivlyrics/providers/ai/aiProviderSettings.mjs";
 
 const providers = [
-	["Addon_AI_Claude.js", "claude-sonnet-5-5", "claude-sonnet-4-20250514"],
+	["Addon_AI_Claude.js", "claude-sonnet-5-6", "claude-sonnet-4-20250514"],
 	["Addon_AI_Groq.js", "openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
 	["Addon_AI_OpenRouter.js", "~anthropic/claude-sonnet-latest", "anthropic/claude-3.5-sonnet"],
 ];

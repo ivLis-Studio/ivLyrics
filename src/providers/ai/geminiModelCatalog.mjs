@@ -10,11 +10,13 @@ export function getGeminiGenerationConfig(getSetting, getSelectedModel) {
         config.maxOutputTokens = parseInt(getSetting('adv-maxOutputTokens-value', DEFAULT_GEMINI_OUTPUT_TOKENS)) || DEFAULT_GEMINI_OUTPUT_TOKENS;
     }
 
-    // Gemini 3 uses levels; zero token budgets are not supported by every
-    // model. Older/non-thinking models must not receive thinking fields.
+    // Gemini 3 and later use levels; zero token budgets are not supported by
+    // every model. Newer ones have names (gemini-helium) or think at length by
+    // default (gemini-4-neon). Older/non-thinking models must not receive
+    // thinking fields.
     const useThinking = getSetting('adv-thinking-enabled', false);
     const model = String(getSelectedModel() || '').replace(/^models\//, '').toLowerCase();
-    if (/^gemini-3(?:[.-])/.test(model)) {
+    if (/^gemini-(?:3[.-]|[4-9]|[a-z])/.test(model)) {
         const supportsMinimal = /^gemini-3\.(?:1|5)-flash-lite(?:-|$)/.test(model);
         config.thinkingConfig = { thinkingLevel: useThinking ? 'high' : supportsMinimal ? 'minimal' : 'low' };
     } else if (/^gemini-2\.5-(?:flash|pro)(?:-|$)/.test(model)) {

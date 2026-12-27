@@ -160,7 +160,7 @@ export default function initializeClaudeAddon(services = createBuiltinAiProvider
 
     const getApiKeys = () => readProviderApiKeys(getSetting);
 
-    const getSelectedModel = createAiModelSetting(getSetting, 'claude-sonnet-5-5', ['claude-sonnet-4-20250514']);
+    const getSelectedModel = createAiModelSetting(getSetting, 'claude-sonnet-5-6', ['claude-sonnet-4-20250514']);
 
     // The settings assistant marks its long system prompt (rules, settings
     // catalog, guide index), which only changes with the interface language,

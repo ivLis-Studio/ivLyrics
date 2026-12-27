@@ -18,6 +18,13 @@ test('Gemini 3 requests use supported levels instead of a zero token budget', ()
     }
 });
 
+test('named and later generations think briefly as well', () => {
+    for (const model of ['gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium', 'models/gemini-flash-latest']) {
+        assert.deepEqual(config(model).thinkingConfig, { thinkingLevel: 'low' });
+        assert.deepEqual(config(model, true).thinkingConfig, { thinkingLevel: 'high' });
+    }
+});
+
 test('2.5 budgets respect model limits and unsupported models receive no thinking field', () => {
     assert.deepEqual(config('gemini-2.5-flash').thinkingConfig, { thinkingBudget: 0 });
     assert.deepEqual(config('gemini-2.5-flash-lite', true, 1).thinkingConfig, { thinkingBudget: 512 });
