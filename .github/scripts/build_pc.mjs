@@ -99,9 +99,12 @@ async function releaseFiles(version) {
     const manifest = JSON.parse(await read("manifest.json"));
     manifest.subfiles = [];
     manifest.subfiles_extension = ["startup.js"];
+    // The Spicetify Marketplace reads these from the repository. Installed, they
+    // would only add several megabytes of pictures to every download.
+    delete manifest.preview;
+    delete manifest.readme;
     const paths = [
-        manifest.preview, manifest.readme, "blacklist.json",
-        "README.md", "README_EN.md", "docs/assets/preview_readme_en.png", "docs/assets/preview_readme_ko.png",
+        "blacklist.json", "README.md", "README_EN.md",
         "LICENSE", "third_party/lyrics-plus.LGPL-2.1.txt",
         "third_party/TinySegmenter.LICENSE.txt", "third_party/spicetify-visualizer.LICENSE",
         "third_party/preact/LICENSE", ...updaterFiles,

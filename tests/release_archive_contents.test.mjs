@@ -44,8 +44,15 @@ test('the existing updaters can locate, verify and extract the package', () => {
     'updater/unix/linux-desktop-entry.sh',
     'updater/unix/ivlyrics-updater.applescript', 'updater/windows/register-updater-protocol.ps1',
     'updater/windows/ivlyrics-updater.ps1', 'updater/windows/updater-path-utils.ps1',
-    manifest.preview, manifest.readme, 'docs/assets/preview_readme_en.png', 'docs/assets/preview_readme_ko.png',
+    ...manifest.subfiles_extension, 'README.md', 'README_EN.md', 'LICENSE',
   ]) archivedFile(path);
+});
+
+test('pictures of the project page stay out of the package, which names only files it contains', () => {
+  const source = JSON.parse(read('manifest.json'));
+  assert.ok(read(source.preview).length && read(source.readme).length, 'the Marketplace reads them from the repository');
+  assert.deepEqual(Object.keys(files).filter(path => /\.(?:gif|png|jpe?g|webp|mp4)$/i.test(path)), []);
+  assert.deepEqual([manifest.preview, manifest.readme], [undefined, undefined]);
 });
 
 test('an output collision leaves the prior app directory and install ZIP intact', async context => {
@@ -221,7 +228,7 @@ test('only runtime payload and documentation are shipped with license notices', 
 });
 
 test('relative links in packaged guides resolve within the install archive', () => {
-  for (const path of ['README.md', 'README_EN.md', manifest.readme, 'updater/README.md']) {
+  for (const path of ['README.md', 'README_EN.md', 'updater/README.md']) {
     const guide = archivedFile(path);
     for (const [, target] of guide.matchAll(/\]\(([^\s()]+)\)/g)) {
       if (/^(?:[a-z][a-z\d+.-]*:|[#/])/i.test(target)) continue;

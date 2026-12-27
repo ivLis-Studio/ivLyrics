@@ -1,4 +1,4 @@
-![ivLyrics — Enjoy music in your language](docs/assets/preview_readme_en.png)
+![ivLyrics — Enjoy music in your language](https://github.com/ivLis-Studio/ivLyrics/blob/main/docs/assets/preview_readme_en.png?raw=true)
 
 [한국어](README.md) · [English](README_EN.md)
 
