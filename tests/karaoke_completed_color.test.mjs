@@ -57,7 +57,7 @@ test("completed lyric color animates only on the layer that paints it", () => {
 });
 
 test("glyph fill keeps the shipped colors, completion curve and exit delay", () => {
-	const paintRules = rules => rules.filter(rule => rule.selector.includes(glyphFill)
+	const paintRules = rules => rules.filter(rule => (rule.selector.includes(glyphFill) && !rule.selector.includes("::after"))
 		|| rule.selector === `@property ${completedColor}`);
 	assert.ok(paintRules(currentRules).length > 3, "pending, active and completed paint rules are present");
 	assert.deepEqual(paintRules(currentRules), paintRules(baselineRules),

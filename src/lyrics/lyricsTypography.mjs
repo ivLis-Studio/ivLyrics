@@ -159,5 +159,7 @@ export const getLyricsTypographyStyleVariables = (visual = {}) => {
 		"--lyrics-text-drop-shadow": visual["text-shadow-enabled"]
 			? `drop-shadow(0 0 ${shadowBlur}px ${resolvedShadowColor})`
 			: "none",
+		// The same shadow for a row with a further filter, where "none" would void the whole list.
+		...(visual["text-shadow-enabled"] ? { "--lyrics-row-drop-shadow": `drop-shadow(0 0 ${shadowBlur}px ${resolvedShadowColor})` } : {}),
 	};
 };

@@ -366,8 +366,9 @@ test('cached annotation, locale and injected helper data refresh on their real d
 const beforePresentationCache = execFileSync('git', ['show', 'aae1e95:Pages.js'], {
   cwd: new URL('..', import.meta.url), encoding: 'utf8',
 });
+// The text for the copies of the glow effect is newer than that renderer.
 const exactTree = value => readKaraokeTextRunsInOrder(JSON.parse(JSON.stringify(value, (key, entry) =>
-  Array.isArray(entry) ? expandHistoricalCulturalGlyphFragments(entry.flat(Infinity).flatMap(child =>
+  key === 'data-glow-text' ? undefined : Array.isArray(entry) ? expandHistoricalCulturalGlyphFragments(entry.flat(Infinity).flatMap(child =>
     child?.props?.className === 'lyrics-karaoke-wrap-group' ? child.children.flat(Infinity) : [child])) : entry)));
 
 test('inline style preparation is reused while every glyph and vocal anchor matches the previous renderer', () => {

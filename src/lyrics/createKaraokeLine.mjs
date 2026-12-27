@@ -11,7 +11,7 @@ import {
 	classifyKaraokeExpressiveUnits, getKaraokeMotionProfile, getKaraokeExpressiveGlyphWindow,
 	isKaraokeExpressiveEmphasisUnit, KARAOKE_BOUNCE_IDLE, KARAOKE_EXPRESSIVE_MOTION_STYLE, KARAOKE_EXPRESSIVE_SETTLE_MS,
 } from "./karaokeMotion.mjs";
-import { KARAOKE_TEXT_EFFECT_KIND_CLASSES, PAGES_IV_LYRICS_SPEAKER_CLASS_CONTRACT } from "./karaokeLinePresentation.mjs";
+import { isKaraokeGlowKind, KARAOKE_TEXT_EFFECT_KIND_CLASSES, PAGES_IV_LYRICS_SPEAKER_CLASS_CONTRACT } from "./karaokeLinePresentation.mjs";
 import {
 	getTimedSyllablesFromLine, getKaraokeLineBounds, applyKaraokeWhitespaceCompensation, getActiveKaraokeTimedCharIndex,
 } from "./karaokeLineTiming.mjs";
@@ -265,7 +265,7 @@ export function createKaraokeLine({
 			}
 		}
 		const expressiveMotion = isKaraokeExpressiveMotionEnabled();
-		const { furiganaMap, timedChars, motionProfiles, endTime, wrapByWord, preferWhitespaceWrap, textDirection, useTextRun, preserveInlineStyles, timedText, wordStartTimes, wordRenderCache, textRunSegments, hasInlinePresentation } = useMemo(() => {
+		const { furiganaMap, timedChars, motionProfiles, endTime, wrapByWord, preferWhitespaceWrap, textDirection, useTextRun, preserveInlineStyles, timedText, wordStartTimes, wordRenderCache, textRunSegments, hasInlinePresentation, hasGlow } = useMemo(() => {
 			const sourceSyllables = Array.isArray(line.syllables) && line.syllables.length > 0
 				? line.syllables
 				: getTimedSyllablesFromLine(line);
@@ -310,6 +310,7 @@ export function createKaraokeLine({
 				useTextRun,
 				preserveInlineStyles,
 				hasInlinePresentation: preserveInlineStyles && renderTimedChars.some(charInfo => charInfo?.inlineStyle === true),
+				hasGlow: isKaraokeGlowKind(line.kind) || renderTimedChars.some(charInfo => isKaraokeGlowKind(charInfo?.styleKind)),
 				timedText: renderTimedChars.map(charInfo => String(charInfo?.char || "")).join(""),
 				wordStartTimes,
 				wordRenderCache: new Map(),
@@ -466,6 +467,8 @@ export function createKaraokeLine({
 				karaokeStyle["--karaoke-motion-glow"] = bounce.glow;
 			}
 			const liveKey = liveFill ? { [KARAOKE_LIVE_ATTRIBUTE]: `g:${index}` } : null;
+			// The stylesheet draws the breathing part of a glow with a copy of the glyph.
+			const glyphFillProps = { className: "lyrics-karaoke-glyph-fill", "data-glow-text": hasGlow && charInfo.char?.trim() ? charInfo.char : undefined };
 			const className = getCachedKaraokeStateClassName(
 				KARAOKE_CHAR_STATE_CLASS_NAMES,
 				charState,
@@ -484,7 +487,7 @@ export function createKaraokeLine({
 				},
 				react.createElement(
 					"span",
-					{ className: "lyrics-karaoke-glyph-fill" },
+					glyphFillProps,
 					charInfo.char
 				),
 				react.createElement(
@@ -506,7 +509,7 @@ export function createKaraokeLine({
 				},
 				react.createElement(
 					"span",
-					{ className: "lyrics-karaoke-glyph-fill" },
+					glyphFillProps,
 					charInfo.char
 				)
 			);
@@ -565,7 +568,8 @@ export function createKaraokeLine({
 				livePaint,
 				textRunReadings,
 				expressiveMotion ? KARAOKE_EXPRESSIVE_MOTION_STYLE : null,
-				preferWhitespaceWrap
+				preferWhitespaceWrap,
+				hasGlow
 			)
 			: (wrapByWord || wordTimed)
 			? buildKaraokeWordElements(timedChars, charElements, {
@@ -593,7 +597,7 @@ export function createKaraokeLine({
 		const content = react.createElement(
 			"span",
 			{
-				className: `lyrics-karaoke-line${wrapByWord || wordTimed || effectiveUseTextRun ? " has-word-wrap" : ""}${wordTimed ? " is-word-timed" : ""}${effectiveUseTextRun ? " is-text-run" : ""}${wordStack && !effectiveUseTextRun ? " has-word-stack" : ""}${hasRenderedWordReadings ? " has-word-stack-readings" : ""}${textDirection === "rtl" ? " is-rtl" : ""}${isActive ? " is-active" : ""}${isEffectLive ? " is-effect-live" : ""}${isEffectFocused ? " is-effect-focused" : ""}${isComplete ? " is-complete" : ""}${hasCharReadings ? " has-char-readings" : ""}${Number(getVisualSettings()?.["original-outline-width"]) > 0 ? " has-glyph-outline" : ""}${expressiveMotion ? " is-motion-expressive" : ""}`,
+				className: `lyrics-karaoke-line${wrapByWord || wordTimed || effectiveUseTextRun ? " has-word-wrap" : ""}${wordTimed ? " is-word-timed" : ""}${effectiveUseTextRun ? " is-text-run" : ""}${wordStack && !effectiveUseTextRun ? " has-word-stack" : ""}${hasRenderedWordReadings ? " has-word-stack-readings" : ""}${textDirection === "rtl" ? " is-rtl" : ""}${isActive ? " is-active" : ""}${isEffectLive ? " is-effect-live" : ""}${isEffectFocused ? " is-effect-focused" : ""}${isKaraokeGlowKind(line.kind) && line.speaker ? " has-colored-glow" : ""}${isComplete ? " is-complete" : ""}${hasCharReadings ? " has-char-readings" : ""}${Number(getVisualSettings()?.["original-outline-width"]) > 0 ? " has-glyph-outline" : ""}${expressiveMotion ? " is-motion-expressive" : ""}`,
 				dir: effectiveUseTextRun ? textDirection : undefined,
 				...(livePaint ? { ref: liveRootRef } : {}),
 			},

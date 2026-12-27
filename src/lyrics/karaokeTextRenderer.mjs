@@ -611,7 +611,8 @@ export function createKaraokeTextRenderer({
 		livePaint = false,
 		readings = null,
 		motionStyle = null,
-		preferWhitespaceWrap = false
+		preferWhitespaceWrap = false,
+		hasGlow = false
 	) => {
 		const segments = preparedSegments || buildKaraokeTextRunSegments(timedChars, wordTimed, preserveInlineStyles);
 		const expressiveMotion = motionStyle === "expressive";
@@ -713,7 +714,7 @@ export function createKaraokeTextRenderer({
 				},
 				react.createElement(
 					"span",
-					{ className: "lyrics-karaoke-glyph-fill" },
+					{ className: "lyrics-karaoke-glyph-fill", "data-glow-text": hasGlow ? segment.text : undefined },
 					segment.text
 				),
 				...(reading ? [react.createElement('span', { className: 'lyrics-karaoke-run-reading', dir: 'auto' }, reading)] : [])

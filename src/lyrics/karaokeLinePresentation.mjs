@@ -18,6 +18,8 @@ const KARAOKE_TEXT_EFFECT_KIND_CLASSES = new Set([
 	"pop",
 ]);
 
+const isKaraokeGlowKind = (kind) => String(kind || "").trim().toLowerCase() === "glow";
+
 const splitRenderableKaraokeSyllables = (syllables) => {
 	if (!Array.isArray(syllables) || syllables.length === 0) {
 		return [];
@@ -175,4 +177,4 @@ export function createKaraokeLinePresentation({ getSpeakerColors, getVisualSetti
 	};
 }
 
-export { KARAOKE_TEXT_EFFECT_KIND_CLASSES, PAGES_IV_LYRICS_SPEAKER_CLASS_CONTRACT, hasKaraokeVocalRows };
+export { KARAOKE_TEXT_EFFECT_KIND_CLASSES, PAGES_IV_LYRICS_SPEAKER_CLASS_CONTRACT, hasKaraokeVocalRows, isKaraokeGlowKind };

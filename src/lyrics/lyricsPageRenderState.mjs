@@ -102,6 +102,7 @@ export function getLyricsPageRenderStyles({
       "--lyrics-text-shadow": "0 0 0 transparent",
       "--lyrics-shadow-enabled": 0,
       "--lyrics-text-drop-shadow": "none",
+      "--lyrics-row-drop-shadow": undefined,
     };
   }
   return { styleVariables, backgroundStyle, vinylTrackAccent };
