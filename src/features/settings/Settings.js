@@ -109,7 +109,11 @@ export function createSettingsPage({
     exportConfig: () => StorageManager.exportConfig(),
     importConfig: config => StorageManager.importConfig(config),
     exportDatabases: () => indexedDbBackup.exportAllDBs(),
-    importDatabases: data => indexedDbBackup.importAllDBs(data),
+    importDatabases: async data => {
+      await indexedDbBackup.importAllDBs(data);
+      // The restored cache can hold lyrics for a song that no provider had any for.
+      getLyricsService()?.clearLyricsSnapshot?.();
+    },
     clearSettings: () => StorageManager.clearConfig(),
     reload: () => queueReloadIntoIvLyrics({ reopenSettings: true, initialTab: "general", delay: 1500 }),
   });

@@ -67,6 +67,9 @@ export function createLyricsAddonManager({
          *
          * 필수 메서드:
          * - getLyrics(info): Promise<LyricsResult> (가사 가져오기)
+         *   A result with an error and `notFound: true` means that the service answered and has
+         *   no lyrics for the song. It is then not asked again for a while, unless its
+         *   cacheVersion changes. Leave the flag out when a request failed.
          *
          * 선택 메서드:
          * - getSettingsUI(): React.Component (설정 UI)
@@ -377,14 +380,14 @@ export function createLyricsAddonManager({
          * 글자 → 단어 → 줄 → 일반 단계 안에서 사용자 지정 제공자 순서를 유지한다.
          * 같은 단계의 조회는 최대 3개씩 병렬 실행하고 결과 선택은 기존 순서를 따른다.
          */
-        async getLyrics(info, forcedProviderId = null, { isCurrent = () => true, signal } = {}) {
+        async getLyrics(info, forcedProviderId = null, { isCurrent = () => true, signal, knownMisses, onMissing } = {}) {
             const isOwned = () => !signal?.aborted && isCurrent();
             const retired = () => supersededLyricsRequest(info?.uri);
             if (!isOwned()) return retired();
 
             const progress = this._lyricsSearchProgress.begin(info?.uri, forcedProviderId, isOwned);
             const request = () => requestLyrics(this, info, forcedProviderId, requestServices, {
-                isCurrent: isOwned, signal, publishProgress: progress.publish,
+                isCurrent: isOwned, signal, publishProgress: progress.publish, knownMisses, onMissing,
             });
             const lookup = () => this.builtInProvidersReady?.then(request) ?? request();
             let onAbort;

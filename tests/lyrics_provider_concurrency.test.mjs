@@ -338,7 +338,8 @@ test('cached timing stays when a corrected sync does not fit the current lyrics 
     outdated.fits = false;
     const offline = setupCorrectedSync({ getLyrics: () => { throw new Error('offline'); } });
     const missing = setupCorrectedSync({ getLyrics: () => ({ error: 'No lyrics' }) });
-    for (const h of [outdated, offline, missing]) {
+    const removed = setupCorrectedSync({ getLyrics: () => ({ error: 'No lyrics', notFound: true }) });
+    for (const h of [outdated, offline, missing, removed]) {
         for (let play = 0; play < 2; play++) {
             const { result: shown } = await h.play();
             assert.equal(shown.karaoke[0].startTime, 1000);

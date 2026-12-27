@@ -230,6 +230,7 @@ export default function initializeUnisonLyricsAddon() {
                 const data = await fetchLyricsData(info, signal);
                 if (!data) {
                     result.error = 'No lyrics';
+                    result.notFound = true;
                     return result;
                 }
 

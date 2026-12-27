@@ -31,7 +31,7 @@ export function createLyricsProviderCandidateLoader({
         const deadline = new Promise(resolve => { timer = setTimeout(resolve, CORRECTED_TIMING_WAIT_MS, null); });
         try {
             const candidate = await Promise.race([load().catch(() => null), deadline]);
-            return candidate?.result.syncDataApplied ? candidate : null;
+            return candidate?.result?.syncDataApplied ? candidate : null;
         } finally {
             clearTimeout(timer);
         }
@@ -123,9 +123,10 @@ export function createLyricsProviderCandidateLoader({
         let result = fetched.result;
         const { cacheHit, providerFetched } = fetched;
 
-        if (!result || result.error || (result.uri && result.uri !== info.uri)) {
+        const isForSong = !result?.uri || result.uri === info.uri;
+        if (!result || result.error || !isForSong) {
             debug(`[LyricsAddonManager] Provider ${provider.id} returned error:`, result?.error);
-            return null;
+            return result?.notFound === true && isForSong ? { notFound: true } : null;
         }
 
         const normalizedInstrumentalBreaks = normalizeProviderInstrumentalBreaks(result, info);

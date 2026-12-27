@@ -112,6 +112,7 @@ export default function initializeLyricsPlusLyricsAddon() {
                 const fetched = await fetchLyricsData(info, signal);
                 if (!fetched) {
                     result.error = 'No lyrics';
+                    result.notFound = true;
                     return result;
                 }
 

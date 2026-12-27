@@ -400,19 +400,24 @@ export default function initializeLrclibLyricsAddon() {
         }
         let syncDataLineCharCounts = null;
         let syncDataSource = null;
+        let hasFailed = false;
 
         const syncDataService = getRuntimeService("SyncDataService", window);
         if (trackId && syncDataService?.getSyncData) {
             try {
-                const existingSyncData = await syncDataService.getSyncData(trackId, ADDON_INFO.id, { ...info, isrc: trackIsrc });
+                const existingSyncData = await syncDataService.getSyncData(trackId, ADDON_INFO.id, {
+                    ...info, isrc: trackIsrc, throwOnFailure: true,
+                });
                 syncDataLineCharCounts = getSyncDataLineCharCounts(existingSyncData);
                 syncDataSource = getSyncDataLrclibSource(existingSyncData);
+                hasFailed = !existingSyncData && !!trackIsrc && await syncDataService.isOpenDbUnavailable?.() === true;
             } catch (e) {
+                hasFailed = true;
                 writeRuntimeDebug(window, '[LR-DEBUG] Failed to fetch sync-data for exact line matching:', e?.message || e);
             }
         }
 
-        return { headers, syncDataLineCharCounts, syncDataSource };
+        return { headers, syncDataLineCharCounts, syncDataSource, hasFailed };
     }
     // searchCandidates()와 getLyrics()의 트랙 메타데이터 파싱은 동일하다.
     // (getSearchSettings/splitArtists 호출은 원래처럼 호출당 1회씩만 수행된다.)

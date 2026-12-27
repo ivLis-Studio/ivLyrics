@@ -1,5 +1,6 @@
 import { normalizeDurationMilliseconds, selectBestCandidate } from "./openLyricsTrackMatch.mjs";
 import { parseOpenResponse, selectBestLyricsPayloadCandidate } from "./openLyricsRemoteResponse.mjs";
+import { isNothingFoundStatus } from "./lyricsProviderTypes.mjs";
 
 export function parseJinaReaderBody(text) {
     const raw = String(text || '');
@@ -57,13 +58,19 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         return [info?.title, info?.artist].map(value => String(value || '').trim()).filter(Boolean).join(' ');
     }
 
-    async function fetchStructuredCandidate(info, signal = null) {
+    // An answer without the expected rows is a failure, unless it says that there are none.
+    async function fetchRows(url, signal, readRows, onFailure) {
+        const { response, body } = await fetchJson(url, signal);
+        const rows = response.ok ? readRows(body) : null;
+        if (!Array.isArray(rows) && !isNothingFoundStatus(response.status)) onFailure();
+        return { rows: Array.isArray(rows) ? rows : [], body };
+    }
+
+    async function fetchStructuredCandidate(info, signal, onFailure) {
         const searchUrl = new URL(endpoints.providerSearch);
         searchUrl.searchParams.set('q', buildSearchTerm(info));
-        const search = await fetchJson(searchUrl, signal);
-        if (!search.response.ok || !Array.isArray(search.body)) return null;
-
-        const candidates = search.body.map(item => ({
+        const search = await fetchRows(searchUrl, signal, body => body, onFailure);
+        const candidates = search.rows.map(item => ({
             id: String(item?.hash || ''),
             title: item?.title || '',
             artist: item?.artist || '',
@@ -81,8 +88,8 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
             lyricsUrl.searchParams.set('id', match.candidate.id);
             lyricsUrl.searchParams.set('word', String(wordTiming));
             lyricsUrl.searchParams.set('v', '2');
-            const lyrics = await fetchJson(lyricsUrl, signal);
-            if (lyrics.response.ok && Array.isArray(lyrics.body?.lyrics) && lyrics.body.lyrics.length > 0) {
+            const lyrics = await fetchRows(lyricsUrl, signal, body => body?.lyrics, onFailure);
+            if (lyrics.rows.length > 0) {
                 return {
                     source: 'structured_api',
                     payload: lyrics.body,
@@ -93,15 +100,13 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         return null;
     }
 
-    async function fetchCatalogCandidate(info, signal = null) {
+    async function fetchCatalogCandidate(info, signal, onFailure) {
         const searchUrl = new URL(endpoints.catalogSearch);
         searchUrl.searchParams.set('term', buildSearchTerm(info));
         searchUrl.searchParams.set('entity', 'song');
         searchUrl.searchParams.set('limit', '25');
-        const search = await fetchJson(searchUrl, signal);
-        if (!search.response.ok || !Array.isArray(search.body?.results)) return null;
-
-        const candidates = search.body.results.map(item => ({
+        const search = await fetchRows(searchUrl, signal, body => body?.results, onFailure);
+        const candidates = search.rows.map(item => ({
             id: String(item?.trackId || ''),
             title: item?.trackName || '',
             artist: item?.artistName || '',
@@ -115,10 +120,8 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         const lyricsUrl = new URL(endpoints.catalogLyrics);
         lyricsUrl.searchParams.set('id', match.candidate.id);
         lyricsUrl.searchParams.set('v', '2');
-        const lyrics = await fetchJson(lyricsUrl, signal);
-        if (!lyrics.response.ok || !Array.isArray(lyrics.body?.lyrics) || lyrics.body.lyrics.length === 0) {
-            return null;
-        }
+        const lyrics = await fetchRows(lyricsUrl, signal, body => body?.lyrics, onFailure);
+        if (lyrics.rows.length === 0) return null;
         return {
             source: 'catalog_api',
             payload: lyrics.body,
@@ -126,12 +129,13 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         };
     }
 
-    async function fetchPrimaryLyrics(info, signal = null) {
+    async function fetchPrimaryLyrics(info, signal, onFailure) {
         const durationMs = normalizeDurationMilliseconds(info);
         const attempts = await Promise.allSettled([
-            fetchCatalogCandidate(info, signal),
-            fetchStructuredCandidate(info, signal)
+            fetchCatalogCandidate(info, signal, onFailure),
+            fetchStructuredCandidate(info, signal, onFailure)
         ]);
+        if (attempts.some(attempt => attempt.status === 'rejected')) onFailure();
         const candidates = attempts
             .filter(attempt => attempt.status === 'fulfilled' && attempt.value)
             .map(attempt => {
@@ -162,19 +166,22 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         return known || normalizeIsrc(await service?.resolveTrackIsrc?.(trackId, info));
     }
 
-    async function fetchRemoteLyrics(source, isrcPromise, info, signal) {
+    async function fetchRemoteLyrics(source, isrcPromise, info, signal, onFailure) {
         const isrc = await isrcPromise;
         if (!isrc || signal?.aborted) return null;
         const url = new URL(source === 'server-a' ? endpoints.aggregateOne : endpoints.aggregateTwo);
         url.searchParams.set('isrc', isrc);
         const { response, body } = await fetchJson(url, signal);
+        const lyrics = source === 'server-a' ? body?.primary ?? body?.tracks : body?.lines ?? body?.plain;
+        if (!isNothingFoundStatus(response.status) && (!response.ok || body?.error || lyrics == null)) onFailure();
         if (!response.ok) return null;
         const returnedIsrc = normalizeIsrc(body?.metadata?.isrc || body?.track?.isrc);
         if (returnedIsrc && returnedIsrc !== isrc) return null;
         return parseOpenResponse(body, source, normalizeDurationMilliseconds(info));
     }
 
-    async function fetchBestLyrics(info, parentSignal = null) {
+    // onFailure tells that a source did not answer, so finding nothing is not final.
+    async function fetchBestLyrics(info, parentSignal = null, onFailure = () => {}) {
         const controller = new AbortController();
         const abort = () => controller.abort();
         if (parentSignal?.aborted) abort();
@@ -195,11 +202,14 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
                 // Resolve even when an ISRC lookup or a transport ignores cancellation.
                 controller.signal.addEventListener('abort', () => finish(null), { once: true });
                 const tasks = [
-                    fetchPrimaryLyrics(info, controller.signal),
-                    fetchRemoteLyrics('server-a', isrc, info, controller.signal),
-                    fetchRemoteLyrics('server-b', isrc, info, controller.signal)
+                    fetchPrimaryLyrics(info, controller.signal, onFailure),
+                    fetchRemoteLyrics('server-a', isrc, info, controller.signal, onFailure),
+                    fetchRemoteLyrics('server-b', isrc, info, controller.signal, onFailure)
                 ];
-                tasks.forEach(task => task.then(finish, () => finish(null)));
+                tasks.forEach(task => task.then(finish, () => {
+                    onFailure();
+                    finish(null);
+                }));
                 if (controller.signal.aborted) finish(null);
             });
         } finally {

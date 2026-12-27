@@ -6,6 +6,7 @@ import { getSpotifyAccountKey } from '../../core/spotifyFields.mjs';
 const HOST = 'https://spclient.wg.spotify.com/color-lyrics/v2';
 const QUERY = { format: 'json', vocalRemoval: 'false', market: 'from_token' };
 const NO_LYRICS = new Set([204, 404]);
+const NO_LYRICS_ANSWER = { lyrics: { lines: [] } };
 const isClientError = status => status >= 400 && status < 500;
 
 const requestError = (status, cause) =>
@@ -13,7 +14,7 @@ const requestError = (status, cause) =>
 
 async function readLyricsResponse(response) {
     const status = readSpotifyResponseStatus(response);
-    if (NO_LYRICS.has(status)) return null;
+    if (NO_LYRICS.has(status)) return NO_LYRICS_ANSWER;
     if (status < 200 || status >= 300) throw requestError(status);
     return readSpotifyResponseBody(response);
 }
@@ -48,7 +49,7 @@ export function createSpotifyLyricsTransport({
                 }));
             } catch (error) {
                 const status = readSpotifyResponseStatus(error, null);
-                if (NO_LYRICS.has(status)) return null;
+                if (NO_LYRICS.has(status)) return NO_LYRICS_ANSWER;
                 if (isClientError(status)) throw requestError(status, error);
                 platformError = error;
             }
@@ -59,7 +60,7 @@ export function createSpotifyLyricsTransport({
                 return await fetchLyrics(() => spotify.CosmosAsync.get(`${HOST}${path}?${query}`));
             } catch (error) {
                 const status = readSpotifyResponseStatus(error, null);
-                if (NO_LYRICS.has(status)) return null;
+                if (NO_LYRICS.has(status)) return NO_LYRICS_ANSWER;
                 if (status) throw requestError(status, error);
                 throw error;
             }

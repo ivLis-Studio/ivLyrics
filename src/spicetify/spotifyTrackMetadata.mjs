@@ -51,7 +51,7 @@ export function createSpotifyTrackMetadataLookup({ readSpicetify, fetchHost, deb
             };
         } catch (error) {
             debug(`[LR-DEBUG] 영어 메타데이터 조회 실패: ${error?.message || error}`);
-            return null;
+            return { hasFailed: true };
         }
     };
 }

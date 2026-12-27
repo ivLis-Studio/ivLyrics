@@ -535,6 +535,7 @@ export function createSyncDataService({
         getSyncDataTrackMetadata,
         normalizeSyncDataIsrc,
         hasOpenDbSyncDataEntry,
+        isOpenDbUnavailable,
         getOpenDbCacheInfo,
         refreshOpenDbCache,
         shouldBypassServerCache,

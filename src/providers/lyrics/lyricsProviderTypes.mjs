@@ -22,6 +22,11 @@ export function hasLyricsContent(lines) {
     return Array.isArray(lines) && lines.length > 0;
 }
 
+// A service that has nothing for a request says so with one of these. Any other error means
+// that it could not answer. The Android app reads them the same way.
+const NOTHING_FOUND_STATUSES = new Set([400, 404, 410, 422]);
+export const isNothingFoundStatus = status => NOTHING_FOUND_STATUSES.has(status);
+
 export function normalizeKaraokeGranularity(value) {
     const normalized = String(value || '').trim().toLowerCase();
     if (normalized === 'char' || normalized === 'character' || normalized === 'letter') {

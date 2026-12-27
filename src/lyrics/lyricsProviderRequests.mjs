@@ -30,7 +30,7 @@ export function isLyricsProviderSelectionSetting(name) {
         || name === "prefer-lyrics-type-over-provider-order" || name.includes("lyrics-provider"));
 }
 
-export function createLyricsProviderRequests(getManager, onManagerChange = () => {}, getScope = uri => uri) {
+export function createLyricsProviderRequests(getManager, onManagerChange = () => {}, getScope = uri => uri, misses = null) {
     const pending = new Map();
     const { getRevision: readRevision, invalidate: bumpRevision } = createTrackRevisions();
     function invalidate(trackUri) {
@@ -58,7 +58,12 @@ export function createLyricsProviderRequests(getManager, onManagerChange = () =>
     return {
         getRevision,
 
-        invalidate,
+        invalidate(trackUri) {
+            // Aborting a lookup can start its replacement, which has to ask the providers.
+            if (trackUri) misses?.forget(getScope(trackUri));
+            else misses?.clear();
+            invalidate(trackUri);
+        },
 
         async request({ info, forcedProviderId, getSnapshot, publishSnapshot, signal }) {
             const trackUri = info?.uri || '';
@@ -124,7 +129,10 @@ export function createLyricsProviderRequests(getManager, onManagerChange = () =>
             // The manager can emit progress synchronously. Register before an
             // event listener or another surface can ask for the same lyrics.
             const lookup = Promise.resolve().then(() => isCurrent()
-                ? manager.getLyrics(info, forcedProviderId, { isCurrent, signal: controller?.signal })
+                ? manager.getLyrics(info, forcedProviderId, {
+                    isCurrent, signal: controller?.signal,
+                    knownMisses: misses?.read(scope), onMissing: providers => misses?.remember(scope, providers),
+                })
                 : stale());
             const promise = Promise.race([lookup, retired])
                 .then(providerResult => {
@@ -132,6 +140,7 @@ export function createLyricsProviderRequests(getManager, onManagerChange = () =>
                     // Fold before publishing, so every surface reads the same rows.
                     // The provider and its cache keep the provider's text.
                     const result = foldLyricsResultRadicals(providerResult);
+                    if (result && !result.error) misses?.forget(scope);
                     if (trackUri && result && !result.error
                         && (!result.uri || result.uri === trackUri) && getSnapshot(trackUri) === initialSnapshot) {
                         const published = publishSnapshot({

@@ -115,13 +115,22 @@ export function createLrclibPlayback({
         const context = await resolveLrclibTrackContext(info);
         signal?.throwIfAborted();
         const endpoint = info?.lrclibOfficialOnly ? '' : getCustomApiEndpoint();
+        let customResult = null;
         if (endpoint) {
-            const customResult = await getCustomApiLyrics(info, cacheVersion, context, endpoint, signal);
+            customResult = await getCustomApiLyrics(info, cacheVersion, context, endpoint, signal);
             signal?.throwIfAborted();
             if (customResult && !customResult.error) return customResult;
             debug('[LR-DEBUG] Custom lookup/search exhausted; starting official LRCLIB stage');
         }
-        return getPlaybackFromApi(info, { cacheVersion, context, fullLookup: !!endpoint, signal });
+        const result = await getPlaybackFromApi(info, { cacheVersion, context, fullLookup: !!endpoint, signal });
+        // The local file and the custom server can have the lyrics as well, and a community
+        // sync can name the record. The miss is only final once all of them have answered.
+        if (result.notFound) {
+            const localPhase = readLocalDatabase()?.getState?.()?.phase ?? 'empty';
+            result.notFound = !context.hasFailed && (!endpoint || customResult?.notFound === true)
+                && (localPhase === 'empty' || localPhase === 'ready');
+        }
+        return result;
     }
 
     async function getPlaybackFromApi(info, { cacheVersion, context, baseUrl = LRCLIB_API_BASE,
@@ -276,6 +285,7 @@ export function createLrclibPlayback({
                     result.error = finalFlow.resolvedSearch.totalResults > 0
                         ? 'Low confidence metadata match'
                         : (finalFlow.resolvedSearch.error || 'No lyrics found');
+                    result.notFound = !englishMetadata?.hasFailed;
                 }
                 logDebug('Failed', {
                     error: result.error,
@@ -291,6 +301,7 @@ export function createLrclibPlayback({
 
             if (body.durationDiff > LRCLIB_DURATION_TOLERANCE_SEC && !body.syncLineExactMatch) {
                 result.error = `No LRCLIB results within ±${LRCLIB_DURATION_TOLERANCE_SEC}s`;
+                result.notFound = true;
                 logDebug('Failed', {
                     error: result.error,
                     durationDiff: body.durationDiff.toFixed(2),
@@ -305,6 +316,7 @@ export function createLrclibPlayback({
                 const found = mirrorResult(body);
                 if (found) return found;
                 result.error = 'No compatible lyrics from custom LRCLIB';
+                result.notFound = true;
                 return result;
             }
 
@@ -332,6 +344,7 @@ export function createLrclibPlayback({
 
             if (!hasLyrics) {
                 result.error = 'No lyrics';
+                result.notFound = true;
                 logDebug('Failed', {
                     error: result.error,
                     matchedCandidates: selectedFlow.rankedCandidates.length,

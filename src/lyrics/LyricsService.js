@@ -39,6 +39,7 @@ import { createLyricTranslationModes } from "./lyricTranslationModes.mjs";
 import {
     createLyricsProviderLookup, createLyricsProviderRequests, isLyricsProviderSelectionSetting, LYRICS_PROVIDER_SELECTION_CHANGED,
 } from "./lyricsProviderRequests.mjs";
+import { createLyricsProviderMisses } from "./lyricsProviderMisses.mjs";
 import { getTrackOverrideStores } from "../core/trackOverrideRuntime.mjs";
 import { getTrackSyncOffsetStore } from "../core/trackSyncOffsetRuntime.mjs";
 import { createPseudoKaraokeService } from "./pseudo-karaoke/createPseudoKaraokeService.mjs";
@@ -157,6 +158,7 @@ export default function LyricsServiceExtension() {
         () => getRuntimeService("LyricsAddonManager", window),
         () => lyricsPresentations.clear(),
         getLyricsSourceScope,
+        createLyricsProviderMisses({ readStorage: () => localStorage, appVersion: window.ivLyricsVersion }),
     );
     function invalidateLyricsSourceForCache(trackId) {
         if (!trackId) {

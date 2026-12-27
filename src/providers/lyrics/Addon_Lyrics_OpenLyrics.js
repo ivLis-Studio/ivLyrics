@@ -145,13 +145,16 @@ export default function initializeOpenLyricsLyricsAddon() {
             signal?.addEventListener('abort', abortLookup, { once: true });
             const timeout = controller ? setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS) : null;
             try {
-                const candidate = await fetchBestLyrics(info, controller?.signal ?? signal);
+                let hasFailed = false;
+                const candidate = await fetchBestLyrics(info, controller?.signal ?? signal, () => { hasFailed = true; });
                 if (signal?.aborted) {
                     result.error = 'Lyrics request superseded';
                     return result;
                 }
                 if (!candidate) {
-                    result.error = controller?.signal.aborted ? 'Request timed out' : 'No lyrics';
+                    const timedOut = controller?.signal.aborted === true;
+                    result.error = timedOut ? 'Request timed out' : 'No lyrics';
+                    result.notFound = !timedOut && !hasFailed;
                     return result;
                 }
 

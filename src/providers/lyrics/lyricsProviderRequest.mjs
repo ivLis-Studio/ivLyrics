@@ -8,9 +8,13 @@ const PROVIDER_SELECTION_POLICIES = {
     TYPE_FIRST: 'type-first-v1'
 };
 
+// An answer counts for the provider version that gave it, like the lyrics it caches. The
+// overlay has no album to send, and some providers do not recognise a song without one.
+const getAnswerVersion = (provider, hasAlbum) => `${provider.cacheVersion || provider.version}${hasAlbum ? '' : ':no-album'}`;
+
 export async function requestLyrics(manager, info, forcedProviderId, {
     readLyricsService, readTrackIdentity, readSyncDataService, readAddonDebug, debug,
-}, { isCurrent, signal, publishProgress }) {
+}, { isCurrent, signal, publishProgress, knownMisses, onMissing }) {
     if (!isCurrent()) return supersededLyricsRequest(info.uri);
     const trackId = readLyricsService()?.extractTrackId?.(info.uri)
         || readTrackIdentity()?.extractTrackId?.(info.uri)
@@ -25,6 +29,35 @@ export async function requestLyrics(manager, info, forcedProviderId, {
         : availableProviders;
     const typePriorityEnabled = !forcedProviderId
         && (manager.isPreferLyricsTypeOverProviderOrderEnabled() || manager.isAutomaticWordSyncFallbackEnabled());
+    const typeSelectionPolicy = typePriorityEnabled
+        ? PROVIDER_SELECTION_POLICIES.TYPE_FIRST
+        : PROVIDER_SELECTION_POLICIES.PROVIDER_FIRST;
+    const selectionPolicy = `${typeSelectionPolicy}:${
+        manager.isPreferSyncDataProviderEnabled()
+            ? 'sync-data-first'
+            : 'configured-order'
+    }`;
+    const announceLookup = () =>
+        manager.emit('lyrics:fetch:start', { uri: info.uri, title: info.title, artist: info.artist, selectionPolicy });
+    const finishWithoutLyrics = () => {
+        const errorResult = { error: 'No lyrics found', uri: info.uri };
+        if (isCurrent()) manager.emit('lyrics:fetch:error', { ...errorResult, reason: 'not_found', selectionPolicy });
+        return errorResult;
+    };
+
+    const isKnownMiss = provider => {
+        const answer = knownMisses?.[provider.id];
+        return !!answer && (answer === getAnswerVersion(provider, true)
+            || (!info.album && answer === getAnswerVersion(provider, false)));
+    };
+    const unansweredProviders = enabledProviders.filter(provider => !isKnownMiss(provider));
+    if (enabledProviders.length > 0 && unansweredProviders.length === 0) {
+        debug('[LyricsAddonManager] Every provider recently answered that it has no lyrics for this song');
+        announceLookup();
+        return finishWithoutLyrics();
+    }
+    enabledProviders = unansweredProviders;
+
     if (enabledProviders.length > 0) {
         const forcedProvider = forcedProviderId ? enabledProviders[0] : null;
         publishProgress({
@@ -59,14 +92,6 @@ export async function requestLyrics(manager, info, forcedProviderId, {
     }
     if (!isCurrent()) return supersededLyricsRequest(info.uri);
 
-    const typeSelectionPolicy = typePriorityEnabled
-        ? PROVIDER_SELECTION_POLICIES.TYPE_FIRST
-        : PROVIDER_SELECTION_POLICIES.PROVIDER_FIRST;
-    const selectionPolicy = `${typeSelectionPolicy}:${
-        manager.isPreferSyncDataProviderEnabled()
-            ? 'sync-data-first'
-            : 'configured-order'
-    }`;
     console.info('[ivLyrics sync-data]', 'LyricsAddonManager:getLyrics:start', {
         uri: info.uri,
         trackId,
@@ -90,7 +115,7 @@ export async function requestLyrics(manager, info, forcedProviderId, {
     }
 
     if (!isCurrent()) return supersededLyricsRequest(info.uri);
-    manager.emit('lyrics:fetch:start', { uri: info.uri, title: info.title, artist: info.artist, selectionPolicy });
+    announceLookup();
     if (!isCurrent()) return supersededLyricsRequest(info.uri);
 
     if (enabledProviders.length === 0) {
@@ -205,7 +230,10 @@ export async function requestLyrics(manager, info, forcedProviderId, {
         readAddonDebug().warn('lyrics', 'No lyrics found from any provider');
     }
 
-    const errorResult = { error: 'No lyrics found', uri: info.uri };
-    if (isCurrent()) manager.emit('lyrics:fetch:error', { ...errorResult, reason: 'not_found', selectionPolicy });
-    return errorResult;
+    // Without the ISRC of a Spotify track, some providers could not look for it.
+    if (lyricsCacheId && (trackIsrc || !trackId)) {
+        const missing = enabledProviders.filter(provider => readResult(provider.id)?.notFound);
+        if (missing.length) onMissing?.(Object.fromEntries(missing.map(provider => [provider.id, getAnswerVersion(provider, !!info.album)])));
+    }
+    return finishWithoutLyrics();
 }

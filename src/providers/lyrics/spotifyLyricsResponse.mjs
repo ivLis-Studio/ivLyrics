@@ -31,7 +31,8 @@ export function parseSpotifyLyrics(uri, response) {
         ? lyrics.lines.filter(line => line && typeof line === 'object' && !Array.isArray(line))
         : [];
     if (!lines.some(line => typeof line.words === 'string' && line.words.trim())) {
-        return createSpotifyLyricsResult(uri, 'No lyrics');
+        // Without its list of lines, the answer says nothing about the song.
+        return { ...createSpotifyLyricsResult(uri, 'No lyrics'), notFound: Array.isArray(lyrics?.lines) };
     }
 
     const provider = typeof lyrics.provider === 'string' && lyrics.provider ? lyrics.provider : 'unknown';
