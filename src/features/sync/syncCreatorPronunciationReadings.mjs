@@ -36,7 +36,7 @@ const mergeSyncCreatorPronunciationText = (base, addition) => {
 	return baseChars.join('') + additionText;
 };
 
-const normalizeSyncCreatorPronunciationUnits = (lineData, lineChars) => {
+export const normalizeSyncCreatorPronunciationUnits = (lineData, lineChars) => {
 	const chars = Array.isArray(lineChars) ? lineChars : [];
 	if (lineData?.unitMode && lineData.unitMode !== 'word') {
 		return [];
@@ -72,7 +72,7 @@ const normalizeSyncCreatorPronunciationUnits = (lineData, lineChars) => {
 		.sort((a, b) => a.start - b.start || a.end - b.end);
 };
 
-const buildSyncCreatorVisualPronunciationUnits = (lineChars, pronunciationMap) => {
+export const buildSyncCreatorVisualPronunciationUnits = (lineChars, pronunciationMap) => {
 	const chars = Array.isArray(lineChars) ? lineChars : [];
 	if (!chars.length || !(pronunciationMap instanceof Map) || pronunciationMap.size === 0) {
 		return [];
@@ -150,7 +150,7 @@ export const isSyncCreatorCharacterPronunciationCompatible = (result, lyricsLine
 	});
 };
 
-const indexPronunciationUnits = (units) => {
+export const indexPronunciationUnits = (units) => {
 	const unitByStart = new Map();
 	const covered = new Set();
 	for (const unit of units) {

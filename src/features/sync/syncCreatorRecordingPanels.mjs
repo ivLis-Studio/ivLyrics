@@ -1,7 +1,7 @@
 export const renderSyncCreatorPlaybackPanel = ({
 	react, i18n, styles: s, lyricsText, durationMs, syncData, globalOffset,
 	SyncCreatorPlaybackTime, SyncCreatorPlaybackBar, positionStore, formatTime,
-	handleSeek, handleSeekOffset, adjustGlobalOffset,
+	handleSeek, handleSeekOffset, adjustGlobalOffset, renderProgressBar, loopControls,
 }) => {
 	if (!lyricsText) return null;
 	return react.createElement('div', { className: 'sync-creator-transport-section', style: { ...s.panel, ...s.transportPanel } },
@@ -9,7 +9,7 @@ export const renderSyncCreatorPlaybackPanel = ({
 			react.createElement('button', { style: s.seekBtn, onClick: () => handleSeekOffset(-3000) }, '-3s'),
 			react.createElement('button', { style: s.seekBtn, onClick: () => handleSeekOffset(-1000) }, '-1s'),
 			react.createElement(SyncCreatorPlaybackTime, { positionStore, style: s.playbackTime, formatTime }),
-			react.createElement(SyncCreatorPlaybackBar, {
+			renderProgressBar ? renderProgressBar() : react.createElement(SyncCreatorPlaybackBar, {
 				positionStore, durationMs,
 				barStyle: s.playbackBar,
 				fillStyle: s.playbackFill,
@@ -26,7 +26,8 @@ export const renderSyncCreatorPlaybackPanel = ({
 			react.createElement('span', { style: s.offsetValue }, `${globalOffset >= 0 ? '+' : ''}${globalOffset}ms`),
 			react.createElement('button', { style: s.offsetBtn, onClick: () => adjustGlobalOffset(10) }, '+10ms'),
 			react.createElement('button', { style: s.offsetBtn, onClick: () => adjustGlobalOffset(100) }, '+100ms')
-		)
+		),
+		loopControls || null
 	);
 };
 

@@ -1223,6 +1223,18 @@ export const SETTINGS_GUIDE_SETTINGS = Object.freeze([
     default: "",
     role: "Sync Creator secondary keyboard shortcut to end the current note now (sets the end time of the last timed character) while recording. Record a key in the row; an empty value means unassigned.",
   },
+  {
+    key: "sync-creator-toggle-loop-key", tab: "lyrics", section: "sync-creator-settings", control: "hotkey", assistant: "show",
+    label: ["syncCreator.loop.toggle", "settings.shortcuts.primary"],
+    default: "l",
+    role: "Sync Creator primary keyboard shortcut to toggle line looping. Record a key in the row; an empty value means unassigned.",
+  },
+  {
+    key: "sync-creator-toggle-loop-alt-key", tab: "lyrics", section: "sync-creator-settings", control: "hotkey", assistant: "show",
+    label: ["syncCreator.loop.toggle", "settings.shortcuts.secondary"],
+    default: "",
+    role: "Sync Creator secondary keyboard shortcut to toggle line looping. Record a key in the row; an empty value means unassigned.",
+  },
   // ─── lyrics › lyrics-helper ────────────────────────────────────────────
   {
     key: "lyrics-helper-enabled", tab: "lyrics", section: "lyrics-helper", control: "helper", assistant: "show",
