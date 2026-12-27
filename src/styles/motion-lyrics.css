@@ -541,7 +541,8 @@
     drop-shadow(0 0 0.7em color-mix(in srgb, var(--iv-motion-accent, #ff5ca0) 70%, transparent));
 }
 
-.ivlyrics-motion-stage .ivlyrics-motion-board .ivlyrics-motion-word.has-source-color .ivlyrics-motion-solid.is-masked {
+.ivlyrics-motion-stage .ivlyrics-motion-board .ivlyrics-motion-word.has-source-color .ivlyrics-motion-solid.is-masked,
+.ivlyrics-motion-board:is(.accent-gradient, .accent-chrome) .ivlyrics-motion-word.is-emph.has-source-color .ivlyrics-motion-solid.is-masked:not(.has-letters) {
   filter:
     drop-shadow(0 0.04em 0.09em #101016)
     drop-shadow(0 0 0.146em rgb(0 0 0 / calc(var(--halo) * 0.8)));
