@@ -140,7 +140,7 @@ export function renderSyncCreatorHistoryPanel({
 	history: { entries: sessionHistory, cursorId: sessionHistoryCursorId, cursorIndex: historyCursorIndex, listRef: historyListRef },
 	source: { provider, addonId, lrclibSource: selectedLrclibSource },
 	status: { isRestoring: isRestoringCheckpoint, saveState: sessionSaveState, lastSavedAt: lastSessionSavedAt,
-		announcement: historyAnnouncement, autosaveEnabled: isSessionAutosaveEnabled, canAddCheckpoint, canUndoPendingEdit },
+		announcement: historyAnnouncement, autosaveEnabled: isSessionAutosaveEnabled, canAddCheckpoint, canUndoPendingEdit, canRedoEdit },
 	resize: { panelRef: historyPanelRef, height: historyPanelHeight, getMaxHeight: getRenderedHistoryPanelMaxHeight,
 		onPointerDown: handleHistoryResizePointerDown, onPointerMove: handleHistoryResizePointerMove,
 		onPointerEnd: finishHistoryResize, onKeyDown: handleHistoryResizeKeyDown },
@@ -251,7 +251,8 @@ export function renderSyncCreatorHistoryPanel({
 					type: 'button',
 					style: s.historyIconButton,
 					onClick: () => moveHistoryCursor(1),
-					disabled: historyCursorIndex < 0 || historyCursorIndex >= sessionHistory.length - 1 || isRestoringCheckpoint,
+					disabled: isRestoringCheckpoint
+						|| (!canRedoEdit && (historyCursorIndex < 0 || historyCursorIndex >= sessionHistory.length - 1)),
 					title: translate('syncCreator.historyNext') || '다음 상태',
 					'aria-label': translate('syncCreator.historyNext') || '다음 상태'
 				}, react.createElement('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },

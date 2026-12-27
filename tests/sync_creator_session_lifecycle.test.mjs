@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	createSyncCreatorSessionLifecycle, createSyncCreatorSessionRefs,
 } from '#ivlyrics/features/sync/syncCreatorSessionLifecycle.mjs';
+import { createSyncCreatorEditHistory } from '#ivlyrics/features/sync/syncCreatorEditHistory.mjs';
 import { useSyncCreatorSessionCheckpoints } from '#ivlyrics/features/sync/syncCreatorSessionCheckpoints.mjs';
 import { useSyncCreatorSessionPersistence } from '#ivlyrics/features/sync/syncCreatorSessionPersistence.mjs';
 import { useSyncCreatorDraftAutosave } from '#ivlyrics/features/sync/syncCreatorDraftAutosave.mjs';
@@ -487,16 +488,17 @@ function checkpoints(h, {
 	logger = console,
 	scheduleAutosave = noop,
 	lifetime = createSyncCreatorEditorLifetime(isEditorOpen),
+	editHistory = createSyncCreatorEditHistory(), applyEditState = assert.fail, mode = 'idle',
 } = {}) {
 	return useSyncCreatorSessionCheckpoints({
 		react: { useMemo: fn => fn(), useCallback: fn => fn, useRef: ref },
 		syncCreatorDraftStore: h.store,
 		source: { activeSessionDraftKey: 'A', lyricsLines: ['First lyric'], lyricsText: 'First lyric' },
-		editor: { currentLineIndex: 0, activeParallelTargetId: 'full', syncData: null, mode: 'idle', isKeyboardSyncingRef: ref(false) },
+		editor: { currentLineIndex: 0, activeParallelTargetId: 'full', syncData: null, mode, isKeyboardSyncingRef: ref(false) },
 		state: { sessionHistory: history, sessionHistoryCursorId: cursor },
 		refs: h.refs, ui: h.ui, cancelTimer: h.cancelTimer, i18n: h.i18n, toast: h.toast, logger,
 		buildSyncCreatorSessionRecord: build, applySyncCreatorSessionRecord: apply,
-		...h.actions, lifetime, scheduleAutosave,
+		...h.actions, lifetime, scheduleAutosave, editHistory, applyEditState,
 	});
 }
 
@@ -551,6 +553,34 @@ for (const operation of ['manual checkpoint', 'history restore']) {
 		assert.equal(h.attrs.sessionSaveState, 'error');
 	});
 }
+
+test('undo takes back the edits of this editor before it opens a saved checkpoint', async () => {
+	const requested = [], applied = [];
+	const history = [{ id: 'source' }, { id: 'working' }];
+	const h = createSession({
+		saveDraft: assert.fail, flush: async () => {},
+		async getDraft() { return { ...sourceA, history, historyCursorId: 'working' }; },
+		async getCheckpointCandidate(draftKey, historyCursorId) {
+			requested.push(historyCursorId);
+			return { draftKey, historyCursorId, draft: {}, clientRevision: sourceA.clientRevision };
+		},
+		async restoreCheckpoint(draftKey, historyCursorId, draft) { return { draftKey, historyCursorId, draft }; },
+	});
+	h.refs.activeSessionDraftKeyRef.current = 'A';
+	const editHistory = createSyncCreatorEditHistory();
+	editHistory.track('A', ['no line'], [0]);
+	editHistory.track('A', ['line 1'], [1]);
+	const options = { history, cursor: 'working', apply: record => record, editHistory, applyEditState: state => applied.push(state.work[0]) };
+	await checkpoints(h, { ...options, mode: 'record' }).moveHistoryCursor(-1);
+	assert.deepEqual(applied, [], 'recording has to stop first');
+	assert.ok(h.events.some(([name, key]) => name === 'error' && key === 'syncCreator.historyStopRecording'));
+	const editor = checkpoints(h, options);
+	await editor.moveHistoryCursor(-1);
+	assert.deepEqual([applied, requested], [['no line'], []]);
+	assert.equal(h.refs.sessionAutoRecoveryBlockedRef.current, true, 'a pending recovery cannot replace the result');
+	await editor.moveHistoryCursor(-1);
+	assert.deepEqual([applied, requested], [['no line'], ['source']]);
+});
 
 test('undo follows the cursor created by flushing the pending edit', async () => {
 	const history = [{ id: 'source' }, { id: 'manual' }];

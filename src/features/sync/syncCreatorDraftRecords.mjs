@@ -387,16 +387,21 @@ export function createSyncCreatorDraftRecords({ getStructuredClone, getCodec }) 
     // Keep the navigation position in the live draft and preserve the redo branch.
     if (!hasSameWork(cursorEntry.snapshot, incoming.draft)) {
       const updatingWorkingTip = cursorEntry.kind === "working" && cursorIndex === history.length - 1;
-      history = history.slice(0, cursorIndex + 1);
-      const workingEntry = createHistoryEntry(incoming.draft, {
-        id: updatingWorkingTip ? cursorEntry.id : undefined,
-        kind: "working",
-        lineIndex: Number(incoming.draft.editor.currentLineIndex) || 0,
-      });
-      if (!workingEntry) throw new Error("Invalid Sync Creator working checkpoint.");
-      if (updatingWorkingTip) history[cursorIndex] = workingEntry;
-      else history.push(workingEntry);
-      historyCursorId = workingEntry.id;
+      const previousEntry = updatingWorkingTip ? history[cursorIndex - 1] : null;
+      history = history.slice(0, updatingWorkingTip ? cursorIndex : cursorIndex + 1);
+      if (previousEntry && hasSameWork(previousEntry.snapshot, incoming.draft)) {
+        // Undo led back to the state before this work.
+        historyCursorId = previousEntry.id;
+      } else {
+        const workingEntry = createHistoryEntry(incoming.draft, {
+          id: updatingWorkingTip ? cursorEntry.id : undefined,
+          kind: "working",
+          lineIndex: Number(incoming.draft.editor.currentLineIndex) || 0,
+        });
+        if (!workingEntry) throw new Error("Invalid Sync Creator working checkpoint.");
+        history.push(workingEntry);
+        historyCursorId = workingEntry.id;
+      }
     }
 
     history = trimHistory(history);

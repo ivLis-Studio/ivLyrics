@@ -95,6 +95,22 @@ test('a newer published sync replaces the source state of an untouched copy', as
     assert.deepEqual(syncDataCodec.decode(later.history[0].snapshot.syncData).lines[0].chars, [5, 6], 'edited work keeps its source');
 });
 
+test('work that was undone leaves no working state behind', async t => {
+    const h = createHarness(t);
+    const published = syncData([1, 2]);
+    await h.save('1', syncData([1, 3]), published);
+    const undone = await h.save('1', published, published);
+    assert.deepEqual(undone.history.map(entry => entry.kind), ['source']);
+    assert.equal(undone.historyCursorId, undone.history[0].id);
+    assert.equal(h.store.isUntouchedDraft(undone), true, 'the song opens without announcing saved work');
+
+    await h.store.appendCheckpoint(h.createRecord('1', syncData([2, 3])), { kind: 'manual' });
+    await h.save('1', syncData([2, 4]), published);
+    const back = await h.save('1', syncData([2, 3]), published);
+    assert.deepEqual(back.history.map(entry => entry.kind), ['source', 'manual']);
+    assert.equal(back.historyCursorId, back.history[1].id, 'the next undo opens the state before the checkpoint');
+});
+
 test('only edited drafts replace the published sync when the editor opens', async t => {
     const h = createHarness(t);
     const find = () => findUnsubmittedSyncCreatorSession({

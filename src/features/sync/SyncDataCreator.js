@@ -31,6 +31,7 @@ import { renderSyncCreatorSourcePanel, renderSyncCreatorLrclibCandidates } from 
 import {
     copySyncCreatorLrclibCandidateId, useSyncCreatorLrclibQuery, useSyncCreatorLrclibAutoCollapse, useSyncCreatorLrclibSnapshotSource,
 } from '#ivlyrics/features/sync/syncCreatorLrclibControls.mjs';
+import { useSyncCreatorEditHistory } from '#ivlyrics/features/sync/syncCreatorEditHistory.mjs';
 import { useSyncCreatorSessionCheckpoints, useSyncCreatorHistoryNavigation } from '#ivlyrics/features/sync/syncCreatorSessionCheckpoints.mjs';
 import { useSyncCreatorSessionPersistence } from '#ivlyrics/features/sync/syncCreatorSessionPersistence.mjs';
 import { useSyncCreatorSessionLifecycle } from '#ivlyrics/features/sync/syncCreatorSessionLifecycle.mjs';
@@ -1038,6 +1039,23 @@ export function createSyncDataCreator({
 			buildSyncCreatorSessionRecord, applySyncCreatorSessionRecord, syncSessionUiFromRecord, announceRecoveredSession,
 		});
 
+		const editableWork = [...editedWorkRef.current, multiVocalMode, globalOffset];
+		const isDraftReady = sessionHydrationComplete && !!activeSessionDraftKey && sessionReadyDraftKey === activeSessionDraftKey;
+		const editHistory = useSyncCreatorEditHistory({
+			react, draftKey: activeSessionDraftKey, isReady: isDraftReady,
+			work: editableWork, view: [currentLineIndex, activeParallelPartId],
+		});
+		const applyEditState = useCallback(({ work, view }) => {
+			resetCurrentSyncInput();
+			scorePendingEffectsRef.current?.clear();
+			latestSessionRecordRef.current = null;
+			[
+				setSyncData, setParallelPartMetaDrafts, setManualParallelSplitDrafts, setParentheticalLayoutDrafts,
+				setMergedLineDrafts, setLineMetaDrafts, setLineStyleDrafts, setMultiVocalMode, setGlobalOffset,
+			].forEach((setWork, index) => setWork(work[index]));
+			setCurrentLineIndex(view[0]);
+			setActiveParallelPartId(view[1]);
+		}, [resetCurrentSyncInput]);
 		const { addManualCheckpoint, restoreHistoryCheckpoint, historyCursorIndex, moveHistoryCursor } =
 			useSyncCreatorSessionCheckpoints({
 				react, syncCreatorDraftStore,
@@ -1047,7 +1065,7 @@ export function createSyncDataCreator({
 				refs: sessionRefs, ui: sessionUi, cancelTimer: clearTimeout, i18n: I18n, toast: Toast,
 				buildSyncCreatorSessionRecord, applySyncCreatorSessionRecord, syncSessionUiFromRecord,
 				claimSessionForLocalEditing, announceHistoryStatus, nextSessionClientRevision, lifetime,
-				scheduleAutosave: scheduleSessionAutosave,
+				scheduleAutosave: scheduleSessionAutosave, editHistory, applyEditState,
 			});
 
 		useSyncCreatorHistoryNavigation({
@@ -1499,8 +1517,9 @@ export function createSyncDataCreator({
 				status: {
 					isRestoring: isRestoringCheckpoint, saveState: sessionSaveState, lastSavedAt: lastSessionSavedAt,
 					announcement: historyAnnouncement, autosaveEnabled: isSessionAutosaveEnabled,
-					canUndoPendingEdit: sessionReadyDraftKey === activeSessionDraftKey && !!activeSessionDraftKey
-						&& ['dirty', 'saving', 'disabled'].includes(sessionSaveState),
+					canUndoPendingEdit: isDraftReady && (editHistory.canStep(-1, activeSessionDraftKey, editableWork)
+						|| ['dirty', 'saving', 'disabled'].includes(sessionSaveState)),
+					canRedoEdit: isDraftReady && editHistory.canStep(1, activeSessionDraftKey, editableWork),
 					canAddCheckpoint: !!activeSessionDraftKey && !isRestoringCheckpoint && mode !== 'record' && !isDragging,
 				},
 				resize: historyResize,

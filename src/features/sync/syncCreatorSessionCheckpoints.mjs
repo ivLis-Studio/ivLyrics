@@ -11,7 +11,7 @@ export function useSyncCreatorSessionCheckpoints({
 	refs, ui, cancelTimer, i18n, toast, logger = console,
 	buildSyncCreatorSessionRecord, applySyncCreatorSessionRecord, syncSessionUiFromRecord,
 	claimSessionForLocalEditing, announceHistoryStatus, nextSessionClientRevision,
-	lifetime, scheduleAutosave,
+	lifetime, scheduleAutosave, editHistory, applyEditState,
 }) {
 	const { isOpen: isEditorOpen, canStartOperation, captureOperation } = lifetime;
 	const {
@@ -107,6 +107,13 @@ export function useSyncCreatorSessionCheckpoints({
 			toast.error(i18n.t('syncCreator.historyStopRecording') || '기록을 멈춘 뒤 작업 내역을 복원하세요.');
 			return;
 		}
+		if (step && editHistory.step(step, (state) => {
+			claimSessionForLocalEditing();
+			applyEditState(state);
+		})) {
+			announceHistoryStatus(i18n.t('syncCreator.historyRestored') || '작업 상태를 복원했습니다.');
+			return;
+		}
 
 		cancelSyncCreatorAutosave(sessionAutosaveTimerRef, cancelTimer);
 		const requestId = ++sessionCheckpointRestoreRequestRef.current;
@@ -132,6 +139,7 @@ export function useSyncCreatorSessionCheckpoints({
 			if (!canCommitRestore()) return;
 
 			let targetId = checkpointId;
+			let currentId = saved?.historyCursorId ?? sessionHistoryCursorId;
 			let historyRevision;
 			if (step) {
 				// A pending edit may have created a new working checkpoint during the flush.
@@ -141,6 +149,7 @@ export function useSyncCreatorSessionCheckpoints({
 				const history = record?.history ?? [];
 				const cursor = history.findIndex(entry => entry.id === record.historyCursorId);
 				targetId = cursor < 0 ? undefined : history[cursor + step]?.id;
+				currentId = record?.historyCursorId;
 				if (!targetId) {
 					if (saved && ownsSyncCreatorDraftSave(refs, currentWorkingRecord, writeGeneration)) {
 						latestSessionRecordRef.current = saved;
@@ -173,8 +182,10 @@ export function useSyncCreatorSessionCheckpoints({
 			if (restored.historyCursorId !== targetId) {
 				throw new Error('A newer Sync Creator state replaced this restore request.');
 			}
-			applySyncCreatorSessionRecord(restored);
-			setSessionReadyDraftKey(restored.draftKey);
+			editHistory.openCheckpoint(currentId, targetId, () => {
+				applySyncCreatorSessionRecord(restored);
+				setSessionReadyDraftKey(restored.draftKey);
+			});
 			if (canCommitRestore()) toast.success(i18n.t('syncCreator.historyRestored') || '작업 상태를 복원했습니다.');
 		} catch (error) {
 			logger.error('[SyncDataCreator] Failed to restore checkpoint:', error);
@@ -192,11 +203,14 @@ export function useSyncCreatorSessionCheckpoints({
 	}, [
 		activeSessionDraftKey,
 		announceHistoryStatus,
+		applyEditState,
 		applySyncCreatorSessionRecord,
 		buildSyncCreatorSessionRecord,
 		cancelTimer,
 		canStartOperation,
 		captureOperation,
+		claimSessionForLocalEditing,
+		editHistory,
 		i18n,
 		logger,
 		toast,
