@@ -222,6 +222,15 @@ test("the first click inside the loop window seeks after an edge drag", () => {
 	assert.equal(seeks, 1);
 });
 
+test("the seek bar has no loop handles in the way while the loop is off", () => {
+	let seeks = 0;
+	const { bar, start, body } = renderLoopBar(createHooks(), { enabled: false, active: false, onSeek: () => { seeks++; } });
+	assert.deepEqual([start, body], [undefined, undefined]);
+	bar.props.onPointerDown({});
+	bar.props.onClick({});
+	assert.equal(seeks, 1);
+});
+
 test("the loop shortcut toggles once per press and yields to an existing binding", () => {
 	const stored = {};
 	const listeners = {};

@@ -598,7 +598,9 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd, f
 		title: T('audioLaneHint', 'Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.')
 	}), children);
 };
-const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range, active, keyboardEnabled = true, onRangeChange, onRangeMove }) => {
+const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range: loopRange, enabled = true, active, keyboardEnabled = true, onRangeChange, onRangeMove }) => {
+	// Without a loop this is a plain seek bar. The handles would take the clicks on the current line.
+	const range = enabled ? loopRange : null;
 	const wrapperRef = react.useRef(null);
 	const draggedRef = react.useRef(false);
 	// Playback-follow can change the line during a drag; the drag must write to the line on screen.

@@ -1664,7 +1664,7 @@ export function createSyncDataCreator({
 							react, i18n: I18n, Bar: SyncCreatorPlaybackBar, positionStore,
 							durationMs: lyricsText ? trackDurationMs : 0,
 							barStyle: s.playbackBar, fillStyle: s.playbackFill, onSeek: handleSeek,
-							range: timingInsights.loop.range, active: timingInsights.loop.active,
+							range: timingInsights.loop.range, enabled: timingInsights.loop.enabled, active: timingInsights.loop.active,
 							keyboardEnabled: mode !== 'record',
 							onRangeChange: timingInsights.loop.changeLoopEdge,
 							onRangeMove: timingInsights.loop.setLoopRange,
