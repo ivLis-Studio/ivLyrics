@@ -2238,15 +2238,15 @@ test("every stroked outline in the stylesheet has a ring-filter form with an opa
 
 test("a mask clips a word's letters in a child, so the glow comes with them and is never cut off", () => {
 	const { motion, director, type } = load();
-	const lyrics = [line(["glow", "comes", "along"], 2000)];
-	const model = motion.buildModel(lyrics);
-	const mount = (shot) => {
-		const direction = director.normalizeDirection({ shots: [{ from: 0, to: 0, layout: "column", ...shot }], lines: [{ n: 0, emph: [1] }] }, model, { seed: 2 });
+	const glow = line(["glow", "comes", "along"], 2000);
+	const mount = (shot, lyrics = [glow], timeOf = ({ words }) => words[0].start + 100) => {
+		const model = motion.buildModel(lyrics);
+		const direction = director.normalizeDirection({ shots: lyrics.map((_, index) => ({ from: index, to: index, layout: "column", ...shot })), lines: [{ n: 0, emph: [1] }] }, model, { seed: 2 });
 		const plan = compose(motion, type, model, direction, 2, "en");
 		const camera = makeEngineNode();
 		const defs = makeEngineNode();
 		defs.parentElement = makeEngineNode();
-		const time = plan.lines[0].words[0].start + 100;
+		const time = timeOf(plan.lines[0]);
 		const engine = createMotionEngine({
 			stage: defs.parentElement, viewport: makeEngineNode(), camera, flash: makeEngineNode(), wash: makeEngineNode(), subtitle: makeEngineNode(), defs,
 		}, {
@@ -2280,6 +2280,13 @@ test("a mask clips a word's letters in a child, so the glow comes with them and 
 		assert.ok(solids.every(revealOf), exit + ": a masked exit keeps its glow whole too");
 		engine.destroy();
 	}
+	// A line leaves only when another one follows it.
+	const glitch = mount({ fx: "wipe", accent: "glow", exit: "glitch" }, [glow, line(["and", "goes"], 5000)], ({ exitAt, exitLength }) => exitAt + exitLength * 0.4);
+	assert.deepEqual([glitch.plan.lines[0].fx, glitch.plan.boards[0].exit], ["wipe", "glitch"]);
+	assert.ok(revealOf(glitch.solids[0]).style.clipPath, "glitch: the letters are cut into strips");
+	assert.match(glitch.solids[0].style.textShadow, /255,40,90/, "glitch: the colours are split");
+	assert.ok(!glitch.solids[0].classList.contains("is-masked"), "glitch: no glow takes the place of the split colours");
+	glitch.engine.destroy();
 	const plain = mount({ fx: "rise", accent: "glow", exit: "fade" });
 	assert.ok(!plain.solids.some(revealOf), "words without a mask get no extra layer");
 	plain.engine.destroy();

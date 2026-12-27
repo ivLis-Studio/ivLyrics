@@ -46,7 +46,8 @@ export function createBoardPainter({ write, isLite }) {
 		const face = word.reveal || word.solid;
 		write(word.cache, "filter", frameState.filter, (value) => { face.style.filter = value; });
 		write(word.cache, "clip", frameState.clip, (value) => { face.style.clipPath = value; });
-		if (word.reveal) write(word.cache, "masked", !!frameState.clip, (value) => word.solid.classList.toggle("is-masked", value));
+		// The glitch exit clips a word too, but splits its colours (shadow) instead of letting it glow.
+		if (word.reveal) write(word.cache, "masked", !!frameState.clip && !frameState.shadow, (value) => word.solid.classList.toggle("is-masked", value));
 		const shadow = word.sourceColor ? "" : frameState.shadow;
 		write(word.cache, "shadow", shadow, (value) => { word.solid.style.textShadow = value; });
 	};
