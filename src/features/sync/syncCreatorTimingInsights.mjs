@@ -32,6 +32,8 @@ const SYNC_LOOP_POLL_MS = 30;
 const SYNC_LOOP_SEEK_COOLDOWN_MS = 250;
 // The editor keeps its song by rewinding it during the last 250 ms, so a loop up to the end must restart before that.
 const SYNC_LOOP_TRACK_END_MARGIN_MS = 350;
+// A drag on the timeline reports every pointer event, and each seek is a command to Spotify.
+const SYNC_SCRUB_INTERVAL_MS = 120;
 const SYNC_INSIGHT_WARN = '#f5a524';
 const SYNC_INSIGHT_SEVERITY_RANK = { error: 0, warn: 1, info: 2 };
 const syncInsightText = (i18n, key, fallback, values) => {
@@ -598,6 +600,62 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd, f
 		title: T('audioLaneHint', 'Whole-mix loudness from Spotify audio analysis. Ticks = note onsets, dots = beats.')
 	}), children);
 };
+// Follows one pointer drag. Escape gives it up, because the editor closes on an Escape that nobody claims.
+const startSyncInsightDrag = (event, { move, finish }) => {
+	const target = event.currentTarget;
+	const page = target.ownerDocument;
+	const drag = new AbortController();
+	const { signal } = drag;
+	const end = (completed) => {
+		if (signal.aborted) return;
+		drag.abort();
+		// Pointer focus would keep the arrow keys away from line navigation.
+		target.blur?.();
+		finish?.(completed);
+	};
+	const cancel = () => end(false);
+	try {
+		target.setPointerCapture(event.pointerId);
+	} catch {}
+	target.addEventListener('pointermove', (moveEvent) => moveEvent.buttons === 0 ? cancel() : move(moveEvent), { signal });
+	target.addEventListener('pointerup', () => end(true), { signal });
+	target.addEventListener('pointercancel', cancel, { signal });
+	target.addEventListener('lostpointercapture', cancel, { signal });
+	page?.addEventListener('keydown', (keyEvent) => {
+		if (keyEvent.key !== 'Escape') return;
+		keyEvent.preventDefault();
+		keyEvent.stopPropagation();
+		cancel();
+	}, { signal, capture: true });
+	// Playback can replace the line that holds the target, which then gets no events of its own.
+	page?.addEventListener('pointerup', () => {
+		if (!target.isConnected) cancel();
+	}, { signal, capture: true });
+};
+const startSyncInsightScrub = (event, seekTo, getTimeAt) => {
+	if (!seekTo || event.button !== 0) return;
+	const rect = event.currentTarget.getBoundingClientRect();
+	if (!(rect.width > 0)) return;
+	event.preventDefault();
+	let clientX = event.clientX;
+	let timer = null;
+	const seek = () => {
+		timer = null;
+		seekTo(getTimeAt(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))) * 1000);
+	};
+	seek();
+	startSyncInsightDrag(event, {
+		move: (moveEvent) => {
+			clientX = moveEvent.clientX;
+			timer ??= setTimeout(seek, SYNC_SCRUB_INTERVAL_MS);
+		},
+		finish: (completed) => {
+			if (timer === null) return;
+			clearTimeout(timer);
+			if (completed) seek();
+		}
+	});
+};
 const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range: loopRange, enabled = true, active, keyboardEnabled = true, onRangeChange, onRangeMove }) => {
 	// Without a loop this is a plain seek bar. The handles would take the clicks on the current line.
 	const range = enabled ? loopRange : null;
@@ -615,67 +673,35 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 		event.preventDefault();
 		event.stopPropagation();
 		const rect = wrapperRef.current?.getBoundingClientRect?.();
-		const target = event.currentTarget;
-		if (!rect || !(rect.width > 0) || duration <= 0 || !target) return;
+		if (!rect || !(rect.width > 0) || duration <= 0) return;
 		draggedRef.current = true;
-		try {
-			target.setPointerCapture(event.pointerId);
-		} catch {}
-		const move = (moveEvent) => {
-			if (moveEvent.buttons === 0) return stop();
-			const ratio = Math.max(0, Math.min(1, (moveEvent.clientX - rect.left) / rect.width));
-			callbacksRef.current.onRangeChange(edge, Math.round(ratio * duration));
-		};
-		const stop = () => {
-			// Pointer focus would keep the arrow keys away from line navigation.
-			target.blur?.();
-			target.removeEventListener('pointermove', move);
-			target.removeEventListener('pointerup', stop);
-			target.removeEventListener('pointercancel', stop);
-			target.removeEventListener('lostpointercapture', stop);
-		};
-		target.addEventListener('pointermove', move);
-		target.addEventListener('pointerup', stop);
-		target.addEventListener('pointercancel', stop);
-		target.addEventListener('lostpointercapture', stop);
+		startSyncInsightDrag(event, {
+			move: ({ clientX }) => {
+				const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+				callbacksRef.current.onRangeChange(edge, Math.round(ratio * duration));
+			}
+		});
 	};
 	const startMoveDrag = (event) => {
 		if (!onRangeMove || !range || duration <= 0 || event.button !== 0) return;
 		event.stopPropagation();
 		draggedRef.current = false;
 		const rect = wrapperRef.current?.getBoundingClientRect?.();
-		const target = event.currentTarget;
-		if (!rect || !(rect.width > 0) || !target) return;
+		if (!rect || !(rect.width > 0)) return;
 		const startX = event.clientX;
-		const initStart = range.start;
-		const initEnd = range.end;
-		const span = initEnd - initStart;
-		let moved = false;
-		try {
-			target.setPointerCapture(event.pointerId);
-		} catch {}
-		const move = (moveEvent) => {
-			if (moveEvent.buttons === 0) return stop();
-			const dx = moveEvent.clientX - startX;
-			if (!moved && Math.abs(dx) < 3) return;
-			moved = true;
-			draggedRef.current = true;
-			setMoving(true);
-			const deltaMs = dx / rect.width * duration;
-			const nextStart = Math.max(0, Math.min(duration - span, initStart + deltaMs));
-			callbacksRef.current.onRangeMove(Math.round(nextStart), Math.round(nextStart + span));
-		};
-		const stop = () => {
-			setMoving(false);
-			target.removeEventListener('pointermove', move);
-			target.removeEventListener('pointerup', stop);
-			target.removeEventListener('pointercancel', stop);
-			target.removeEventListener('lostpointercapture', stop);
-		};
-		target.addEventListener('pointermove', move);
-		target.addEventListener('pointerup', stop);
-		target.addEventListener('pointercancel', stop);
-		target.addEventListener('lostpointercapture', stop);
+		const { start, end } = range;
+		const span = end - start;
+		startSyncInsightDrag(event, {
+			move: ({ clientX }) => {
+				const dx = clientX - startX;
+				if (!draggedRef.current && Math.abs(dx) < 3) return;
+				draggedRef.current = true;
+				setMoving(true);
+				const nextStart = Math.max(0, Math.min(duration - span, start + dx / rect.width * duration));
+				callbacksRef.current.onRangeMove(Math.round(nextStart), Math.round(nextStart + span));
+			},
+			finish: () => setMoving(false)
+		});
 	};
 	const handleWrapperClick = (event) => {
 		if (draggedRef.current) {
@@ -1084,37 +1110,25 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		event.preventDefault();
 		event.stopPropagation();
 		const rect = containerRef.current?.getBoundingClientRect?.();
-		const target = event.currentTarget;
-		if (!editable || !rect || !(rect.width > 0) || !target) return;
+		if (!editable || !rect || !(rect.width > 0)) return;
 		const bounds = getSyncInsightDragBounds(sourceBlocks, { kind, index });
 		if (!(bounds.upper >= bounds.lower)) return;
-		try {
-			target.setPointerCapture(event.pointerId);
-		} catch {}
-		const startX = event.clientX;
 		let current = { kind, index, base: bounds.base, delta: 0 };
+		// Shift = fine control (1/4 speed), from wherever the handle is when it is pressed.
+		let from = { clientX: event.clientX, delta: 0, fine: Boolean(event.shiftKey) };
 		setDrag(current);
-		const move = (moveEvent) => {
-			if (moveEvent.buttons === 0) return finish(false);
-			// Shift = fine control (1/4 speed).
-			const raw = (moveEvent.clientX - startX) / rect.width * span * (moveEvent.shiftKey ? 0.25 : 1);
-			current = { ...current, delta: Math.round(Math.max(bounds.lower, Math.min(bounds.upper, raw)) * 1000) / 1000 };
-			setDrag(current);
-		};
-		const finish = (commit = true) => {
-			target.removeEventListener('pointermove', move);
-			target.removeEventListener('pointerup', onUp);
-			target.removeEventListener('pointercancel', onCancel);
-			setDrag(null);
-			// Pointer focus would keep the arrow keys away from line navigation.
-			target.blur?.();
-			if (commit) commitMove(kind, index, current.base, current.delta);
-		};
-		const onUp = () => finish(true);
-		const onCancel = () => finish(false);
-		target.addEventListener('pointermove', move);
-		target.addEventListener('pointerup', onUp);
-		target.addEventListener('pointercancel', onCancel);
+		startSyncInsightDrag(event, {
+			move: ({ clientX, shiftKey }) => {
+				if (shiftKey !== from.fine) from = { clientX, delta: current.delta, fine: shiftKey };
+				const raw = from.delta + (clientX - from.clientX) / rect.width * span * (shiftKey ? 0.25 : 1);
+				current = { ...current, delta: Math.round(Math.max(bounds.lower, Math.min(bounds.upper, raw)) * 1000) / 1000 };
+				setDrag(current);
+			},
+			finish: (completed) => {
+				setDrag(null);
+				if (completed) commitMove(kind, index, current.base, current.delta);
+			}
+		});
 	};
 	const handle = (key, kind, index, time) => {
 		const hint = kind === 'end' ? T('dragEnd', 'Drag to set where the last syllable ends') : T('dragStart', "Drag to move this syllable's start (Shift = fine)");
@@ -1264,7 +1278,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 			react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })
 		),
 		drag && react.createElement('div', {
-			style: { position: 'absolute', top: '-17px', left: left(dragTime), transform: 'translateX(-50%)', fontSize: '10.5px', fontWeight: '800', whiteSpace: 'nowrap', color: 'var(--spice-text)', fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }
+			style: { position: 'absolute', top: '-18px', left: left(dragTime), transform: 'translateX(-50%)', zIndex: 5, padding: '0 4px', borderRadius: '4px', background: 'var(--iv-sync-bg)', fontSize: '10.5px', fontWeight: '800', whiteSpace: 'nowrap', color: 'var(--spice-text)', fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }
 		}, `${formatSyncInsightSec(dragTime)} (${drag.delta >= 0 ? '+' : ''}${formatSyncInsightMs(drag.delta)})`)
 	);
 };
@@ -1317,45 +1331,14 @@ const SyncInsightTimelineViewport = ({ react, i18n, windowStart, windowEnd, dura
 	}, []);
 	const span = windowEnd - windowStart;
 	const ticks = [0, 0.25, 0.5, 0.75, 1];
-	const startRulerScrub = (event) => {
-		if (!onSeek || event.button !== 0) return;
-		const target = event.currentTarget;
-		const rect = target.getBoundingClientRect();
-		if (!(rect.width > 0)) return;
-		event.preventDefault();
-		const seekAt = (clientX) => {
-			const cur = stateRef.current;
-			const curSpan = cur.windowEnd - cur.windowStart;
-			if (!(curSpan > 0)) return;
-			const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-			onSeek((cur.windowStart + ratio * curSpan) * 1000);
-		};
-		seekAt(event.clientX);
-		try {
-			target.setPointerCapture(event.pointerId);
-		} catch {}
-		const move = (moveEvent) => {
-			if (moveEvent.buttons === 0) return stop();
-			seekAt(moveEvent.clientX);
-		};
-		const stop = () => {
-			target.removeEventListener('pointermove', move);
-			target.removeEventListener('pointerup', stop);
-			target.removeEventListener('pointercancel', stop);
-			target.removeEventListener('lostpointercapture', stop);
-		};
-		target.addEventListener('pointermove', move);
-		target.addEventListener('pointerup', stop);
-		target.addEventListener('pointercancel', stop);
-		target.addEventListener('lostpointercapture', stop);
-	};
+	const getTimeAt = (ratio) => stateRef.current.windowStart + ratio * (stateRef.current.windowEnd - stateRef.current.windowStart);
 	return react.createElement(
 		'div',
 		{ ref: viewportRef, style: { position: 'relative', ...fill ? { flex: '1 0 auto', display: 'flex', flexDirection: 'column' } : null } },
 		react.createElement(
 			'div',
 			{
-				onPointerDown: startRulerScrub,
+				onPointerDown: (event) => startSyncInsightScrub(event, onSeek, getTimeAt),
 				title: syncInsightText(i18n, 'syncCreator.timing.rulerHint', 'Click or drag to seek. Scroll to pan. Ctrl/Cmd + scroll to zoom.'),
 				style: {
 					position: 'relative',
@@ -1600,35 +1583,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 						windowStart,
 						windowEnd,
 						fill,
-						onPointerDown: (event) => {
-							if (!seekTo || event.button !== 0) return;
-							const target = event.currentTarget;
-							const rect = target.getBoundingClientRect();
-							if (!(rect.width > 0)) return;
-							event.preventDefault();
-							const seekAt = (clientX) => {
-								const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-								seekTo((windowStart + ratio * span2) * 1000);
-							};
-							seekAt(event.clientX);
-							try {
-								target.setPointerCapture(event.pointerId);
-							} catch {}
-							const move = (moveEvent) => {
-								if (moveEvent.buttons === 0) return stop();
-								seekAt(moveEvent.clientX);
-							};
-							const stop = () => {
-								target.removeEventListener('pointermove', move);
-								target.removeEventListener('pointerup', stop);
-								target.removeEventListener('pointercancel', stop);
-								target.removeEventListener('lostpointercapture', stop);
-							};
-							target.addEventListener('pointermove', move);
-							target.addEventListener('pointerup', stop);
-							target.addEventListener('pointercancel', stop);
-							target.addEventListener('lostpointercapture', stop);
-						},
+						onPointerDown: (event) => startSyncInsightScrub(event, seekTo, (ratio) => windowStart + ratio * span2),
 						style: { position: 'relative', marginLeft: multi ? `${SYNC_INSIGHT_ROW_LABEL_PX}px` : 0, cursor: 'pointer' }
 					},
 					!anyBlocks && react.createElement(SyncInsightPlayhead, { react, getPlayer, windowStart, windowEnd })

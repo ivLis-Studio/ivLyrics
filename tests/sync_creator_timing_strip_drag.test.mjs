@@ -44,7 +44,7 @@ const createEditor = (lines, parallelParts = null) => {
 	};
 	const hooks = createHooks();
 	const stripHooks = createHooks();
-	const editor = { data: { lines } };
+	const editor = { data: { lines }, seeks: [] };
 	editor.render = ({ lineIndex = 0, mode = "preview" } = {}) => {
 		hooks.begin();
 		const activeParallelPart = parallelParts?.[0] || null;
@@ -60,13 +60,13 @@ const createEditor = (lines, parallelParts = null) => {
 			pronunciation: null, parallelParts,
 		});
 		const panel = renderSyncCreatorTimingPanel({
-			react: hooks.react, i18n: null, styles: {}, lyricsText: "abc\ndef", view: insights.view, edit: insights.edit, seekTo() {},
+			react: hooks.react, i18n: null, styles: {}, lyricsText: "abc\ndef", view: insights.view, edit: insights.edit, seekTo: ms => editor.seeks.push(ms),
 		});
 		const strip = collect(panel, node => typeof node.type === "function" && node.props.blocks)[0];
 		stripHooks.begin();
 		const output = strip.type(strip.props);
 		output.props.ref.current = { getBoundingClientRect: () => ({ left: 0, width: 1000 }) };
-		return { panel, insights, handles: collect(output, node => node.props?.role === "slider") };
+		return { panel, insights, view: insights.view, handles: collect(output, node => node.props?.role === "slider") };
 	};
 	return editor;
 };
@@ -80,8 +80,25 @@ const startDrag = (handle, element = {}) => {
 	});
 	return listeners;
 };
+// The page around a dragged element, which the editor's Escape handler also listens to.
+const createPage = () => {
+	const listeners = {};
+	return { listeners, addEventListener: (type, listener) => { listeners[type] = listener; } };
+};
 const makeLines = () => [{ start: 0, end: 2, chars: [1, 1.5, 2] }, { start: 3, end: 5, chars: [3, 3.5, 4] }];
 const handleByKey = (view, key) => view.handles.find(handle => handle.key === key);
+
+test("pressing Shift during a drag goes on from where the syllable is", () => {
+	const editor = createEditor(makeLines());
+	const rendered = editor.render();
+	const secondsPerPixel = (rendered.view.windowEnd - rendered.view.windowStart) / 1000;
+	const drag = startDrag(handleByKey(rendered, "start-1"));
+	drag.pointermove({ buttons: 1, clientX: 600, shiftKey: false });
+	drag.pointermove({ buttons: 1, clientX: 600, shiftKey: true });
+	drag.pointermove({ buttons: 1, clientX: 604, shiftKey: true });
+	drag.pointerup({});
+	assert.equal(editor.data.lines[0].chars[1], +(1.5 + (100 + 4 / 4) * secondsPerPixel).toFixed(3));
+});
 
 test("a finished drag edits the line it started on", () => {
 	const editor = createEditor(makeLines());
@@ -101,6 +118,38 @@ for (const [key, clientX] of [["start-1", 560], ["end", 900]]) {
 		assert.deepEqual(editor.data.lines, makeLines());
 	});
 }
+
+test("Escape gives up a drag and does not reach the editor, which would close", () => {
+	const editor = createEditor(makeLines());
+	const page = createPage();
+	const drag = startDrag(handleByKey(editor.render(), "start-1"), { ownerDocument: page, isConnected: true });
+	drag.pointermove({ buttons: 1, clientX: 560, shiftKey: false });
+	const claimed = [];
+	const press = key => page.listeners.keydown({ key, preventDefault: () => claimed.push(key), stopPropagation() {} });
+	press("a");
+	press("Escape");
+	drag.pointerup({});
+	assert.deepEqual(claimed, ["Escape"]);
+	assert.deepEqual(editor.data.lines, makeLines());
+});
+
+test("scrubbing the audio graph seeks a few times per second and ends where it is released", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const editor = createEditor(makeLines());
+	const { panel, view } = editor.render();
+	const lane = collect(panel, node => typeof node.type === "function" && "trackUri" in node.props)[0];
+	const scrub = startDrag(lane, { getBoundingClientRect: () => ({ left: 0, width: 1000 }) });
+	for (let clientX = 501; clientX <= 560; clientX++) {
+		scrub.pointermove({ buttons: 1, clientX });
+		t.mock.timers.tick(10);
+	}
+	scrub.pointermove({ buttons: 1, clientX: 700 });
+	scrub.pointerup({});
+	t.mock.timers.tick(1000);
+	assert.ok(editor.seeks.length >= 5 && editor.seeks.length <= 7, editor.seeks.length + " seeks in 0.6 seconds");
+	const timeAt = ratio => Math.round((view.windowStart + ratio * (view.windowEnd - view.windowStart)) * 1000);
+	assert.deepEqual([editor.seeks[0], editor.seeks.at(-1)].map(Math.round), [timeAt(0.5), timeAt(0.7)]);
+});
 
 test("a drag is dropped when recording starts", () => {
 	const editor = createEditor(makeLines());
