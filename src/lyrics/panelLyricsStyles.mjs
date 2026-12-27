@@ -720,7 +720,7 @@ body.${activeBodyClass} [data-testid="lyrics-npv-section"] {
   display: -webkit-box !important;
   -webkit-line-clamp: 1 !important;
   -webkit-box-orient: vertical !important;
-  font-size: calc(var(--ivlyrics-panel-phonetic-size, 13px) * var(--ivlyrics-font-scale, 1)) !important;
+  font-size: calc(var(--ivlyrics-panel-phonetic-size, 13px) * var(--ivlyrics-font-scale, 1) * max(0.85, var(--ivlyrics-panel-line-text-size, 1))) !important;
   font-weight: 400 !important;
   color: rgba(255, 255, 255, 0.55) !important;
   line-height: 1.35 !important;
@@ -739,7 +739,7 @@ body.${activeBodyClass} [data-testid="lyrics-npv-section"] {
   display: -webkit-box !important;
   -webkit-line-clamp: 2 !important;
   -webkit-box-orient: vertical !important;
-  font-size: calc(var(--ivlyrics-panel-original-size, 26px) * var(--ivlyrics-font-scale, 1)) !important;
+  font-size: calc(var(--ivlyrics-panel-original-size, 26px) * var(--ivlyrics-font-scale, 1) * var(--ivlyrics-panel-line-text-size, 1)) !important;
   font-weight: 700 !important;
   color: rgba(255, 255, 255, 0.7) !important;
   line-height: 1.4 !important;
@@ -779,7 +779,7 @@ p.ivlyrics-panel-line-text {
   display: -webkit-box !important;
   -webkit-line-clamp: 1 !important;
   -webkit-box-orient: vertical !important;
-  font-size: calc(var(--ivlyrics-panel-translation-size, 13px) * var(--ivlyrics-font-scale, 1)) !important;
+  font-size: calc(var(--ivlyrics-panel-translation-size, 13px) * var(--ivlyrics-font-scale, 1) * max(0.85, var(--ivlyrics-panel-line-text-size, 1))) !important;
   font-weight: 500 !important;
   color: rgba(255, 255, 255, 0.5) !important;
   line-height: 1.35 !important;
@@ -802,7 +802,7 @@ p.ivlyrics-panel-line-text {
   gap: 0px !important;
   width: 100% !important;
   min-width: 0 !important;
-  font-size: calc(var(--ivlyrics-panel-original-size, 26px) * var(--ivlyrics-font-scale, 1)) !important;
+  font-size: calc(var(--ivlyrics-panel-original-size, 26px) * var(--ivlyrics-font-scale, 1) * var(--ivlyrics-panel-line-text-size, 1)) !important;
   font-weight: 700 !important;
   line-height: 1.2 !important;
   font-family: var(--ivlyrics-panel-original-font) !important;

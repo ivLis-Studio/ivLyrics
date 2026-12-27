@@ -1,4 +1,6 @@
-const getPanelStackTranslateY = (wrapper) => {
+import { createPanelLineFitting, getPanelLineCenter, getPanelLineStep } from "./panelTallLines.mjs";
+
+const getPanelStackPosition = (wrapper, lineProgress) => {
     const stack = wrapper?.querySelector('.ivlyrics-panel-lines-stack');
     const currentCell = wrapper?.querySelector('.ivlyrics-panel-line-cell.visual-anchor')
         || wrapper?.querySelector('.ivlyrics-panel-line-cell.current');
@@ -8,7 +10,8 @@ const getPanelStackTranslateY = (wrapper) => {
     const anchorStack = currentCell.querySelector('[data-panel-vocal-anchor-position]');
     const anchorPosition = Number(anchorStack?.getAttribute('data-panel-vocal-anchor-position'));
     const anchorRowCount = Number(anchorStack?.getAttribute('data-panel-vocal-row-count'));
-    let currentCenter = currentCell.offsetTop + (currentCell.offsetHeight / 2);
+    const { center, steps } = getPanelLineCenter(currentCell, wrapper, lineProgress);
+    let currentCenter = currentCell.offsetTop + center;
 
     if (anchorStack && Number.isFinite(anchorPosition) && Number.isFinite(anchorRowCount) && anchorRowCount > 0) {
         const rows = Array.from(anchorStack.querySelectorAll('[data-panel-vocal-row-index]'));
@@ -39,29 +42,34 @@ const getPanelStackTranslateY = (wrapper) => {
         }
     }
 
-    return Math.round(wrapperCenter - currentCenter);
-};
-
-const updatePanelStackPosition = (wrapper) => {
-    const stack = wrapper?.querySelector('.ivlyrics-panel-lines-stack');
-    const translateY = getPanelStackTranslateY(wrapper);
-    if (!stack || translateY === null) return null;
-    stack.style.setProperty('--ivlyrics-panel-stack-y', `${translateY}px`);
-    return translateY;
+    return { translateY: Math.round(wrapperCenter - currentCenter), steps };
 };
 
 export function createPanelStackLayout({ react, host, document }) {
     const { useEffect, useLayoutEffect, useRef } = react;
+    const fitPanelLines = createPanelLineFitting();
 
     return function usePanelStackLayout({
         initialLyrics, scrollRef, lyrics, panelLines, currentIndex, visualIndex,
         activeTrailingInterludeKey, fontScale, panelLineSlotHeight, instrumentalBreakRevision,
-        textEffectRevision, reducePanelMotion,
+        textEffectRevision, reducePanelMotion, readLineProgress,
     }) {
         const previousLyricsLayoutRef = useRef(initialLyrics);
         const suppressLayoutShiftRef = useRef(false);
         const layoutShiftFramesRef = useRef({ first: null, second: null });
         const hasPositionedStackRef = useRef(false);
+        const tallLineRef = useRef({ steps: 0, step: 0 });
+
+        const updatePanelStackPosition = (wrapper) => {
+            const stack = wrapper?.querySelector('.ivlyrics-panel-lines-stack');
+            if (!stack) return;
+            fitPanelLines(wrapper);
+            const progress = readLineProgress();
+            const position = getPanelStackPosition(wrapper, progress);
+            if (!position) return;
+            stack.style.setProperty('--ivlyrics-panel-stack-y', `${position.translateY}px`);
+            tallLineRef.current = { steps: position.steps, step: getPanelLineStep(position.steps, progress) };
+        };
 
         // Match the main lyrics page: advancing playback only changes the one
         // stack offset. Height corrections caused by streamed presentation data
@@ -155,6 +163,11 @@ export function createPanelStackLayout({ react, host, document }) {
                 lastAnchorLayoutKey = anchorLayoutKey;
                 scheduleUpdate();
             };
+            // Only a line that is still too tall for the box moves while it is sung.
+            const followTallLine = () => {
+                const { steps, step } = tallLineRef.current;
+                if (steps > 0 && frameId === null && getPanelLineStep(steps, readLineProgress()) !== step) scheduleUpdate();
+            };
 
             scheduleUpdate();
             let observer = null;
@@ -174,6 +187,7 @@ export function createPanelStackLayout({ react, host, document }) {
             }
             host.addEventListener('resize', scheduleUpdate);
             host.addEventListener('ivlyrics-panel-anchor-update', scheduleAnchorUpdate);
+            host.addEventListener('ivlyrics-panel-time-update', followTallLine);
 
             return () => {
                 if (frameId !== null) {
@@ -182,6 +196,7 @@ export function createPanelStackLayout({ react, host, document }) {
                 observer?.disconnect?.();
                 host.removeEventListener('resize', scheduleUpdate);
                 host.removeEventListener('ivlyrics-panel-anchor-update', scheduleAnchorUpdate);
+                host.removeEventListener('ivlyrics-panel-time-update', followTallLine);
             };
         }, [panelLines, currentIndex, visualIndex, activeTrailingInterludeKey, fontScale, panelLineSlotHeight, instrumentalBreakRevision, textEffectRevision]);
     };

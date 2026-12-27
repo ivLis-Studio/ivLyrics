@@ -281,6 +281,11 @@ export function createNowPlayingLyricsView({
             initialLyrics: initial.lyrics, scrollRef, lyrics, panelLines, currentIndex, visualIndex,
             activeTrailingInterludeKey, fontScale, panelLineSlotHeight, instrumentalBreakRevision,
             textEffectRevision, reducePanelMotion,
+            readLineProgress: () => {
+                const { startTime, endTime } = panelPlaybackTimeline[visualIndex] ?? {};
+                const progress = (playback.position - startTime) / (endTime - startTime);
+                return progress > 0 ? Math.min(1, progress) : 0;
+            },
         });
 
         const renderPanelLine = (panelLine, keyPrefix) => react.createElement(LyricLine, {
