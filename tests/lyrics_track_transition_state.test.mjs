@@ -490,6 +490,20 @@ test("late word timing stays attached when the page was still waiting for langua
   assert.strictEqual(h.publications.at(-1).rawResult.karaoke, timing);
 });
 
+test("the page says that a song has no lyrics without waiting for language detection", async () => {
+  const h = createHarness(), current = track("no-lyrics-during-language-startup");
+  let modelLoads = 0;
+  h.context.window.LyricsService.whenLanguageModelReady = () => { modelLoads++; return new Promise(() => {}); };
+  h.play(current);
+  const work = h.container.fetchLyrics(current);
+  await flush();
+  h.requests[0].resolve({ uri: current.uri, error: "No lyrics found" });
+  await work;
+  assert.equal(h.container.state.lyricsStatus, "empty");
+  assert.equal(h.container.state.isLoading, false);
+  assert.equal(modelLoads, 1, "the next song still finds the model loaded");
+});
+
 test("provider results cannot reach the page after their revision changes during language startup", async () => {
   const h = createHarness(), current = track("provider-change-during-language-startup");
   const model = deferred();

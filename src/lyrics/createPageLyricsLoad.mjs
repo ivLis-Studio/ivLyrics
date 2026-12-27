@@ -155,7 +155,9 @@ export function createPageLyricsLoad({
           if (!presentation?.reusedDisplay && !waitedForLanguageModel) {
             const service = getLyricsService();
             waitedForLanguageModel = true;
-            if (typeof service?.whenLanguageModelReady === "function") await service.whenLanguageModelReady(1200);
+            const modelReady = service?.whenLanguageModelReady?.(1200);
+            // A song without lyrics has no language to detect. The next one still needs the model.
+            if (!resolved.result.error) await modelReady;
             presentation = null;
           }
           if (!isCurrent()) return;
