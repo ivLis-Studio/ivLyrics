@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "Přímá URL",
     "sourceUnavailable": "Již není v nabídce",
     "loadFailed": "Načtení selhalo",
+    "blocked": "Zablokováno",
+    "blockedDescription": "Tento doplněk je na seznamu blokovaných doplňků ivLyrics a nelze ho nainstalovat ani spustit.",
+    "blockedNotification": "Doplněk {name} je na seznamu blokovaných a byl vypnut. Úplně se ukončí po restartu Spotify.",
     "viewSource": "Zobrazit zdroj",
     "installedEmpty": "Zatím nejsou nainstalované žádné doplňky z Marketplace ani z přímé URL."
   }

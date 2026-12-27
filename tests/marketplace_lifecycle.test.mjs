@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { bundleInitializer } from './fixtures/initializer-bundle.mjs';
+import { createMarketplaceBlocklist } from '../src/features/marketplace/marketplaceBlocklist.mjs';
+import { createMarketplaceCards } from '../src/features/marketplace/marketplaceCards.mjs';
 import { createMarketplaceCatalog } from '../src/features/marketplace/marketplaceCatalog.mjs';
+import { createMarketplaceJsonRequest } from '../src/features/marketplace/marketplaceRequest.mjs';
 import { waitForMarketplaceLyricsProviderChanges } from '../src/features/marketplace/marketplaceRuntime.mjs';
 import { createTrackLyricsProviderReader } from '../src/lyrics/trackLyricsProviderReader.mjs';
 
@@ -16,8 +19,14 @@ const providerCode = (version = '1') => `
  * @id ${runtimeId}
  */
 window.LyricsAddonManager.register({ id: '${runtimeId}', version: '${version}' });`;
+const blocklistDelays = [10 * 1000, 10 * 60 * 1000, 6 * 60 * 60 * 1000];
+const createCatalog = ({ request, requestTimeout = 1000, installedAddons = new Map() }) => {
+  const requestJson = createMarketplaceJsonRequest({ request, requestTimeout });
+  const blocklist = createMarketplaceBlocklist({ requestJson, getStorage: () => null, onUpdate() {} });
+  return createMarketplaceCatalog({ requestJson, blocklist, installedAddons, debug() {} });
+};
 
-function fixture(records = new Map()) {
+function fixture(records = new Map(), { storage = new Map(), blocklist = {} } = {}) {
   let abortNext;
   let heldWrite;
   const indexedDB = { open() {
@@ -115,14 +124,23 @@ function fixture(records = new Map()) {
       });
     } },
   };
-  const providerRefreshes = [];
-  const window = { Spicetify: { LocalStorage: {} }, document, indexedDB, LyricsAddonManager: provider,
+  const providerRefreshes = [], timers = [], notices = [];
+  const list = { data: blocklist, requests: 0 };
+  const window = { document, indexedDB, LyricsAddonManager: provider,
+    Spicetify: { LocalStorage: {}, showNotification: message => notices.push(message) },
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    I18n: { t: (key, { name }) => `${key} ${name}` },
     LyricsService: { refreshLyricsProviderSelection() {
       providerRefreshes.push([addons.get(runtimeId)?.version, records.get(catalogId)?.metadata.version]);
     } } };
   const context = vm.createContext({ window, URL: FixtureURL, Blob, AbortController,
-    setTimeout: (callback, ms) => setTimeout(callback, ms === 1500 ? 35 : ms), clearTimeout,
+    setTimeout: (callback, ms) => blocklistDelays.includes(ms) ? timers.push({ callback, ms })
+      : setTimeout(callback, ms === 1500 ? 35 : ms), clearTimeout,
     console: { error() {} }, fetch: async (target) => {
+      if (target.endsWith('/blacklist.json')) {
+        list.requests++;
+        return list.data ? Response.json(list.data) : new Response(null, { status: 503 });
+      }
       requests.push(target);
       const next = downloads.shift();
       assert.ok(next, `unexpected download ${target}`);
@@ -131,6 +149,13 @@ function fixture(records = new Map()) {
   });
   vm.runInContext(initializer, context);
   return { window, manager: window.MarketplaceManager, records, provider, addons, assets, marked, requests, providerRefreshes,
+    storage, list, timers, notices,
+    // Runs the check that is due next and waits until it has been applied.
+    async checkBlocklist() {
+      await window.MarketplaceManager.readyPromise;
+      await timers.shift().callback();
+      await Promise.all(window.MarketplaceManager._operations.values());
+    },
     send: (...responses) => downloads.push(...responses.map(response => typeof response === 'string' ? new Response(response) : response)),
     abort: action => { abortNext = action; },
     hold: action => {
@@ -342,7 +367,7 @@ test('catalog callers share discovery and read fresh installation state without 
   const h = fixture();
   const repo = { owner: { login: 'Owner' }, name: 'Fixture', stargazers_count: 1 };
   const name = 'Fixture Addon';
-  const responses = [Response.json({}), Response.json({ items: [repo] }), Response.json({ addons: [{
+  const responses = [Response.json({ items: [repo] }), Response.json({ addons: [{
     name, type: 'lyrics', version: '2', downloadUrl: url,
   }] })];
   h.send(...responses);
@@ -351,7 +376,8 @@ test('catalog callers share discovery and read fresh installation state without 
   assert.equal(discovered.id, catalogId);
   assert.equal(discovered.isInstalled, false);
   assert.equal(overlapping.addons[0].isInstalled, false);
-  assert.equal(h.requests.length, 3);
+  assert.equal(h.requests.length, 2);
+  assert.equal(h.list.requests, 1);
 
   h.send(providerCode(), providerCode('2'));
   await h.manager.installAddon(catalogInfo());
@@ -363,14 +389,13 @@ test('catalog callers share discovery and read fresh installation state without 
   assert.equal((await h.manager.fetchAddonList()).addons[0].hasUpdate, false);
   await h.manager.uninstallAddon(catalogId);
   assert.equal((await h.manager.fetchAddonList()).addons[0].isInstalled, false);
-  assert.deepEqual(h.requests.slice(3), [url, url]);
+  assert.deepEqual(h.requests.slice(2), [url, url]);
 });
 
 test('addons whose names share their Latin letters are listed apart and never take over an installed one', async () => {
   const repo = { owner: { login: 'Owner' }, name: 'Fixture', stargazers_count: 1 };
   const addon = (name, version = '1') => ({ name, type: 'lyrics', version, downloadUrl: `https://example.test/${encodeURIComponent(name)}.js` });
-  const list = async (addons, installed = {}, blockedAddonIds = []) => (await createMarketplaceCatalog({
-    requestTimeout: 1000, debug() {},
+  const list = async (addons, installed = {}, blockedAddonIds = []) => (await createCatalog({
     installedAddons: new Map(Object.entries(installed).map(([id, name]) => [id, { metadata: { name, version: '1' } }])),
     request: async target => Response.json(target.includes('search/repositories') ? { items: [repo] }
       : target.endsWith('blacklist.json') ? { blockedAddonIds } : { addons }),
@@ -398,8 +423,8 @@ test('addons whose names share their Latin letters are listed apart and never ta
 
 test('a stalled denylist response body times out and the catalog uses the bundled rules', async () => {
   const requests = [];
-  const catalog = createMarketplaceCatalog({
-    requestTimeout: 30, installedAddons: new Map(), debug() {},
+  const catalog = createCatalog({
+    requestTimeout: 30,
     async request(target, { signal }) {
       requests.push(target);
       if (target.endsWith('blacklist.json')) {
@@ -430,4 +455,95 @@ test('a legacy failed load remains visible and removable without unregistering o
   await h.manager.uninstallAddon(catalogId);
   assert.equal(h.records.size, 0);
   assert.strictEqual(h.provider.getAddon(runtimeId), builtIn);
+});
+
+const installedRecord = (metadata = {}) => ({
+  id: catalogId, code: providerCode(), installedAt: '2026-01-01',
+  metadata: { type: 'lyrics', name: 'Fixture', version: '1', runtimeId, sourceRepo: 'owner/fixture', downloadUrl: url, ...metadata },
+});
+
+test('an installed addon stops running when it is put on the block list and stays off after a restart', async () => {
+  const records = new Map([[catalogId, installedRecord()]]), storage = new Map();
+  const h = fixture(records, { storage, blocklist: { blockedRepos: ['Owner/Fixture'] } });
+  await h.manager.readyPromise;
+  assert.equal(h.addons.has(runtimeId), true, 'startup does not wait for the list');
+  assert.deepEqual([h.list.requests, h.timers.map(({ ms }) => ms)], [0, [10000]]);
+
+  await h.checkBlocklist();
+  assert.deepEqual([h.addons.size, h.assets.size, h.marked.size], [0, 0, 0]);
+  assert.deepEqual(h.providerRefreshes, [[undefined, '1']], 'the song on screen gets lyrics from another provider');
+  assert.equal(h.manager.getInstalledAddon(catalogId).loadStatus, 'blocked');
+  assert.deepEqual(h.notices, ['marketplace.blockedNotification Fixture']);
+  await assert.rejects(h.manager.updateAddon(catalogInfo('2')), { code: 'BLOCKED' });
+
+  const restarted = fixture(records, { storage, blocklist: null });
+  await restarted.checkBlocklist();
+  assert.equal(restarted.addons.size, 0, 'the last list that was downloaded still applies');
+  assert.deepEqual(restarted.notices, [], 'the notice appears once');
+  assert.equal(restarted.timers[0].ms, 10 * 60 * 1000, 'a failed download is tried again soon');
+  assert.equal(await restarted.manager.uninstallAddon(catalogId), true);
+  assert.equal(records.size, 0);
+});
+
+test('an addon that leaves the block list runs again without a restart', async () => {
+  const records = new Map([[catalogId, { ...installedRecord(), isBlocked: true }]]);
+  const storage = new Map([['ivlyrics-marketplace-blocklist', JSON.stringify({ blockedAuthors: ['owner'] })]]);
+  const h = fixture(records, { storage });
+  await h.manager.readyPromise;
+  assert.equal(h.addons.size, 0);
+  assert.equal(h.manager.getInstalledAddons()[0].loadStatus, 'blocked');
+  await h.checkBlocklist();
+  assert.equal(h.addons.get(runtimeId).version, '1');
+  assert.equal(h.manager.getInstalledAddon(catalogId).loadStatus, 'loaded');
+  assert.equal(records.get(catalogId).isBlocked, false);
+  assert.deepEqual(h.providerRefreshes, [['1', '1']]);
+  assert.deepEqual(h.notices, []);
+  assert.equal(h.timers[0].ms, 6 * 60 * 60 * 1000);
+});
+
+test('the block list is only requested for installed addons', async () => {
+  const h = fixture();
+  await h.checkBlocklist();
+  assert.equal(h.list.requests, 0);
+  h.send(providerCode());
+  await h.manager.installAddon(catalogInfo());
+  await h.checkBlocklist();
+  assert.equal(h.list.requests, 1);
+});
+
+test('a block reaches direct downloads by repository, author and declared ID', async () => {
+  const direct = 'https://raw.githubusercontent.com/Someone/Tools/main/fixture.js';
+  for (const [target, blocklist] of [
+    [direct, { blockedRepos: ['someone/tools'] }],
+    [direct, { blockedAuthors: ['SOMEONE'] }],
+    ['https://cdn.jsdelivr.net/gh/someone/tools@1.2/fixture.js', { blockedRepos: ['someone/tools'] }],
+    ['https://someone.github.io/tools/fixture.js', { blockedRepos: ['someone/tools'] }],
+    [url, { blockedAddonIds: [runtimeId] }],
+  ]) {
+    const h = fixture(new Map(), { blocklist });
+    h.send(providerCode());
+    await assert.rejects(h.manager.installAddonFromUrl(target), { code: 'BLOCKED' }, target);
+    assert.equal(h.records.size + h.assets.size + h.addons.size, 0, 'its code never ran');
+  }
+  const other = fixture(new Map(), { blocklist: { blockedRepos: ['someone/tool'], blockedAuthors: ['some'], blockedAddonIds: ['fixture'] } });
+  other.send(providerCode());
+  assert.equal((await other.manager.installAddonFromUrl(direct)).loadStatus, 'loaded');
+});
+
+test('a blocked addon is marked in the installed list and can be removed there', () => {
+  const react = { memo: component => component, useCallback: callback => callback,
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children }) };
+  const { InstalledAddonCard } = createMarketplaceCards({ react, host: {}, i18n: { t: key => key }, utils: {} });
+  const removed = [];
+  const addon = { id: catalogId, name: 'Fixture', type: 'lyrics', loadStatus: 'blocked' };
+  const texts = [];
+  const visit = node => {
+    if (typeof node === 'string') texts.push(node);
+    else if (Array.isArray(node)) node.forEach(visit);
+    else if (node?.type) { if (node.props.className === 'ivlyrics-marketplace-installed-remove') node.props.onClick(); visit(node.children); }
+  };
+  visit(InstalledAddonCard({ addon, marketplaceStateKnown: true, onRemove: target => removed.push(target) }));
+  assert.ok(texts.includes('marketplace.blocked') && texts.includes('marketplace.blockedDescription'));
+  assert.equal(texts.includes('marketplace.sourceUnavailable'), false);
+  assert.deepEqual(removed, [addon]);
 });

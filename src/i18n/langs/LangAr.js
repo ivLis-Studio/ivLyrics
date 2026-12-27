@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "رابط مباشر",
     "sourceUnavailable": "لم تعد مدرجة",
     "loadFailed": "فشل التحميل",
+    "blocked": "محظورة",
+    "blockedDescription": "هذه الإضافة مدرجة في قائمة الحظر الخاصة بـ ivLyrics ولا يمكن تثبيتها أو تشغيلها.",
+    "blockedNotification": "الإضافة {name} مدرجة في قائمة الحظر وتم إيقافها. أعد تشغيل Spotify لإنهائها تمامًا.",
     "viewSource": "عرض المصدر",
     "installedEmpty": "لا توجد إضافات من السوق أو من رابط مباشر مثبّتة حتى الآن."
   }

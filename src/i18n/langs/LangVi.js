@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "URL trực tiếp",
     "sourceUnavailable": "Không còn được liệt kê",
     "loadFailed": "Tải thất bại",
+    "blocked": "Đã bị chặn",
+    "blockedDescription": "Addon này nằm trong danh sách chặn của ivLyrics nên không thể cài đặt hoặc chạy.",
+    "blockedNotification": "{name} nằm trong danh sách chặn và đã bị tắt. Hãy khởi động lại Spotify để dừng hoàn toàn.",
     "viewSource": "Xem nguồn",
     "installedEmpty": "Chưa có tiện ích từ Chợ tiện ích hoặc URL trực tiếp nào được cài đặt."
   }

@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "सीधा URL",
     "sourceUnavailable": "अब सूचीबद्ध नहीं",
     "loadFailed": "लोड विफल",
+    "blocked": "ब्लॉक किया गया",
+    "blockedDescription": "यह ऐडऑन ivLyrics की ब्लॉक सूची में है, इसलिए इसे इंस्टॉल या चलाया नहीं जा सकता।",
+    "blockedNotification": "{name} ब्लॉक सूची में है और बंद कर दिया गया है। इसे पूरी तरह रोकने के लिए Spotify को रीस्टार्ट करें।",
     "viewSource": "स्रोत देखें",
     "installedEmpty": "अभी कोई मार्केटप्लेस या सीधा URL ऐडऑन इंस्टॉल नहीं है।"
   }

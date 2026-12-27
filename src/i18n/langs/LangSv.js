@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "Direkt-URL",
     "sourceUnavailable": "Inte längre listat",
     "loadFailed": "Inläsningen misslyckades",
+    "blocked": "Blockerat",
+    "blockedDescription": "Det här tillägget finns på ivLyrics blockeringslista och kan inte installeras eller köras.",
+    "blockedNotification": "{name} finns på blockeringslistan och har stängts av. Starta om Spotify för att avsluta det helt.",
     "viewSource": "Visa källa",
     "installedEmpty": "Inga tillägg från marknadsplatsen eller direkt-URL är installerade ännu."
   }

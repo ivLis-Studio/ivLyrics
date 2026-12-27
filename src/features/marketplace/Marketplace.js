@@ -71,6 +71,7 @@ export function createMarketplacePage({ react, host, i18n, utils, toast, readMan
                 manager?.on('addon:uninstalled', refreshInstalledAddons),
                 manager?.on('addon:updated', refreshInstalledAddons),
                 manager?.on('addon:update-error', refreshInstalledAddons),
+                manager?.on('addon:block-changed', refreshInstalledAddons),
             ];
 
             return () => {

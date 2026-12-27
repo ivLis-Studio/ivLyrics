@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "URL مستقیم",
     "sourceUnavailable": "دیگر فهرست نشده",
     "loadFailed": "بارگیری ناموفق",
+    "blocked": "مسدود شده",
+    "blockedDescription": "این افزونه در فهرست مسدودی ivLyrics است و نصب یا اجرا نمی‌شود.",
+    "blockedNotification": "افزونه {name} در فهرست مسدودی است و غیرفعال شد. برای توقف کامل آن Spotify را دوباره راه‌اندازی کنید.",
     "viewSource": "مشاهده منبع",
     "installedEmpty": "هنوز هیچ افزونه‌ای از مارکت‌پلیس یا URL مستقیم نصب نشده است."
   }

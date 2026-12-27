@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "URL langsung",
     "sourceUnavailable": "Tidak lagi terdaftar",
     "loadFailed": "Gagal dimuat",
+    "blocked": "Diblokir",
+    "blockedDescription": "Addon ini ada dalam daftar blokir ivLyrics sehingga tidak dapat dipasang atau dijalankan.",
+    "blockedNotification": "{name} masuk daftar blokir dan telah dimatikan. Mulai ulang Spotify untuk menghentikannya sepenuhnya.",
     "viewSource": "Lihat sumber",
     "installedEmpty": "Belum ada addon Marketplace atau URL langsung yang terinstal."
   }

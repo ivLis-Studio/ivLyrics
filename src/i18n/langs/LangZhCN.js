@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "直接 URL",
     "sourceUnavailable": "已下架",
     "loadFailed": "加载失败",
+    "blocked": "已屏蔽",
+    "blockedDescription": "此插件在 ivLyrics 屏蔽名单中，无法安装或运行。",
+    "blockedNotification": "插件“{name}”已列入屏蔽名单，现已停用。重启 Spotify 后将完全停止运行。",
     "viewSource": "查看来源",
     "installedEmpty": "尚未安装来自插件市场或直接 URL 的插件。"
   }

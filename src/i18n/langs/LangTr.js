@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "Doğrudan URL",
     "sourceUnavailable": "Artık listelenmiyor",
     "loadFailed": "Yükleme başarısız",
+    "blocked": "Engellendi",
+    "blockedDescription": "Bu eklenti ivLyrics engelleme listesinde olduğu için yüklenemez ve çalıştırılamaz.",
+    "blockedNotification": "{name} engelleme listesine alındığı için kapatıldı. Tamamen durdurmak için Spotify'ı yeniden başlatın.",
     "viewSource": "Kaynağı görüntüle",
     "installedEmpty": "Henüz Pazar Yeri veya doğrudan URL eklentisi yüklü değil."
   }

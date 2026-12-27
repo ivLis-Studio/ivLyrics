@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "直接URL",
     "sourceUnavailable": "掲載終了",
     "loadFailed": "読み込み失敗",
+    "blocked": "ブロック済み",
+    "blockedDescription": "このアドオンはivLyricsのブロックリストに登録されているため、インストールも実行もできません。",
+    "blockedNotification": "ブロックリストに登録されたアドオン「{name}」を停止しました。Spotifyを再起動すると完全に終了します。",
     "viewSource": "配布元を表示",
     "installedEmpty": "マーケットプレイスまたは直接URLからインストールしたアドオンはまだありません。"
   }

@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "直接 URL",
     "sourceUnavailable": "已下架",
     "loadFailed": "載入失敗",
+    "blocked": "已封鎖",
+    "blockedDescription": "此外掛在 ivLyrics 封鎖清單中，無法安裝或執行。",
+    "blockedNotification": "外掛「{name}」已列入封鎖清單，現已停用。重新啟動 Spotify 後會完全停止執行。",
     "viewSource": "查看來源",
     "installedEmpty": "尚未安裝來自外掛市集或直接 URL 的外掛。"
   }

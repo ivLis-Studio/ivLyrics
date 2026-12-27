@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "URL โดยตรง",
     "sourceUnavailable": "ไม่อยู่ในรายการแล้ว",
     "loadFailed": "โหลดไม่สำเร็จ",
+    "blocked": "ถูกบล็อก",
+    "blockedDescription": "ส่วนเสริมนี้อยู่ในรายการบล็อกของ ivLyrics จึงติดตั้งหรือใช้งานไม่ได้",
+    "blockedNotification": "ส่วนเสริม {name} อยู่ในรายการบล็อกและถูกปิดแล้ว รีสตาร์ท Spotify เพื่อหยุดการทำงานอย่างสมบูรณ์",
     "viewSource": "ดูแหล่งที่มา",
     "installedEmpty": "ยังไม่มีแอดออนจากมาร์เก็ตเพลสหรือ URL โดยตรงที่ติดตั้งอยู่"
   }

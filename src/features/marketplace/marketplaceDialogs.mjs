@@ -132,7 +132,8 @@ export function createMarketplaceDialogs({ react, host, i18n }) {
             NOT_JAVASCRIPT: 'marketplace.directErrorUrl',
             METADATA_INVALID: 'marketplace.directErrorMetadata',
             REGISTRATION_FAILED: 'marketplace.directErrorMetadata',
-            ALREADY_INSTALLED: 'marketplace.directErrorDuplicate'
+            ALREADY_INSTALLED: 'marketplace.directErrorDuplicate',
+            BLOCKED: 'marketplace.blockedDescription'
         };
         return i18n.t(keyByCode[error?.code] || 'marketplace.directErrorGeneric');
     }

@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "URL terus",
     "sourceUnavailable": "Tidak lagi disenaraikan",
     "loadFailed": "Gagal dimuatkan",
+    "blocked": "Disekat",
+    "blockedDescription": "Addon ini berada dalam senarai sekatan ivLyrics dan tidak boleh dipasang atau dijalankan.",
+    "blockedNotification": "{name} berada dalam senarai sekatan dan telah dimatikan. Mulakan semula Spotify untuk menghentikannya sepenuhnya.",
     "viewSource": "Lihat sumber",
     "installedEmpty": "Belum ada addon Marketplace atau URL terus yang dipasang."
   }

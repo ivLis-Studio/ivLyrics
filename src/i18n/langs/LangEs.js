@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "URL directa",
     "sourceUnavailable": "Ya no está disponible",
     "loadFailed": "Error al cargar",
+    "blocked": "Bloqueado",
+    "blockedDescription": "Este complemento está en la lista de bloqueo de ivLyrics y no se puede instalar ni ejecutar.",
+    "blockedNotification": "{name} está en la lista de bloqueo y se ha desactivado. Reinicia Spotify para detenerlo por completo.",
     "viewSource": "Ver fuente",
     "installedEmpty": "Aún no hay addons del Marketplace ni de URL directa instalados."
   }

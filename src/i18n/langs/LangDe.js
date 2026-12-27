@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "Direkte URL",
     "sourceUnavailable": "Nicht mehr gelistet",
     "loadFailed": "Laden fehlgeschlagen",
+    "blocked": "Blockiert",
+    "blockedDescription": "Dieses Add-on steht auf der ivLyrics-Sperrliste und kann weder installiert noch ausgeführt werden.",
+    "blockedNotification": "{name} steht auf der Add-on-Sperrliste und wurde deaktiviert. Starten Sie Spotify neu, um es vollständig zu beenden.",
     "viewSource": "Quelle anzeigen",
     "installedEmpty": "Es sind noch keine Marketplace- oder direkten URL-Add-ons installiert."
   }

@@ -5,6 +5,8 @@ import {
 } from "./marketplaceRuntime.mjs";
 import { createMarketplaceRepository } from "./marketplaceRepository.mjs";
 import { createMarketplaceCatalog } from "./marketplaceCatalog.mjs";
+import { BLOCKLIST_MAX_AGE, createMarketplaceBlocklist } from "./marketplaceBlocklist.mjs";
+import { createMarketplaceJsonRequest } from "./marketplaceRequest.mjs";
 import {
     createMarketplaceAddonRuntime, marketplaceAddonError, readMarketplaceAddonInfoString, readMarketplaceMetadataTag,
 } from "./marketplaceAddonRuntime.mjs";
@@ -56,6 +58,9 @@ export default function initializeMarketplaceManager() {
 
     const FETCH_TIMEOUT = 15000;
     const DIRECT_ADDON_MAX_BYTES = 2 * 1024 * 1024;
+    const FIRST_BLOCKLIST_CHECK_DELAY = 10 * 1000;
+    const BLOCKLIST_RETRY_DELAY = 10 * 60 * 1000;
+    const BLOCKED_NOTICE_DURATION = 12 * 1000;
     let nextCacheRevision = 0;
     const readProviderManager = (type) => {
         if (type === 'lyrics') return getRuntimeService('LyricsAddonManager', host) || null;
@@ -106,8 +111,14 @@ export default function initializeMarketplaceManager() {
             });
             this._installedAddons = new Map(); // id -> { metadata, code }
             this._repository = createMarketplaceRepository(() => host.indexedDB);
-            this._catalog = createMarketplaceCatalog({
+            const requestJson = createMarketplaceJsonRequest({
                 request: (...args) => fetch(...args), requestTimeout: FETCH_TIMEOUT,
+            });
+            this._blocklist = createMarketplaceBlocklist({
+                requestJson, getStorage: () => host.localStorage, onUpdate: () => this._applyBlocklist(),
+            });
+            this._catalog = createMarketplaceCatalog({
+                requestJson, blocklist: this._blocklist,
                 installedAddons: this._installedAddons, debug: marketplaceDebug,
             });
             this._runtime = createMarketplaceAddonRuntime({
@@ -144,6 +155,7 @@ export default function initializeMarketplaceManager() {
             } finally {
                 // readyPromise는 항상 resolve (에러가 있어도 앱이 멈추면 안 됨)
                 this._readyResolve();
+                this._scheduleBlocklistCheck(FIRST_BLOCKLIST_CHECK_DELAY);
             }
         }
 
@@ -169,15 +181,76 @@ export default function initializeMarketplaceManager() {
                 this._installedAddons.set(addon.id, addon);
             }
 
-            await Promise.all(addons.map(async addon => {
-                try {
-                    const handle = await this._runtime.load(addon);
-                    this._recordActivatedAddon(addon, handle);
-                } catch (error) {
-                    this._loadErrors.set(addon.id, error?.message || String(error));
-                    console.error(`[MarketplaceManager] Failed to load addon "${addon.id}":`, error);
-                }
-            }));
+            await Promise.all(addons.filter(addon => !this._blocklist.isAddonBlocked(addon))
+                .map(addon => this._activateInstalledAddon(addon)));
+        }
+
+        async _activateInstalledAddon(addon) {
+            try {
+                const handle = await this._runtime.load(addon);
+                this._recordActivatedAddon(addon, handle);
+            } catch (error) {
+                this._loadErrors.set(addon.id, error?.message || String(error));
+                console.error(`[MarketplaceManager] Failed to load addon "${addon.id}":`, error);
+            }
+        }
+
+        // ============================================
+        // Block List
+        // ============================================
+
+        _scheduleBlocklistCheck(delay) {
+            setTimeout(async () => {
+                // Without installed add-ons there is nothing to ask for.
+                const isCurrent = !this._installedAddons.size || await this._blocklist.refresh();
+                if (!isCurrent) this._applyBlocklist();
+                this._scheduleBlocklistCheck(isCurrent ? BLOCKLIST_MAX_AGE : BLOCKLIST_RETRY_DELAY);
+            }, delay);
+        }
+
+        _applyBlocklist() {
+            for (const id of this._installedAddons.keys()) {
+                this._runOperation(id, () => this._applyBlockTo(id)).catch(error => {
+                    console.error(`[MarketplaceManager] Could not apply the block list to "${id}":`, error);
+                });
+            }
+        }
+
+        async _applyBlockTo(id) {
+            const addon = this._installedAddons.get(id);
+            if (!addon) return;
+            const isBlocked = this._blocklist.isAddonBlocked(addon);
+            const active = this._activeAddons.get(id);
+            const affectsLyrics = addon.metadata?.type === 'lyrics';
+            if (isBlocked && active) {
+                await this._applyAddonChange(affectsLyrics, () => {
+                    this._runtime.unload(active);
+                    this._activeAddons.delete(id);
+                });
+            } else if (!isBlocked && !active && addon.isBlocked) {
+                await this._applyAddonChange(affectsLyrics, () => this._activateInstalledAddon(addon));
+            }
+            // The record remembers the block, so that its notice appears once.
+            if (isBlocked === Boolean(addon.isBlocked)) return;
+            const changed = { ...this._installedAddons.get(id), isBlocked };
+            this._installedAddons.set(id, changed);
+            if (isBlocked) this._showBlockedNotice(changed.metadata?.name || id);
+            this.emit('addon:block-changed', { id, isBlocked });
+            await this._repository.put(changed);
+        }
+
+        _showBlockedNotice(name) {
+            const message = getRuntimeService('I18n', host)?.t?.('marketplace.blockedNotification', { name });
+            if (!message) return;
+            const toast = getRuntimeService('Toast', host);
+            if (toast) toast.show(message, true, BLOCKED_NOTICE_DURATION);
+            else host.Spicetify.showNotification?.(message, true, BLOCKED_NOTICE_DURATION);
+        }
+
+        _refuseBlockedAddon(id, metadata) {
+            if (this._blocklist.isAddonBlocked({ id, metadata })) {
+                throw marketplaceAddonError('BLOCKED', 'This addon is on the ivLyrics block list');
+            }
         }
 
         _recordActivatedAddon(entry, handle) {
@@ -367,6 +440,7 @@ export default function initializeMarketplaceManager() {
 
                 this.emit('addon:installing', { id });
                 try {
+                    this._refuseBlockedAddon(id, addonInfo);
                     const code = await this._downloadAddonCode(downloadUrl);
                     const entry = buildMarketplaceAddonEntry(id, code, addonInfo, {
                         source: addonInfo.source || 'marketplace',
@@ -397,8 +471,11 @@ export default function initializeMarketplaceManager() {
                 }
                 this.emit('addon:installing', { id, source: 'direct-url', downloadUrl });
                 try {
-                    const code = await this._downloadAddonCode(downloadUrl, DIRECT_ADDON_MAX_BYTES);
+                    const [code] = await Promise.all([
+                        this._downloadAddonCode(downloadUrl, DIRECT_ADDON_MAX_BYTES), this._blocklist.refresh(),
+                    ]);
                     const info = this._extractDirectAddonMetadata(code, downloadUrl);
+                    this._refuseBlockedAddon(id, info);
                     const alreadyInstalled = [...this._installedAddons.values()].some(addon =>
                         addon.metadata?.type === info.type && (addon.metadata.runtimeId || addon.id) === info.runtimeId
                     );
@@ -452,6 +529,7 @@ export default function initializeMarketplaceManager() {
                 const active = this._activeAddons.get(id);
                 this.emit('addon:updating', { id });
                 try {
+                    this._refuseBlockedAddon(id, addonInfo);
                     const code = await this._downloadAddonCode(addonInfo.downloadUrl);
                     const entry = buildMarketplaceAddonEntry(id, code, addonInfo, {
                         source: addonInfo.source || previous.metadata?.source || 'marketplace',
@@ -539,14 +617,7 @@ export default function initializeMarketplaceManager() {
         }
 
         getInstalledAddons() {
-            return Array.from(this._installedAddons.values()).map(a => ({
-                id: a.id,
-                ...a.metadata,
-                installedAt: a.installedAt,
-                updatedAt: a.updatedAt,
-                loadStatus: this._loadErrors.has(a.id) ? 'failed' : 'loaded',
-                loadError: this._loadErrors.get(a.id) || ''
-            }));
+            return Array.from(this._installedAddons.keys(), id => this.getInstalledAddon(id));
         }
 
         getInstalledAddon(addonId) {
@@ -557,7 +628,8 @@ export default function initializeMarketplaceManager() {
                 ...addon.metadata,
                 installedAt: addon.installedAt,
                 updatedAt: addon.updatedAt,
-                loadStatus: this._loadErrors.has(addon.id) ? 'failed' : 'loaded',
+                loadStatus: this._blocklist.isAddonBlocked(addon) ? 'blocked'
+                    : this._loadErrors.has(addon.id) ? 'failed' : 'loaded',
                 loadError: this._loadErrors.get(addon.id) || ''
             };
         }

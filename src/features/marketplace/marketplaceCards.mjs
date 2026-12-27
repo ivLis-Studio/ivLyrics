@@ -172,7 +172,11 @@ export function createMarketplaceCards({ react, host, i18n, utils }) {
 
     const InstalledAddonCard = react.memo(({ addon, marketplaceAddon, marketplaceStateKnown, removing, onRemove }) => {
         const isDirect = addon.source === 'direct-url';
-        const isMissing = !isDirect && marketplaceStateKnown && !marketplaceAddon;
+        const isBlocked = addon.loadStatus === 'blocked';
+        const isMissing = !isDirect && !isBlocked && marketplaceStateKnown && !marketplaceAddon;
+        const problem = isBlocked
+            ? { badge: 'marketplace.blocked', text: 'marketplace.blockedDescription' }
+            : addon.loadStatus === 'failed' && { badge: 'marketplace.loadFailed', text: 'marketplace.loadError' };
         const sourceUrl = addon.githubUrl || addon.downloadUrl || '';
         const openSource = useCallback(() => {
             const safeUrl = utils.sanitizeHttpUrl(sourceUrl);
@@ -180,7 +184,7 @@ export function createMarketplaceCards({ react, host, i18n, utils }) {
         }, [sourceUrl]);
 
         return react.createElement('article', {
-            className: `ivlyrics-marketplace-installed-card${addon.loadStatus === 'failed' ? ' has-error' : ''}`
+            className: `ivlyrics-marketplace-installed-card${problem ? ' has-error' : ''}`
         },
             react.createElement('div', { className: 'ivlyrics-marketplace-installed-icon' },
                 addon.preview
@@ -206,17 +210,17 @@ export function createMarketplaceCards({ react, host, i18n, utils }) {
                         : isMissing
                             ? 'marketplace.sourceUnavailable'
                             : 'marketplace.browseTab')),
-                    addon.loadStatus === 'failed' && react.createElement('span', {
+                    problem && react.createElement('span', {
                         className: 'ivlyrics-marketplace-source-badge is-error'
-                    }, i18n.t('marketplace.loadFailed'))
+                    }, i18n.t(problem.badge))
                 ),
                 react.createElement('div', { className: 'ivlyrics-marketplace-installed-meta' },
                     react.createElement('span', null, addon.author || '—'),
                     react.createElement('span', null, i18n.t('marketplace.version', { version: addon.version || '0.0.0' })),
                     addon.installedAt && react.createElement('span', null, formatInstalledDate(addon.installedAt))
                 ),
-                addon.loadStatus === 'failed' && react.createElement('p', { className: 'ivlyrics-marketplace-installed-warning' },
-                    i18n.t('marketplace.loadError')
+                problem && react.createElement('p', { className: 'ivlyrics-marketplace-installed-warning' },
+                    i18n.t(problem.text)
                 ),
                 sourceUrl && react.createElement('button', {
                     type: 'button',

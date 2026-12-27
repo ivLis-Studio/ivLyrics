@@ -3417,6 +3417,9 @@ export default {
     "sourceDirect": "직접 URL",
     "sourceUnavailable": "더 이상 게시되지 않음",
     "loadFailed": "불러오기 실패",
+    "blocked": "차단됨",
+    "blockedDescription": "ivLyrics 차단 목록에 있는 에드온이라 설치하거나 실행할 수 없습니다.",
+    "blockedNotification": "차단 목록에 오른 에드온 {name}의 실행을 중지했습니다. Spotify를 다시 시작하면 완전히 종료됩니다.",
     "viewSource": "배포처 보기",
     "installedEmpty": "아직 마켓플레이스 또는 직접 URL 에드온이 설치되지 않았습니다."
   }
