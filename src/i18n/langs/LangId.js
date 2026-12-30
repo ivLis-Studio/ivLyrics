@@ -3136,6 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "akhir belum ditetapkan",
       "legendNeighbours": "baris di sekitarnya",
+      "legendSelect": "Ctrl/Shift + klik: pilih beberapa untuk digeser bersama",
       "openEndShort": "akhir belum ditetapkan",
       "dragStart": "Seret untuk menggeser awal suku kata ini (Shift = halus)",
       "dragEnd": "Seret untuk menetapkan akhir suku kata terakhir",

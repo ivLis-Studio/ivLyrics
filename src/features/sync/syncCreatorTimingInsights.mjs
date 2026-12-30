@@ -8,7 +8,7 @@ import { readSyncCreatorPosition } from './syncCreatorSeek.mjs';
 import { shiftSyncCreatorSelectedTiming } from './syncCreatorOffsetTiming.mjs';
 import { areSyncCreatorParallelRangesEqual } from './parallelTiming.mjs';
 import { getSyncCreatorPreviewLinePronunciation } from './syncCreatorPreviewReadings.mjs';
-import { TOSS_BLUE, TOSS_BLUE_BORDER, TOSS_BLUE_SOFT, TOSS_BORDER, TOSS_RED } from './syncCreatorStyles.mjs';
+import { TOSS_BLUE, TOSS_BLUE_BORDER, TOSS_BLUE_PICKED, TOSS_BLUE_SOFT, TOSS_BORDER, TOSS_RED } from './syncCreatorStyles.mjs';
 import { findSegmentIndex } from '../player/cdAudioAnalysis.mjs';
 import { createCdAnalysisLoader } from '../player/createCdAnalysisLoader.mjs';
 
@@ -38,6 +38,8 @@ const SYNC_LOOP_SEEK_COOLDOWN_MS = 250;
 const SYNC_LOOP_TRACK_END_MARGIN_MS = 350;
 // A drag on the timeline reports every pointer event, and each seek is a command to Spotify.
 const SYNC_SCRUB_INTERVAL_MS = 120;
+// A press that also picks or plays a syllable must move this far before it counts as a drag.
+const SYNC_INSIGHT_DRAG_SLOP_PX = 4;
 const SYNC_INSIGHT_WARN = '#f5a524';
 const SYNC_INSIGHT_SEVERITY_RANK = { error: 0, warn: 1, info: 2 };
 const syncInsightText = (i18n, key, fallback, values) => {
@@ -179,7 +181,7 @@ const buildSyncInsightBlocks = (times, chars, endTime) => {
 				text = pendingText + char;
 			}
 		}
-		blocks.push({ time, lastTime: time, text, firstIndex, lastIndex: index });
+		blocks.push({ time, lastTime: time, text, charIndex: index, firstIndex, lastIndex: index });
 		pendingStart = -1;
 		pendingText = '';
 	}
@@ -977,22 +979,22 @@ function useSyncCreatorTimingInsights({
 	const editTargetKey = editable ? `${editing.currentLineStart}:${view.targetId}` : null;
 	const editTargetKeyRef = useRef(editTargetKey);
 	editTargetKeyRef.current = editTargetKey;
-	const shiftBlockStart = useCallback((block, deltaSec, targetKey) => {
+	const shiftBlockStarts = useCallback((ranges, deltaSec, targetKey) => {
 		const edit = editingRef.current;
 		if (!targetKey || targetKey !== editTargetKeyRef.current) return;
-		if (!edit || !block || !Number.isFinite(deltaSec) || !canStartOperation()) return;
+		if (!edit || !ranges?.length || !Number.isFinite(deltaSec) || !canStartOperation()) return;
 		const { setSyncData, claimSessionForLocalEditing, resetCurrentSyncInput, currentLineStart, currentParallelTemplate, activeParallelPart, timingHelpers } = edit;
 		claimSessionForLocalEditing();
 		resetCurrentSyncInput();
 		setSyncData((prev) => {
 			const heldEnd = findSyncInsightEditTarget(prev?.lines?.find((line) => line.start === currentLineStart), activeParallelPart)?.lastCharEnd;
-			const next = shiftSyncCreatorSelectedTiming(prev, {
+			const next = ranges.reduce((data, selectionRange) => shiftSyncCreatorSelectedTiming(data, {
 				deltaMs: deltaSec * 1000,
-				selectionRange: { start: block.firstIndex, end: block.lastIndex },
+				selectionRange,
 				currentLineStart,
 				currentParallelTemplate,
 				activeParallelPart
-			}, timingHelpers);
+			}, timingHelpers), prev);
 			// Moving the last syllable's start must not drag its held end along with it.
 			return next === prev || !isFiniteSyncCreatorTime(heldEnd) ? next : updateSyncInsightEditTarget(next, currentLineStart, activeParallelPart, (target, times) => heldEnd > times[times.length - 1] + 0.001 ? { ...target, lastCharEnd: heldEnd } : target);
 		});
@@ -1020,7 +1022,7 @@ function useSyncCreatorTimingInsights({
 		selectLine,
 		jumpToIssue,
 		rewindToFirstWord,
-		edit: { editable, targetKey: editTargetKey, shiftBlockStart, setLineEnd }
+		edit: { editable, targetKey: editTargetKey, shiftBlockStarts, setLineEnd }
 	};
 }
 const renderSyncCreatorHealthPanel = ({ react, i18n, styles: s, lyricsText, issues, currentLineIndex, collapsed, setCollapsed, onSelect }) => {
@@ -1089,6 +1091,16 @@ const SYNC_INSIGHT_FLAG_STYLES = {
 	long: { background: 'rgba(245,165,36,0.18)', borderColor: 'rgba(245,165,36,0.65)' },
 	open: { background: 'transparent', borderStyle: 'dashed' }
 };
+// Syllables that move together: neighbours in the list form one run, bounded by the syllables around it.
+const getSyncInsightDragRuns = (drag) => {
+	const runs = [];
+	for (const index of drag.indexes ?? [drag.index]) {
+		const run = runs[runs.length - 1];
+		if (run && index === run.last + 1) run.last = index;
+		else runs.push({ first: index, last: index });
+	}
+	return runs;
+};
 const getSyncInsightDragBounds = (blocks, drag) => {
 	const block = blocks[drag.index];
 	if (drag.kind === 'end') {
@@ -1099,48 +1111,95 @@ const getSyncInsightDragBounds = (blocks, drag) => {
 	}
 	// Like shiftSyncCreatorSelectionTimes, the moved range is firstIndex..lastIndex, bounded by its neighbouring stamps.
 	// The gap is wider here: a syllable pushed right up to its neighbour would merge with it and lose its handle.
-	const previous = blocks[drag.index - 1];
-	const following = blocks[drag.index + 1];
-	const lower = previous ? Math.min(0, previous.lastStamp + SYNC_INSIGHT_MIN_GAP_SEC - block.firstStamp) : -Math.min(block.firstStamp, block.time);
-	const upper = following ? Math.max(0, following.firstStamp - SYNC_INSIGHT_MIN_GAP_SEC - block.lastStamp) : block.end !== null && block.end !== undefined ? block.end - 0.001 - block.lastStamp : Infinity;
+	let lower = -Infinity;
+	let upper = Infinity;
+	for (const run of getSyncInsightDragRuns(drag)) {
+		const first = blocks[run.first];
+		const last = blocks[run.last];
+		const previous = blocks[run.first - 1];
+		const following = blocks[run.last + 1];
+		lower = Math.max(lower, previous ? Math.min(0, previous.lastStamp + SYNC_INSIGHT_MIN_GAP_SEC - first.firstStamp) : -Math.min(first.firstStamp, first.time));
+		upper = Math.min(upper, following ? Math.max(0, following.firstStamp - SYNC_INSIGHT_MIN_GAP_SEC - last.lastStamp) : last.end !== null && last.end !== undefined ? last.end - 0.001 - last.lastStamp : Infinity);
+	}
 	return { base: block.time, lower, upper };
 };
 const applySyncInsightDragPreview = (blocks, drag) => {
 	if (!drag || !drag.delta) return blocks;
+	const moved = new Set(drag.indexes ?? [drag.index]);
 	return blocks.map((block, index) => {
 		if (drag.kind === 'end') return index === drag.index ? { ...block, end: drag.base + drag.delta, displayEnd: null, flag: null } : block;
-		if (index === drag.index) return { ...block, time: block.time + drag.delta, lastTime: block.lastTime + drag.delta };
-		if (index === drag.index - 1) return { ...block, end: block.end + drag.delta };
-		return block;
+		const next = moved.has(index) ? { ...block, time: block.time + drag.delta, lastTime: block.lastTime + drag.delta } : block;
+		// A syllable ends where the following one starts.
+		return moved.has(index + 1) ? { ...next, end: block.end + drag.delta } : next;
 	});
 };
-const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlock, onSetEnd, fill }) => {
+const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlocks, onSetEnd, fill }) => {
 	const containerRef = react.useRef(null);
 	const [drag, setDrag] = react.useState(null);
 	const [focusedHandle, setFocusedHandle] = react.useState(null);
+	// Kept by character, because an edit can regroup the syllables.
+	const [selection, setSelection] = react.useState(null);
+	const draggedRef = react.useRef(false);
 	const T = (key, fallback, values) => syncInsightText(i18n, `syncCreator.timing.${key}`, fallback, values);
 	const span = windowEnd - windowStart;
 	const left = (time) => `${(time - windowStart) / span * 100}%`;
 	const blocks = applySyncInsightDragPreview(sourceBlocks, drag);
-	const commitMove = (kind, index, base, delta) => {
-		if (Math.abs(delta) < 0.001) return;
-		if (kind === 'end') onSetEnd?.(base + delta, targetKey);
-		else onShiftBlock?.(sourceBlocks[index], delta, targetKey);
+	const picked = editable && selection?.targetKey === targetKey
+		? sourceBlocks.flatMap((block, index) => selection.chars.includes(block.charIndex) ? [index] : []) : [];
+	// A picked syllable takes the other picked ones along.
+	const getMove = (kind, index) => ({ kind, index, indexes: kind === 'start' && picked.includes(index) ? picked : [index] });
+	const isPicking = (event) => editable && (event.ctrlKey || event.metaKey || event.shiftKey);
+	// Focus on a picked syllable's handle lets the arrow keys move the selection.
+	const focusHandle = (event, index) => {
+		if (event.detail > 0 && index !== undefined) containerRef.current?.querySelector?.(`[data-syllable="${index}"]`)?.focus({ preventScroll: true });
 	};
-	const startDrag = (kind, index) => (event) => {
+	const pickBlock = (event, index) => {
+		const { charIndex } = sourceBlocks[index];
+		const anchorIndex = picked.length ? sourceBlocks.findIndex((block) => block.charIndex === selection.anchor) : -1;
+		let anchor = charIndex;
+		let indexes;
+		if (event.shiftKey) {
+			const from = anchorIndex < 0 ? index : anchorIndex;
+			anchor = sourceBlocks[from].charIndex;
+			indexes = sourceBlocks.map((_, item) => item).slice(Math.min(from, index), Math.max(from, index) + 1);
+		} else indexes = picked.includes(index) ? picked.filter((item) => item !== index) : [...picked, index];
+		setSelection(indexes.length ? { targetKey, anchor, chars: indexes.map((item) => sourceBlocks[item].charIndex) } : null);
+		focusHandle(event, indexes.includes(index) ? index : indexes[0]);
+	};
+	// The browser also reports a click when a drag ends.
+	const endedDrag = () => {
+		const dragged = draggedRef.current;
+		draggedRef.current = false;
+		return dragged;
+	};
+	const commitMove = (move, base, delta) => {
+		if (Math.abs(delta) < 0.001) return;
+		if (move.kind === 'end') onSetEnd?.(base + delta, targetKey);
+		else onShiftBlocks?.(getSyncInsightDragRuns(move).map(({ first, last }) => ({ start: sourceBlocks[first].firstIndex, end: sourceBlocks[last].lastIndex })), delta, targetKey);
+	};
+	const startDrag = (kind, index, fromBody = false) => (event) => {
 		if (event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const rect = containerRef.current?.getBoundingClientRect?.();
 		if (!editable || !rect || !(rect.width > 0)) return;
-		const bounds = getSyncInsightDragBounds(sourceBlocks, { kind, index });
+		const move = getMove(kind, index);
+		const bounds = getSyncInsightDragBounds(sourceBlocks, move);
 		if (!(bounds.upper >= bounds.lower)) return;
-		let current = { kind, index, base: bounds.base, delta: 0 };
+		let current = { ...move, base: bounds.base, delta: 0 };
+		let held = fromBody || isPicking(event);
+		draggedRef.current = false;
 		// Shift = fine control (1/4 speed), from wherever the handle is when it is pressed.
 		let from = { clientX: event.clientX, delta: 0, fine: Boolean(event.shiftKey) };
 		setDrag(current);
 		startSyncInsightDrag(event, {
 			move: ({ clientX, shiftKey }) => {
+				if (held) {
+					if (Math.abs(clientX - from.clientX) < SYNC_INSIGHT_DRAG_SLOP_PX) return;
+					held = false;
+					from = { clientX, delta: 0, fine: shiftKey };
+				}
+				draggedRef.current = true;
 				if (shiftKey !== from.fine) from = { clientX, delta: current.delta, fine: shiftKey };
 				const raw = from.delta + (clientX - from.clientX) / rect.width * span * (shiftKey ? 0.25 : 1);
 				current = { ...current, delta: Math.round(Math.max(bounds.lower, Math.min(bounds.upper, raw)) * 1000) / 1000 };
@@ -1148,20 +1207,22 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 			},
 			finish: (completed) => {
 				setDrag(null);
-				if (completed) commitMove(kind, index, current.base, current.delta);
+				if (completed) commitMove(move, current.base, current.delta);
 			}
 		});
 	};
 	const handle = (key, kind, index, time) => {
 		const hint = kind === 'end' ? T('dragEnd', 'Drag to set where the last syllable ends') : T('dragStart', "Drag to move this syllable's start (Shift = fine)");
-		const bounds = getSyncInsightDragBounds(sourceBlocks, { kind, index });
+		const move = getMove(kind, index);
+		const bounds = getSyncInsightDragBounds(sourceBlocks, move);
 		const toMs = (sec) => Math.round(sec * 1000);
 		const focused = focusedHandle === key;
-		const highlighted = focused || (drag && drag.kind === kind && drag.index === index);
+		const highlighted = focused || (kind === 'start' && picked.includes(index)) || (drag && drag.kind === kind && drag.index === index);
 		return react.createElement('div', {
 			key,
 			role: 'slider',
 			tabIndex: 0,
+			'data-syllable': kind === 'start' ? index : undefined,
 			'aria-label': `${blocks[index].text}: ${hint}`,
 			'aria-valuemin': toMs(bounds.base + bounds.lower),
 			'aria-valuemax': toMs(Number.isFinite(bounds.upper) ? bounds.base + bounds.upper : Math.max(time, windowEnd)),
@@ -1170,15 +1231,26 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 			title: hint,
 			onPointerDown: startDrag(kind, index),
 			onKeyDown: (event) => {
+				if (event.key === 'Escape' && picked.length && !drag) {
+					event.preventDefault();
+					event.stopPropagation();
+					setSelection(null);
+					return;
+				}
 				const step = getSyncInsightSliderDelta(event, { step: 0.01, fine: 0.001, page: 0.1 });
 				if (step === null || drag) return;
 				event.preventDefault();
 				event.stopPropagation();
-				commitMove(kind, index, bounds.base, Math.round(Math.max(bounds.lower, Math.min(bounds.upper, step)) * 1000) / 1000);
+				commitMove(move, bounds.base, Math.round(Math.max(bounds.lower, Math.min(bounds.upper, step)) * 1000) / 1000);
 			},
 			onFocus: () => setFocusedHandle(key),
 			onBlur: () => setFocusedHandle(null),
-			onClick: (event) => event.stopPropagation(),
+			onClick: (event) => {
+				event.stopPropagation();
+				// The handles cover most of a narrow syllable, so they pick it as well.
+				if (!endedDrag() && isPicking(event)) pickBlock(event, index);
+				else if (picked.includes(index)) focusHandle(event, index);
+			},
 			style: {
 				position: 'absolute',
 				top: '-3px',
@@ -1205,8 +1277,11 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		'div',
 		{
 			ref: containerRef,
+			onPointerDownCapture: () => { draggedRef.current = false; },
 			onClick: (event) => {
-				if (!seekTo || event.target.closest?.('button')) return;
+				if (event.target.closest?.('button')) return;
+				setSelection(null);
+				if (!seekTo) return;
 				const rect = event.currentTarget.getBoundingClientRect();
 				if (!(rect.width > 0)) return;
 				const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
@@ -1261,12 +1336,21 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 				const end = block.end ?? block.displayEnd;
 				const name = block.reading ? `“${block.text}” (${block.reading})` : `“${block.text}”`;
 				const label = block.duration === null && block.end === null ? `${name} ${formatSyncInsightSec(block.time)} → ${T('openEndShort', 'no end set')}` : `${name} ${formatSyncInsightSec(block.time)} → ${formatSyncInsightSec(end)} (${formatSyncInsightMs(end - block.time)})`;
+				const isPicked = picked.includes(index);
 				return react.createElement('button', {
 					key: index,
 					type: 'button',
 					title: label,
+					'aria-pressed': editable ? isPicked : undefined,
+					onPointerDown: isPicked ? startDrag('start', index, true) : undefined,
+					// Shift would extend a text selection from wherever the last click was.
+					onMouseDown: (event) => { if (isPicking(event)) event.preventDefault(); },
 					onClick: (event) => {
 						event.stopPropagation();
+						if (endedDrag()) return focusHandle(event, index);
+						if (isPicking(event)) return pickBlock(event, index);
+						if (isPicked) focusHandle(event, index);
+						else setSelection(null);
 						seekTo(block.time * 1000 - 300);
 					},
 					style: {
@@ -1288,7 +1372,8 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 						cursor: 'pointer',
 						textAlign: 'left',
 						...hasReadings ? { display: 'flex', flexDirection: 'column', justifyContent: 'center' } : null,
-						...SYNC_INSIGHT_FLAG_STYLES[block.flag] || null
+						...SYNC_INSIGHT_FLAG_STYLES[block.flag] || null,
+						...isPicked ? { background: TOSS_BLUE_PICKED, boxShadow: `inset 0 0 0 1px ${TOSS_BLUE}`, cursor: 'col-resize', touchAction: 'none' } : null
 					}
 				}, hasReadings ? [
 					react.createElement('span', { key: 'text', style: { overflow: 'hidden' } }, block.text),
@@ -1573,14 +1658,14 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 						editable: row.active && Boolean(edit?.editable) && row.blocks.length > 0,
 						canSetEnd: row.canSetEnd,
 						targetKey: edit?.targetKey,
-						onShiftBlock: edit?.shiftBlockStart,
+						onShiftBlocks: edit?.shiftBlockStarts,
 						onSetEnd: edit?.setLineEnd,
 						fill
 					}) : react.createElement('div', { style: { fontSize: '11.5px', color: 'var(--spice-subtext)', margin: '4px 0 6px', lineHeight: '30px' } }, multi ? T('partNotSynced', 'This vocal part has no timing yet.') : T('noTimingYet', 'Not synced yet — audio around where it should start:'));
-					if (!multi) return react.createElement(react.Fragment, { key: `line-${view.lineIndex}` }, strip);
+					if (!multi) return react.createElement(react.Fragment, { key: `line-${trackUri}-${view.lineIndex}` }, strip);
 					return react.createElement(
 						'div',
-						{ key: `line-${view.lineIndex}-part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5, ...fill ? { flex: '1 0 auto' } : null } },
+						{ key: `line-${trackUri}-${view.lineIndex}-part-${row.id}`, style: { display: 'flex', alignItems: 'center', gap: 0, opacity: row.active ? 1 : 0.5, ...fill ? { flex: '1 0 auto' } : null } },
 						react.createElement('button', {
 							type: 'button',
 							title: row.active ? T('partActive', 'Vocal part {part} (editing)', { part: row.label }) : T('partSelect', 'Edit vocal part {part}', { part: row.label }),
@@ -1625,7 +1710,8 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 				react.createElement('span', null, react.createElement('span', { style: { color: TOSS_RED } }, '■ '), T('legendShort', '< 40ms')),
 				react.createElement('span', null, react.createElement('span', { style: { color: SYNC_INSIGHT_WARN } }, '■ '), T('legendLong', '> 2.5s')),
 				react.createElement('span', null, '⬚ ', T('legendOpen', 'no end set')),
-				react.createElement('span', null, '┆ ', T('legendNeighbours', 'neighbour lines'))
+				react.createElement('span', null, '┆ ', T('legendNeighbours', 'neighbour lines')),
+				edit?.editable && react.createElement('span', null, '⧉ ', T('legendSelect', 'Ctrl/Shift + click: select several to move together'))
 			)
 		))))
 	);

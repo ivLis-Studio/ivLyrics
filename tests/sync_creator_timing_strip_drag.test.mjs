@@ -39,10 +39,9 @@ const collect = (node, matches, found = []) => {
 	return found;
 };
 
-const createEditor = (lines, parallelParts = null) => {
-	const lyricsLines = ["abc", "def"];
+const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"]) => {
 	const lyricDocument = {
-		lyricsLines, lineChars: lyricsLines.map(line => [...line]), lineCharOffsets: [0, 3], lineIndexByStart: new Map([[0, 0], [3, 1]]),
+		lyricsLines, lineChars: lyricsLines.map(line => [...line]), lineCharOffsets: [0, lyricsLines[0].length], lineIndexByStart: new Map([[0, 0], [lyricsLines[0].length, 1]]),
 	};
 	const hooks = createHooks();
 	const stripHooks = createHooks();
@@ -69,7 +68,11 @@ const createEditor = (lines, parallelParts = null) => {
 		stripHooks.begin();
 		const output = strip.type(strip.props);
 		output.props.ref.current = { getBoundingClientRect: () => ({ left: 0, width: 1000 }) };
-		return { panel, insights, view: insights.view, handles: collect(output, node => node.props?.role === "slider") };
+		return {
+			panel, insights, view: insights.view, handles: collect(output, node => node.props?.role === "slider"),
+			syllables: collect(output, node => node.type === "button" && Number.isInteger(node.key)),
+			background: output,
+		};
 	};
 	return editor;
 };
@@ -225,6 +228,140 @@ test("a pointer drag gives focus back so arrow keys keep changing lines", () => 
 	const drag = startDrag(handleByKey(editor.render(), "start-1"), { blur: () => { blurred++; } });
 	drag.pointerup({});
 	assert.equal(blurred, 1);
+});
+
+// Four syllables in the first line, so a selection can leave some of them out.
+const makeLongLine = (extra = {}) => [{ start: 0, end: 3, chars: [1, 1.5, 2, 2.5], ...extra }];
+const createLongEditor = (extra) => createEditor(makeLongLine(extra), null, ["abcd", "ef"]);
+const times = editor => editor.data.lines[0].chars;
+const click = (node, modifiers = {}) => node.props.onClick({
+	detail: 1, clientX: 0, ...modifiers, stopPropagation() {}, target: { closest: () => null },
+	currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 1000 }) },
+});
+const pick = (editor, index, modifiers) => click(editor.render().syllables[index], modifiers);
+const selected = editor => editor.render().syllables.flatMap((node, index) => node.props["aria-pressed"] ? [index] : []);
+const secondsPerPixel = ({ view }) => (view.windowEnd - view.windowStart) / 1000;
+
+test("Ctrl or Cmd click picks syllables one by one, and Shift click picks everything in between", () => {
+	const editor = createLongEditor();
+	pick(editor, 0, { ctrlKey: true });
+	pick(editor, 2, { metaKey: true });
+	assert.deepEqual(selected(editor), [0, 2]);
+	pick(editor, 0, { ctrlKey: true });
+	assert.deepEqual(selected(editor), [2]);
+
+	const range = createLongEditor();
+	pick(range, 3, { shiftKey: true });
+	pick(range, 1, { shiftKey: true });
+	assert.deepEqual(selected(range), [1, 2, 3]);
+	pick(range, 2, { shiftKey: true });
+	assert.deepEqual(selected(range), [2, 3], "a second Shift click measures from the same syllable");
+	assert.deepEqual([editor.seeks, range.seeks], [[], []], "picking does not move playback");
+});
+
+test("a click on the start handle of a narrow syllable picks it too", () => {
+	const editor = createLongEditor();
+	click(handleByKey(editor.render(), "start-1"), { ctrlKey: true });
+	assert.deepEqual(selected(editor), [1]);
+	click(handleByKey(editor.render(), "start-2"));
+	assert.deepEqual(selected(editor), [1]);
+});
+
+test("a plain click outside the selection clears it, and one inside keeps it", () => {
+	const editor = createLongEditor();
+	pick(editor, 0, { ctrlKey: true });
+	pick(editor, 1, { ctrlKey: true });
+	pick(editor, 1);
+	assert.deepEqual(selected(editor), [0, 1]);
+	pick(editor, 3);
+	assert.deepEqual(selected(editor), []);
+	pick(editor, 0, { ctrlKey: true });
+	click(editor.render().background);
+	assert.deepEqual(selected(editor), []);
+	assert.equal(editor.seeks.length, 3, "every plain click still seeks");
+});
+
+test("dragging a picked syllable moves all of them and leaves the others alone", () => {
+	for (const grab of ["body", "handle"]) {
+		const editor = createLongEditor();
+		pick(editor, 0, { ctrlKey: true });
+		pick(editor, 2, { ctrlKey: true });
+		const rendered = editor.render();
+		const drag = startDrag(grab === "body" ? rendered.syllables[2] : handleByKey(rendered, "start-0"));
+		// The body gives a click some room before it turns into a drag.
+		drag.pointermove({ buttons: 1, clientX: 510, shiftKey: false });
+		drag.pointermove({ buttons: 1, clientX: 550, shiftKey: false });
+		drag.pointerup({});
+		const pixels = grab === "body" ? 40 : 50;
+		const moved = pixels * secondsPerPixel(rendered);
+		assert.deepEqual(times(editor), [+(1 + moved).toFixed(3), 1.5, +(2 + moved).toFixed(3), 2.5], grab);
+		assert.deepEqual(selected(editor), [0, 2], "the selection can be moved again");
+	}
+});
+
+test("a group stops together at the first neighbour that is not picked", () => {
+	const editor = createLongEditor({ chars: [1, 1.5, 2, 2.1] });
+	pick(editor, 0, { ctrlKey: true });
+	pick(editor, 2, { ctrlKey: true });
+	const drag = startDrag(handleByKey(editor.render(), "start-0"));
+	drag.pointermove({ buttons: 1, clientX: 900, shiftKey: false });
+	drag.pointerup({});
+	assert.deepEqual(times(editor), [1.097, 1.5, 2.097, 2.1]);
+});
+
+test("a handle outside the selection moves only its own syllable", () => {
+	const editor = createLongEditor();
+	pick(editor, 0, { ctrlKey: true });
+	pick(editor, 1, { ctrlKey: true });
+	pressKey(handleByKey(editor.render(), "start-3"), "ArrowRight");
+	assert.deepEqual(times(editor), [1, 1.5, 2, 2.51]);
+});
+
+test("a whole line with a held end moves without its end", () => {
+	const editor = createLongEditor({ lastCharEnd: 3 });
+	pick(editor, 0, { shiftKey: true });
+	pick(editor, 3, { shiftKey: true });
+	pressKey(handleByKey(editor.render(), "start-0"), "ArrowRight");
+	assert.deepEqual([times(editor), editor.data.lines[0].lastCharEnd], [[1.01, 1.51, 2.01, 2.51], 3]);
+});
+
+test("a press on a picked syllable that hardly moves is still a click", () => {
+	const editor = createLongEditor();
+	pick(editor, 1, { ctrlKey: true });
+	const drag = startDrag(editor.render().syllables[1]);
+	drag.pointermove({ buttons: 1, clientX: 502, shiftKey: false });
+	drag.pointerup({});
+	pick(editor, 1);
+	assert.deepEqual(times(editor), [1, 1.5, 2, 2.5]);
+	assert.equal(editor.seeks.length, 1);
+
+	const moved = startDrag(editor.render().syllables[1]);
+	moved.pointermove({ buttons: 1, clientX: 520, shiftKey: false });
+	moved.pointermove({ buttons: 1, clientX: 540, shiftKey: false });
+	moved.pointerup({});
+	pick(editor, 1);
+	assert.equal(editor.seeks.length, 1, "the click that ends a drag does not seek");
+});
+
+test("arrow keys move the selection and Escape clears it before the editor closes", () => {
+	const editor = createLongEditor();
+	pick(editor, 1, { ctrlKey: true });
+	pick(editor, 2, { ctrlKey: true });
+	const press = (name, modifiers) => pressKey(handleByKey(editor.render(), "start-1"), name, modifiers);
+	assert.ok(press("ArrowLeft"));
+	assert.ok(press("ArrowLeft", { shiftKey: true }));
+	assert.deepEqual(times(editor), [1, 1.489, 1.989, 2.5]);
+	assert.ok(press("Escape"));
+	assert.deepEqual(selected(editor), []);
+	assert.equal(press("Escape"), false);
+});
+
+test("a selection belongs to the line it was made on and is off while recording", () => {
+	const editor = createEditor(makeLines());
+	pick(editor, 1, { ctrlKey: true });
+	const pressed = view => view.syllables.filter(node => node.props["aria-pressed"]).length;
+	assert.equal(pressed(editor.render({ lineIndex: 1 })), 0);
+	assert.equal(pressed(editor.render({ mode: "record" })), 0);
 });
 
 const renderLoopBar = (hooks, props) => {

@@ -3136,6 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "अंत तय नहीं",
       "legendNeighbours": "पड़ोसी पंक्तियाँ",
+      "legendSelect": "Ctrl/Shift + क्लिक: एक साथ खिसकाने के लिए कई चुनें",
       "openEndShort": "अंत तय नहीं",
       "dragStart": "इस अक्षर की शुरुआत खिसकाने के लिए खींचें (Shift = बारीक)",
       "dragEnd": "अंतिम अक्षर का अंत तय करने के लिए खींचें",

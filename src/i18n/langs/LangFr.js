@@ -3136,6 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "aucune fin définie",
       "legendNeighbours": "lignes voisines",
+      "legendSelect": "Ctrl/Maj + clic : en sélectionner plusieurs à déplacer ensemble",
       "openEndShort": "aucune fin définie",
       "dragStart": "Faites glisser pour déplacer le début de cette syllabe (Maj = fin)",
       "dragEnd": "Faites glisser pour fixer la fin de la dernière syllabe",

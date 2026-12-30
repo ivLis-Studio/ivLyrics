@@ -3136,6 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "kein Ende gesetzt",
       "legendNeighbours": "Nachbarzeilen",
+      "legendSelect": "Strg/Shift + Klick: mehrere auswählen und gemeinsam verschieben",
       "openEndShort": "kein Ende gesetzt",
       "dragStart": "Ziehen, um den Start dieser Silbe zu verschieben (Shift = fein)",
       "dragEnd": "Ziehen, um das Ende der letzten Silbe festzulegen",

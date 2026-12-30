@@ -3136,6 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "終了位置なし",
       "legendNeighbours": "前後の行",
+      "legendSelect": "Ctrl/Shift + クリック: 複数選択してまとめて移動",
       "openEndShort": "終了位置なし",
       "dragStart": "ドラッグしてこの音節の開始を移動 (Shift = 微調整)",
       "dragEnd": "ドラッグして最後の音節の終了位置を設定",
