@@ -9,7 +9,7 @@ import { createSyncCreatorShortcutSettings } from "#ivlyrics/features/sync/syncC
 // Drives the real hook and strip: preview keeps moving the current line while
 // a handle is held, and the edit must only ever reach the line it started on.
 
-const createHooks = () => {
+const createHooks = ({ effects = null } = {}) => {
 	const slots = [];
 	let cursor = 0;
 	return {
@@ -25,7 +25,11 @@ const createHooks = () => {
 			},
 			useMemo: build => (cursor++, build()),
 			useCallback: callback => (cursor++, callback),
-			useEffect: () => { cursor++; },
+			useEffect: setup => {
+				const slot = slots[cursor] ??= {};
+				cursor++;
+				effects?.push(() => { slot.leave?.(); slot.leave = setup(); });
+			},
 		},
 	};
 };
@@ -39,13 +43,25 @@ const collect = (node, matches, found = []) => {
 	return found;
 };
 
+// The page around the strip and a dragged element, which the editor's Escape handler also listens to.
+const createPage = () => {
+	const listeners = {};
+	return {
+		listeners,
+		addEventListener: (type, listener) => { listeners[type] = listener; },
+		removeEventListener: (type, listener) => { if (listeners[type] === listener) delete listeners[type]; },
+	};
+};
+
 const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"]) => {
 	const lyricDocument = {
 		lyricsLines, lineChars: lyricsLines.map(line => [...line]), lineCharOffsets: [0, lyricsLines[0].length], lineIndexByStart: new Map([[0, 0], [lyricsLines[0].length, 1]]),
 	};
 	const hooks = createHooks();
-	const stripHooks = createHooks();
-	const editor = { data: { lines }, seeks: [] };
+	const effects = [];
+	const stripHooks = createHooks({ effects });
+	const page = createPage();
+	const editor = { data: { lines }, seeks: [], page };
 	editor.render = ({ lineIndex = 0, mode = "preview", windowRange = null } = {}) => {
 		hooks.begin();
 		const activeParallelPart = parallelParts?.[0] || null;
@@ -66,8 +82,11 @@ const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"])
 		});
 		const strip = collect(panel, node => typeof node.type === "function" && node.props.blocks)[0];
 		stripHooks.begin();
-		const output = strip.type(strip.props);
-		output.props.ref.current = { getBoundingClientRect: () => ({ left: 0, width: 1000 }) };
+		const output = strip.type({ ...strip.props, react: stripHooks.react });
+		output.props.ref.current = {
+			getBoundingClientRect: () => ({ left: 0, width: 1000 }), contains: node => Boolean(node?.inStrip), ownerDocument: { defaultView: page },
+		};
+		effects.splice(0).forEach(run => run());
 		return {
 			panel, insights, view: insights.view, handles: collect(output, node => node.props?.role === "slider"),
 			syllables: collect(output, node => node.type === "button" && Number.isInteger(node.key)),
@@ -85,11 +104,6 @@ const startDrag = (handle, element = {}) => {
 		currentTarget: { setPointerCapture() {}, addEventListener: (type, listener) => { listeners[type] = listener; }, removeEventListener() {}, ...element },
 	});
 	return listeners;
-};
-// The page around a dragged element, which the editor's Escape handler also listens to.
-const createPage = () => {
-	const listeners = {};
-	return { listeners, addEventListener: (type, listener) => { listeners[type] = listener; } };
 };
 const makeLines = () => [{ start: 0, end: 2, chars: [1, 1.5, 2] }, { start: 3, end: 5, chars: [3, 3.5, 4] }];
 const handleByKey = (view, key) => view.handles.find(handle => handle.key === key);
@@ -343,7 +357,7 @@ test("a press on a picked syllable that hardly moves is still a click", () => {
 	assert.equal(editor.seeks.length, 1, "the click that ends a drag does not seek");
 });
 
-test("arrow keys move the selection and Escape clears it before the editor closes", () => {
+test("arrow keys move the selection", () => {
 	const editor = createLongEditor();
 	pick(editor, 1, { ctrlKey: true });
 	pick(editor, 2, { ctrlKey: true });
@@ -351,9 +365,41 @@ test("arrow keys move the selection and Escape clears it before the editor close
 	assert.ok(press("ArrowLeft"));
 	assert.ok(press("ArrowLeft", { shiftKey: true }));
 	assert.deepEqual(times(editor), [1, 1.489, 1.989, 2.5]);
-	assert.ok(press("Escape"));
+});
+
+const pressPage = (editor, key) => {
+	let claimed = false;
+	editor.render();
+	editor.page.listeners.keydown?.({ key, preventDefault: () => { claimed = true; }, stopPropagation() {} });
+	return claimed;
+};
+const pointAt = (editor, target, modifiers = {}) => {
+	editor.render();
+	editor.page.listeners.pointerdown?.({ target: { closest: () => null, ...target }, ...modifiers });
+};
+
+test("Escape clears the selection wherever the focus is, and the next one is left to the editor", () => {
+	const editor = createLongEditor();
+	assert.equal(pressPage(editor, "Escape"), false);
+	pick(editor, 1, { ctrlKey: true });
+	assert.equal(pressPage(editor, "a"), false);
+	assert.equal(pressPage(editor, "Escape"), true);
 	assert.deepEqual(selected(editor), []);
-	assert.equal(press("Escape"), false);
+	assert.equal(pressPage(editor, "Escape"), false);
+});
+
+test("a press anywhere else clears the selection", () => {
+	const editor = createLongEditor();
+	const picked = { inStrip: true, closest: selector => (selector === "[data-picked]" ? {} : null) };
+	pick(editor, 1, { ctrlKey: true });
+	pointAt(editor, picked);
+	pointAt(editor, { inStrip: true }, { ctrlKey: true });
+	assert.deepEqual(selected(editor), [1], "a press on the selection, or one that adds to it, keeps it");
+	pointAt(editor, { inStrip: false }, { ctrlKey: true });
+	assert.deepEqual(selected(editor), []);
+	pick(editor, 1, { ctrlKey: true });
+	pointAt(editor, { inStrip: true });
+	assert.deepEqual(selected(editor), []);
 });
 
 test("a selection belongs to the line it was made on and is off while recording", () => {

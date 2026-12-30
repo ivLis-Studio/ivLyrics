@@ -8,6 +8,7 @@ import { readSyncCreatorPosition } from './syncCreatorSeek.mjs';
 import { shiftSyncCreatorSelectedTiming } from './syncCreatorOffsetTiming.mjs';
 import { areSyncCreatorParallelRangesEqual } from './parallelTiming.mjs';
 import { getSyncCreatorPreviewLinePronunciation } from './syncCreatorPreviewReadings.mjs';
+import { isKeyboardShortcutComposition } from '../../core/keyboardShortcut.mjs';
 import { TOSS_BLUE, TOSS_BLUE_BORDER, TOSS_BLUE_PICKED, TOSS_BLUE_SOFT, TOSS_BORDER, TOSS_RED } from './syncCreatorStyles.mjs';
 import { findSegmentIndex } from '../player/cdAudioAnalysis.mjs';
 import { createCdAnalysisLoader } from '../player/createCdAnalysisLoader.mjs';
@@ -1166,6 +1167,32 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		setSelection(indexes.length ? { targetKey, anchor, chars: indexes.map((item) => sourceBlocks[item].charIndex) } : null);
 		focusHandle(event, indexes.includes(index) ? index : indexes[0]);
 	};
+	const canClear = picked.length > 0 && !drag;
+	react.useEffect(() => {
+		const strip = containerRef.current;
+		const view = canClear ? strip?.ownerDocument?.defaultView : null;
+		if (!view) return undefined;
+		const onPointerDown = (event) => {
+			const inStrip = strip.contains(event.target);
+			if (inStrip && (event.ctrlKey || event.metaKey || event.shiftKey || event.target.closest?.('[data-picked]'))) return;
+			setSelection(null);
+		};
+		// On the window, so it comes before the handlers that leave the preview or the editor.
+		const onKeyDown = (event) => {
+			if (event.key !== 'Escape' || isKeyboardShortcutComposition(event)) return;
+			event.preventDefault();
+			event.stopPropagation();
+			setSelection(null);
+			// The arrow keys go back to changing lines.
+			if (strip.contains(strip.ownerDocument.activeElement)) strip.ownerDocument.activeElement.blur();
+		};
+		view.addEventListener('pointerdown', onPointerDown, true);
+		view.addEventListener('keydown', onKeyDown, true);
+		return () => {
+			view.removeEventListener('pointerdown', onPointerDown, true);
+			view.removeEventListener('keydown', onKeyDown, true);
+		};
+	}, [canClear]);
 	// The browser also reports a click when a drag ends.
 	const endedDrag = () => {
 		const dragged = draggedRef.current;
@@ -1223,6 +1250,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 			role: 'slider',
 			tabIndex: 0,
 			'data-syllable': kind === 'start' ? index : undefined,
+			'data-picked': kind === 'start' && picked.includes(index) ? '' : undefined,
 			'aria-label': `${blocks[index].text}: ${hint}`,
 			'aria-valuemin': toMs(bounds.base + bounds.lower),
 			'aria-valuemax': toMs(Number.isFinite(bounds.upper) ? bounds.base + bounds.upper : Math.max(time, windowEnd)),
@@ -1231,12 +1259,6 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 			title: hint,
 			onPointerDown: startDrag(kind, index),
 			onKeyDown: (event) => {
-				if (event.key === 'Escape' && picked.length && !drag) {
-					event.preventDefault();
-					event.stopPropagation();
-					setSelection(null);
-					return;
-				}
 				const step = getSyncInsightSliderDelta(event, { step: 0.01, fine: 0.001, page: 0.1 });
 				if (step === null || drag) return;
 				event.preventDefault();
@@ -1342,6 +1364,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 					type: 'button',
 					title: label,
 					'aria-pressed': editable ? isPicked : undefined,
+					'data-picked': isPicked ? '' : undefined,
 					onPointerDown: isPicked ? startDrag('start', index, true) : undefined,
 					// Shift would extend a text selection from wherever the last click was.
 					onMouseDown: (event) => { if (isPicking(event)) event.preventDefault(); },
