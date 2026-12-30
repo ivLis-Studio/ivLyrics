@@ -6,7 +6,7 @@ import { SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC, repairSyncCreatorLineCharsFromPara
 import { countSyncDataRangeChars } from '../../lyrics/syncRenderVocalRanges.mjs';
 import { readSyncCreatorPosition } from './syncCreatorSeek.mjs';
 import { shiftSyncCreatorSelectedTiming } from './syncCreatorOffsetTiming.mjs';
-import { areSyncCreatorParallelRangesEqual } from './parallelTiming.mjs';
+import { areSyncCreatorParallelRangesEqual, findSyncCreatorTailPart } from './parallelTiming.mjs';
 import { getSyncCreatorPreviewLinePronunciation } from './syncCreatorPreviewReadings.mjs';
 import { TOSS_BLUE, TOSS_BLUE_BORDER, TOSS_BLUE_SOFT, TOSS_BORDER, TOSS_RED } from './syncCreatorStyles.mjs';
 import { findSegmentIndex } from '../player/cdAudioAnalysis.mjs';
@@ -445,11 +445,14 @@ const seekSyncLoopPlayer = (player, ms) => {
 	const value = Math.max(0, Math.round(ms));
 	player.seek(value === 1 ? 2 : value);
 };
-const findSyncInsightEditTarget = (line, part) => {
+// A line whose split was removed can still store its vocals, and then the last one keeps the held end.
+const resolveSyncInsightEditPart = (line, part) => part || findSyncCreatorTailPart(line?.parallel?.parts);
+const findSyncInsightEditTarget = (line, activePart) => {
+	const part = resolveSyncInsightEditPart(line, activePart);
 	if (!line || !part) return line || null;
 	return line.parallel?.parts?.find((entry) => entry.id === part.id && areSyncCreatorParallelRangesEqual(entry.ranges, part.ranges)) || null;
 };
-const updateSyncInsightEditTarget = (data, lineStart, part, update) => {
+const updateSyncInsightEditTarget = (data, lineStart, activePart, update) => {
 	if (!data || !Array.isArray(data.lines)) return data;
 	let changed = false;
 	const apply = (target, length) => {
@@ -461,6 +464,7 @@ const updateSyncInsightEditTarget = (data, lineStart, part, update) => {
 	};
 	const lines = data.lines.map((line) => {
 		if (line.start !== lineStart) return line;
+		const part = resolveSyncInsightEditPart(line, activePart);
 		if (!part) return apply(line, Number(line.end) - Number(line.start) + 1);
 		if (!Array.isArray(line.parallel?.parts)) return line;
 		const parts = line.parallel.parts.map((entry) => entry.id === part.id && areSyncCreatorParallelRangesEqual(entry.ranges, part.ranges) ? apply(entry, countSyncDataRangeChars(entry.ranges)) : entry);

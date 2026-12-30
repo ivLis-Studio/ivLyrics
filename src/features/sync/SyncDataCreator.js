@@ -52,7 +52,7 @@ import {
 } from '#ivlyrics/features/sync/syncCreatorCharacterPronunciation.mjs';
 import { useSyncCreatorPronunciationReadings } from '#ivlyrics/features/sync/syncCreatorPronunciationReadings.mjs';
 import {
-    createSyncCreatorVocalLayout, materializeSyncCreatorVocalDrafts,
+    createSyncCreatorVocalLayout, joinRemovedSyncCreatorSplits, materializeSyncCreatorVocalDrafts,
 } from '#ivlyrics/features/sync/syncCreatorVocalLayout.mjs';
 import { useSyncCreatorRecordingCommit } from '#ivlyrics/features/sync/syncCreatorRecordingCommit.mjs';
 import { createSyncCreatorLastCharEnd, getSyncCreatorHeldVocal } from '#ivlyrics/features/sync/syncCreatorLastCharEnd.mjs';
@@ -996,18 +996,6 @@ export function createSyncDataCreator({
 			},
 		});
 
-		const timingInsights = useSyncCreatorTimingInsights({
-			react, i18n: I18n, syncData, lyricDocument, findMergedOwnerLineIndex, currentLineIndex,
-			activeParallelPartId: activeParallelPart?.id || '',
-			playbackTimeline, mode, getPlayer: getEditorPlayer, trackUri, durationMs: trackDurationMs, goToLine,
-			canStartOperation: lifetime.canStartOperation,
-			editing: {
-				setSyncData, claimSessionForLocalEditing, resetCurrentSyncInput, currentLineStart, currentParallelTemplate, activeParallelPart,
-				timingHelpers: { mergeSyncCreatorParallelTemplate, refreshSyncCreatorLineCharsFromParallel, clipSyncCreatorLineToBounds },
-			},
-			pronunciation: { show: showCharacterPronunciations, characterPronunciations },
-			parallelParts: hasCurrentParallelParts ? currentParallelParts : null,
-		});
 		const [isHealthPanelCollapsed, setIsHealthPanelCollapsed] = useState(false);
 
 		const { lyricsTextLrclibShape, attachSelectedLrclibSource } = useSyncCreatorLrclibSnapshotSource({
@@ -1521,6 +1509,22 @@ export function createSyncDataCreator({
 			// The finished line is no longer on screen.
 			if (saved) Toast.success(`${I18n.t('syncCreator.lastCharEnd.title')} ${seconds.toFixed(2)}s`);
 		};
+		const displayedSyncData = useMemo(
+			() => joinRemovedSyncCreatorSplits(syncData, manualParallelSplitDrafts, materializeSyncCreatorParallelDrafts),
+			[syncData, manualParallelSplitDrafts, materializeSyncCreatorParallelDrafts]
+		);
+		const timingInsights = useSyncCreatorTimingInsights({
+			react, i18n: I18n, syncData: displayedSyncData, lyricDocument, findMergedOwnerLineIndex, currentLineIndex,
+			activeParallelPartId: activeParallelPart?.id || '',
+			playbackTimeline, mode, getPlayer: getEditorPlayer, trackUri, durationMs: trackDurationMs, goToLine,
+			canStartOperation: lifetime.canStartOperation,
+			editing: {
+				setSyncData, claimSessionForLocalEditing, resetCurrentSyncInput, currentLineStart, currentParallelTemplate, activeParallelPart,
+				timingHelpers: { mergeSyncCreatorParallelTemplate, refreshSyncCreatorLineCharsFromParallel, clipSyncCreatorLineToBounds },
+			},
+			pronunciation: { show: showCharacterPronunciations, characterPronunciations },
+			parallelParts: hasCurrentParallelParts ? currentParallelParts : null,
+		});
 		toggleLoopShortcutRef.current = () => timingInsights.loop.toggleLoop();
 		const renderCurrentLineTools = () => renderSyncCreatorCurrentLineTools({
 			react, i18n: I18n, styles: s, hasLyrics: lyricsText && lyricsLines.length > 0,

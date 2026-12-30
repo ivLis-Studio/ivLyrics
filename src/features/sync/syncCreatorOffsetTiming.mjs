@@ -72,6 +72,38 @@ export function readSyncCreatorOffsetPart(line, { currentParallelTemplate, activ
 	return part && hasReusableSyncCreatorParallelChars(activeParallelPart, part) ? { parallel, part } : null;
 }
 
+// A line whose split was removed still stores its vocals, and their marks are
+// the ones it shows. Move the marks there, or the next read would undo the edit.
+function shiftJoinedLineSelection(line, selectionRange, deltaSec, refreshSyncCreatorLineCharsFromParallel) {
+	const { chars } = refreshSyncCreatorLineCharsFromParallel(line);
+	const shifted = shiftSyncCreatorSelectionTimes(
+		chars, selectionRange.start, selectionRange.end, deltaSec, SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC
+	);
+	if (!shifted.ok) return line;
+	const moved = new Map();
+	for (let index = selectionRange.start; index <= selectionRange.end; index++) {
+		moved.set(line.start + index, shifted.times[index] - chars[index]);
+	}
+	const parts = line.parallel.parts.map((part) => {
+		if (!hasReusableSyncCreatorParallelChars(part, part)) return part;
+		let charIndex = 0;
+		const times = [...part.chars];
+		for (const range of part.ranges) {
+			for (let index = range.start; index <= range.end; index++, charIndex++) {
+				if (!moved.has(index)) continue;
+				times[charIndex] = roundSyncCreatorTime(times[charIndex] + moved.get(index));
+				// A second voice on the same letters is not shown, so it stays in place.
+				moved.delete(index);
+			}
+		}
+		return { ...part, chars: times, ...followSyncCreatorLastCharShift(part, part.chars, times) };
+	});
+	return refreshSyncCreatorLineCharsFromParallel({
+		...line, chars: shifted.times, ...followSyncCreatorLastCharShift(line, chars, shifted.times),
+		parallel: { ...line.parallel, parts },
+	});
+}
+
 export function shiftSyncCreatorSelectedTiming(prev, {
 	deltaMs, selectionRange, currentLineStart, currentParallelTemplate, activeParallelPart,
 }, { mergeSyncCreatorParallelTemplate, refreshSyncCreatorLineCharsFromParallel, clipSyncCreatorLineToBounds }) {
@@ -80,6 +112,11 @@ export function shiftSyncCreatorSelectedTiming(prev, {
 	if (targetIndex < 0) return prev;
 	const sourceLine = prev.lines[targetIndex];
 	if (!activeParallelPart) {
+		if (sourceLine.parallel?.parts?.length) {
+			const shiftedLine = shiftJoinedLineSelection(sourceLine, selectionRange, deltaMs / 1000, refreshSyncCreatorLineCharsFromParallel);
+			return shiftedLine === sourceLine ? prev
+				: { ...prev, lines: prev.lines.map((line, index) => index === targetIndex ? shiftedLine : line) };
+		}
 		const shifted = shiftSyncCreatorSelectionTimes(
 			sourceLine.chars, selectionRange.start, selectionRange.end,
 			deltaMs / 1000, SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC
