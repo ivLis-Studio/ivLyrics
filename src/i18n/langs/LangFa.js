@@ -3136,7 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "پایانی تعیین نشده",
       "legendNeighbours": "خطوط همسایه",
-      "legendSelect": "Ctrl/Shift + کلیک: انتخاب چند هجا برای جابه‌جایی با هم",
+      "legendSelect": "Ctrl/Cmd/Shift + کلیک: انتخاب چند هجا برای جابه‌جایی با هم",
       "openEndShort": "پایانی تعیین نشده",
       "dragStart": "برای جابه‌جایی شروع این هجا بکشید (Shift = دقیق)",
       "dragEnd": "برای تعیین پایان هجای آخر بکشید",

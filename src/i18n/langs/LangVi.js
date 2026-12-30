@@ -3136,7 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "chưa đặt kết thúc",
       "legendNeighbours": "các dòng lân cận",
-      "legendSelect": "Ctrl/Shift + nhấp: chọn nhiều âm tiết để dời cùng lúc",
+      "legendSelect": "Ctrl/Cmd/Shift + nhấp: chọn nhiều âm tiết để dời cùng lúc",
       "openEndShort": "chưa đặt kết thúc",
       "dragStart": "Kéo để dời điểm bắt đầu của âm tiết này (Shift = tinh chỉnh)",
       "dragEnd": "Kéo để đặt nơi âm tiết cuối kết thúc",

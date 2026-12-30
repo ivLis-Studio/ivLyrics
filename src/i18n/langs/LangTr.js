@@ -3136,7 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "bitiş yok",
       "legendNeighbours": "komşu satırlar",
-      "legendSelect": "Ctrl/Shift + tıklama: birlikte taşımak için birden fazlasını seçin",
+      "legendSelect": "Ctrl/Cmd/Shift + tıklama: birlikte taşımak için birden fazlasını seçin",
       "openEndShort": "bitiş yok",
       "dragStart": "Bu hecenin başlangıcını taşımak için sürükleyin (Shift = ince)",
       "dragEnd": "Son hecenin bittiği yeri belirlemek için sürükleyin",

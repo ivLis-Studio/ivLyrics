@@ -353,6 +353,23 @@ test("a handle outside the selection moves only its own syllable", () => {
 	assert.deepEqual(times(editor), [1, 1.5, 2, 2.51]);
 });
 
+test("a move that goes as far as the held end does not push it", () => {
+	for (const [key, picks] of [["start-2", [2]], ["start-3", []]]) {
+		const moved = [];
+		for (let step = 0; step < 50; step++) {
+			const end = +(2.9 + step / 1000).toFixed(3);
+			const editor = createLongEditor({ lastCharEnd: end });
+			for (const index of picks) pick(editor, index, { ctrlKey: true });
+			const drag = startDrag(handleByKey(editor.render(), key));
+			drag.pointermove({ buttons: 1, clientX: 5000, shiftKey: false });
+			drag.pointerup({});
+			if (editor.data.lines[0].lastCharEnd !== end) moved.push(end);
+			assert.ok(times(editor).at(-1) < end);
+		}
+		assert.deepEqual(moved, [], key);
+	}
+});
+
 test("a picked last syllable takes its held end along", () => {
 	const editor = createLongEditor({ lastCharEnd: 3 });
 	pick(editor, 0, { shiftKey: true });

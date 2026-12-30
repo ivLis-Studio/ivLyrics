@@ -997,7 +997,7 @@ function useSyncCreatorTimingInsights({
 				activeParallelPart
 			}, timingHelpers), prev);
 			// Unless the last syllable keeps its length, moving its start must not drag its held end along with it.
-			return withEnd || next === prev || !isFiniteSyncCreatorTime(heldEnd) ? next : updateSyncInsightEditTarget(next, currentLineStart, activeParallelPart, (target, times) => heldEnd > times[times.length - 1] + 0.001 ? { ...target, lastCharEnd: heldEnd } : target);
+			return withEnd || next === prev || !isFiniteSyncCreatorTime(heldEnd) ? next : updateSyncInsightEditTarget(next, currentLineStart, activeParallelPart, (target, times) => heldEnd > times[times.length - 1] ? { ...target, lastCharEnd: heldEnd } : target);
 		});
 	}, [canStartOperation]);
 	const setLineEnd = useCallback((endSec, targetKey) => {
@@ -1739,7 +1739,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 				react.createElement('span', null, react.createElement('span', { style: { color: SYNC_INSIGHT_WARN } }, '■ '), T('legendLong', '> 2.5s')),
 				react.createElement('span', null, '⬚ ', T('legendOpen', 'no end set')),
 				react.createElement('span', null, '┆ ', T('legendNeighbours', 'neighbour lines')),
-				edit?.editable && react.createElement('span', null, '⧉ ', T('legendSelect', 'Ctrl/Shift + click: select several to move together'))
+				edit?.editable && react.createElement('span', null, '⧉ ', T('legendSelect', 'Ctrl/Cmd/Shift + click: select several to move together'))
 			)
 		))))
 	);

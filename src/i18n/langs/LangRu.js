@@ -3136,7 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "конец не задан",
       "legendNeighbours": "соседние строки",
-      "legendSelect": "Ctrl/Shift + клик: выбрать несколько и сдвинуть вместе",
+      "legendSelect": "Ctrl/Cmd/Shift + клик: выбрать несколько и сдвинуть вместе",
       "openEndShort": "конец не задан",
       "dragStart": "Перетащите, чтобы сдвинуть начало слога (Shift = точно)",
       "dragEnd": "Перетащите, чтобы задать конец последнего слога",

@@ -3136,7 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "未設定結束點",
       "legendNeighbours": "相鄰行",
-      "legendSelect": "Ctrl/Shift + 點擊：選取多個一起移動",
+      "legendSelect": "Ctrl/Cmd/Shift + 點擊：選取多個一起移動",
       "openEndShort": "未設定結束點",
       "dragStart": "拖曳以移動此音節的開始 (Shift = 微調)",
       "dragEnd": "拖曳以設定最後一個音節的結束位置",

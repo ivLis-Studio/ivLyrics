@@ -3136,7 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "শেষ নির্ধারিত নয়",
       "legendNeighbours": "পাশের লাইন",
-      "legendSelect": "Ctrl/Shift + ক্লিক: একসঙ্গে সরাতে একাধিক বেছে নিন",
+      "legendSelect": "Ctrl/Cmd/Shift + ক্লিক: একসঙ্গে সরাতে একাধিক বেছে নিন",
       "openEndShort": "শেষ নির্ধারিত নয়",
       "dragStart": "এই সিলেবলের শুরু সরাতে টেনে আনুন (Shift = সূক্ষ্ম)",
       "dragEnd": "শেষ সিলেবল কোথায় শেষ হবে তা ঠিক করতে টেনে আনুন",

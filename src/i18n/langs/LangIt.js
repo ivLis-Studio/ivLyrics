@@ -3136,7 +3136,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "nessuna fine impostata",
       "legendNeighbours": "righe vicine",
-      "legendSelect": "Ctrl/Maiusc + clic: selezionane più di una per spostarle insieme",
+      "legendSelect": "Ctrl/Cmd/Maiusc + clic: selezionane più di una per spostarle insieme",
       "openEndShort": "nessuna fine impostata",
       "dragStart": "Trascina per spostare l'inizio di questa sillaba (Maiusc = fine)",
       "dragEnd": "Trascina per impostare dove finisce l'ultima sillaba",
