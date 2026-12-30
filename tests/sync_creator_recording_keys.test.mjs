@@ -194,6 +194,8 @@ test('Escape closes an open dialog and leaves the editor alone', () => {
 	};
 	assert.equal(press({ key: 'Enter' }), false);
 	assert.equal(press({ key: 'Escape', isComposing: true }), false);
+	assert.equal(press({ key: 'Escape', repeat: true }), true, 'a held key neither closes the dialog it opened nor the editor');
+	assert.deepEqual(closed, []);
 	assert.equal(press({ key: 'Escape' }), true);
 	assert.deepEqual(closed, ['dialog']);
 	cleanup();

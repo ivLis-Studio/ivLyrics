@@ -115,6 +115,8 @@ test("Escape closes the mounted sync creator through its draft flush handler", a
     await promise;
     editorProps.onClose();
   });
+  document.dispatchEvent(new CustomEvent("keydown", { key: "Escape", repeat: true }));
+  assert.equal(closeRequests, 0, "a key still held from closing something else does not reach the editor");
   document.dispatchEvent(new CustomEvent("keydown", { key: "Escape" }));
   assert.equal(closeRequests, 1);
   assert.ok(document.getElementById(syncOverlayId));

@@ -9,7 +9,8 @@ export function useSyncCreatorDialogEscape({ react: { useEffect }, document, clo
 		const handleEscape = (event) => {
 			if (event.key !== 'Escape' || isKeyboardShortcutComposition(event)) return;
 			event.preventDefault();
-			closeDialog();
+			// A held key would close the dialog that its first press opened.
+			if (!event.repeat) closeDialog();
 		};
 		document.addEventListener('keydown', handleEscape, true);
 		return () => document.removeEventListener('keydown', handleEscape, true);
