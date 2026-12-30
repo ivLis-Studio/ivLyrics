@@ -4,7 +4,7 @@ import { startSyncCreatorKeyboardDrag, stopSyncCreatorKeyboardDrag } from './syn
 import { seekSyncCreatorByOffset } from './syncCreatorSeek.mjs';
 
 const STATIC_RECORDING_KEYS = new Set(['enter', 'backspace', 'space']);
-const EDITING_CONTROLS = '[role="textbox"], [role="listbox"], [role="menu"], [role="menuitem"], [aria-haspopup]';
+const EDITING_CONTROLS = '[role="textbox"], [role="listbox"], [role="menu"], [role="menuitem"], [aria-haspopup], [aria-modal="true"]';
 const MODIFIER_FLAGS = ['ctrlKey', 'altKey', 'shiftKey', 'metaKey'];
 
 function isEditingControl(target) {

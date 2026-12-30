@@ -16,6 +16,36 @@ export function useSyncCreatorDialogEscape({ react: { useEffect }, document, clo
 	}, [document, closeDialog]);
 }
 
+// Escape is easy to press by accident, so it asks before the editor closes.
+export function useSyncCreatorExitConfirm({ react: { useState, useCallback }, closeEditor }) {
+	const [open, setOpen] = useState(false);
+	const request = useCallback(async () => setOpen(true), []);
+	const onCancel = useCallback(() => setOpen(false), []);
+	const onConfirm = useCallback(() => {
+		setOpen(false);
+		return closeEditor();
+	}, [closeEditor]);
+	return { open, request, onCancel, onConfirm };
+}
+
+const renderExitConfirm = (react, i18n, s, { open, onCancel, onConfirm } = {}) => open && react.createElement('div', {
+	style: s.lrcLibModal,
+	role: 'dialog',
+	'aria-modal': true,
+	'aria-label': i18n.t('syncCreator.exitConfirm') || 'Close the editor?',
+	onClick: (event) => {
+		if (event.target === event.currentTarget) onCancel();
+	}
+},
+	react.createElement('div', { style: { ...s.lrcLibContent, maxWidth: '360px' } },
+		react.createElement('h3', { style: s.lrcLibTitle }, i18n.t('syncCreator.exitConfirm') || 'Close the editor?'),
+		react.createElement('div', { style: s.lrcLibBtnRow },
+			react.createElement('button', { type: 'button', style: s.lrcLibBtnCancel, autoFocus: true, onClick: onCancel }, i18n.t('cancel') || 'Cancel'),
+			react.createElement('button', { type: 'button', style: s.lrcLibBtn, onClick: onConfirm }, i18n.t('close') || 'Close')
+		)
+	)
+);
+
 const renderBulkCustomSpeakerDialog = (react, i18n, s, { open, color, fallback, getPickerColor, onColorChange, onFallbackChange, onClose, onApply }) => open && react.createElement('div', {
 	style: s.lrcLibModal,
 	role: 'dialog',
@@ -126,7 +156,7 @@ const renderCharacterPronunciationConsent = (react, i18n, s, { open, onCancel, o
 
 export function renderSyncCreatorDialogs({
 	react, i18n, styles: s, pendingMultiVocalDecision, resolveMultiVocalDecision,
-	pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision, bulkSpeaker, pronunciationConsent,
+	pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision, exitConfirm, bulkSpeaker, pronunciationConsent,
 }) {
 	const renderParentheticalLayoutChoice = (modeValue, title, description, previewLines, primary = false) => react.createElement('button', {
 		type: 'button',
@@ -195,6 +225,7 @@ export function renderSyncCreatorDialogs({
 				)
 			)
 		),
+		renderExitConfirm(react, i18n, s, exitConfirm),
 		renderBulkCustomSpeakerDialog(react, i18n, s, bulkSpeaker),
 		renderCharacterPronunciationConsent(react, i18n, s, pronunciationConsent),
 	);

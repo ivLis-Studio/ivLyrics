@@ -3258,6 +3258,7 @@ export default {
     "historyIdle": "Kaydetme bekleniyor",
     "historySaveError": "Kaydetme başarısız",
     "closeUnsavedConfirm": "Geçerli çalışma kaydedilmedi.\nDüzenleyici kaydedilmeden kapatılsın mı?",
+    "exitConfirm": "Düzenleyici kapatılsın mı?",
     "historyNoSource": "Söz kaynağı yok",
     "historyRecovered": "Bu parça için önceki çalışma geri yüklendi.",
     "historyRestored": "Seçilen çalışma durumu geri yüklendi.",

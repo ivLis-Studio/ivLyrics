@@ -46,7 +46,7 @@ import { useSyncCreatorSourceOperations } from '#ivlyrics/features/sync/syncCrea
 import { createSyncCreatorLrclibClient } from '#ivlyrics/features/sync/syncCreatorLrclibClient.mjs';
 import { resolveSyncCreatorLrclibSubmissionSource } from '#ivlyrics/features/sync/syncCreatorLrclibSubmissionSource.mjs';
 import { useSyncCreatorFurigana } from '#ivlyrics/features/sync/syncCreatorFurigana.mjs';
-import { renderSyncCreatorDialogs, useSyncCreatorDialogEscape } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
+import { renderSyncCreatorDialogs, useSyncCreatorDialogEscape, useSyncCreatorExitConfirm } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
 import {
     createSyncCreatorPronunciationConsent, useSyncCreatorCharacterPronunciation,
 } from '#ivlyrics/features/sync/syncCreatorCharacterPronunciation.mjs';
@@ -858,7 +858,8 @@ export function createSyncDataCreator({
 			lifetime, cancelImport, cancelSourceLoading, clearPointerRecording, flushDraftBeforeClose, handleDragCancel,
 			hasUnsavedDraft, hasUnsubmittedSync, lrclibSearchRequests, onClose,
 		]);
-		useLayoutEffect(() => registerCloseRequest?.(closeEditor), [registerCloseRequest, closeEditor]);
+		const exitConfirm = useSyncCreatorExitConfirm({ react, closeEditor });
+		useLayoutEffect(() => registerCloseRequest?.(exitConfirm.request), [registerCloseRequest, exitConfirm.request]);
 
 		const resetCurrentSyncInput = useCallback(() => {
 			discardKeyboardInput();
@@ -1560,7 +1561,8 @@ export function createSyncDataCreator({
 		const closeBulkSpeakerDialog = useCallback(() => setShowBulkCustomSpeakerDialog(false), []);
 		useSyncCreatorDialogEscape({
 			react, document,
-			closeDialog: showBulkCustomSpeakerDialog ? closeBulkSpeakerDialog
+			closeDialog: exitConfirm.open ? exitConfirm.onCancel
+				: showBulkCustomSpeakerDialog ? closeBulkSpeakerDialog
 				: showCharacterPronunciationConsent ? cancelCharacterPronunciationConsent : null,
 		});
 
@@ -1743,7 +1745,7 @@ export function createSyncDataCreator({
 			),
 			renderSyncCreatorDialogs({
 			react, i18n: I18n, styles: s, pendingMultiVocalDecision, resolveMultiVocalDecision,
-			pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision,
+			pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision, exitConfirm,
 			bulkSpeaker: {
 				open: showBulkCustomSpeakerDialog, color: bulkCustomSpeakerColor, fallback: bulkCustomSpeakerFallback,
 				getPickerColor: () => sanitizeSyncCreatorSpeakerColor('CUSTOM', bulkCustomSpeakerColor, true, bulkCustomSpeakerFallback),

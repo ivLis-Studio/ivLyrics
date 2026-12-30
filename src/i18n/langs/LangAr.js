@@ -3258,6 +3258,7 @@ export default {
     "historyIdle": "في انتظار الحفظ",
     "historySaveError": "فشل الحفظ",
     "closeUnsavedConfirm": "لم يتم حفظ العمل الحالي.\nهل تريد إغلاق المحرر دون حفظ؟",
+    "exitConfirm": "هل تريد إغلاق المحرر؟",
     "historyNoSource": "لا يوجد مصدر للكلمات",
     "historyRecovered": "تمت استعادة العمل السابق لهذه الأغنية.",
     "historyRestored": "تمت استعادة حالة العمل المحددة.",

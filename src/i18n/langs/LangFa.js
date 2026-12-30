@@ -3258,6 +3258,7 @@ export default {
     "historyIdle": "در انتظار ذخیره",
     "historySaveError": "ذخیره ناموفق بود",
     "closeUnsavedConfirm": "کار فعلی ذخیره نشده است.\nویرایشگر بدون ذخیره بسته شود؟",
+    "exitConfirm": "ویرایشگر بسته شود؟",
     "historyNoSource": "منبعی برای متن ترانه وجود ندارد",
     "historyRecovered": "کار قبلی این آهنگ بازیابی شد.",
     "historyRestored": "وضعیت کاری انتخاب‌شده بازیابی شد.",

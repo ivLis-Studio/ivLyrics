@@ -3258,6 +3258,7 @@ export default {
     "historyIdle": "सहेजने की प्रतीक्षा है",
     "historySaveError": "सहेजना विफल रहा",
     "closeUnsavedConfirm": "मौजूदा काम सहेजा नहीं गया है।\nबिना सहेजे एडिटर बंद करें?",
+    "exitConfirm": "एडिटर बंद करें?",
     "historyNoSource": "गीत का कोई स्रोत नहीं",
     "historyRecovered": "इस ट्रैक का पिछला कार्य पुनर्स्थापित किया गया।",
     "historyRestored": "चुनी गई कार्य स्थिति पुनर्स्थापित की गई।",

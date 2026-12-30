@@ -73,7 +73,7 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		section('\tconst discardKeyboardInput =', '\tconst {\n\t\tmergeCurrentLineWithNext'),
 		section('\tconst resetCurrentSyncInput =', '\t// Offset-selection range for preview/idle'),
 		section('\tconst lifetimeRef =', '\tconst captureEditorDraftOwnership ='),
-		section('\tconst closeEditor =', '\tuseLayoutEffect(() => registerCloseRequest'),
+		section('\tconst closeEditor =', '\tconst exitConfirm ='),
 	].join('\n');
 	const effect = section('\t// Refresh the recording target', '\tconst handleContainerMouseDown =');
 	Object.assign(context, {
