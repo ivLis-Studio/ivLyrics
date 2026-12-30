@@ -679,7 +679,7 @@ const startSyncInsightScrub = (event, seekTo, getTimeAt) => {
 	});
 };
 const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barStyle, fillStyle, onSeek, range: loopRange, enabled = true, active, keyboardEnabled = true, onRangeChange, onRangeMove }) => {
-	// Without a loop this is a plain seek bar. The handles would take the clicks on the current line.
+	// Without a loop the range is only a marker. The handles would take the clicks on the current line.
 	const range = enabled ? loopRange : null;
 	const wrapperRef = react.useRef(null);
 	const draggedRef = react.useRef(false);
@@ -732,6 +732,16 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 		}
 		onSeek(event);
 	};
+	const getRangeStyle = ({ start, end }) => ({
+		position: 'absolute',
+		top: '3px',
+		bottom: '3px',
+		left: `${percent(start)}%`,
+		width: `${Math.max(0.4, percent(end) - percent(start))}%`,
+		background: active ? TOSS_BLUE_SOFT : 'rgba(255,255,255,0.08)',
+		border: `1px solid ${active ? TOSS_BLUE_BORDER : 'rgba(255,255,255,0.2)'}`,
+		borderRadius: '4px'
+	});
 	const handle = (edge) => react.createElement('div', {
 		key: edge,
 		role: 'slider',
@@ -774,20 +784,14 @@ const SyncCreatorLoopBar = ({ react, i18n, Bar, positionStore, durationMs, barSt
 			draggedRef.current = false;
 		} },
 		react.createElement(Bar, { positionStore, durationMs, barStyle: { ...barStyle, flex: 'none', width: '100%' }, fillStyle }),
+		!range && loopRange && duration > 0 && react.createElement('div', { style: { ...getRangeStyle(loopRange), pointerEvents: 'none' } }),
 		range && duration > 0 && react.createElement(
 			'div',
 			{
 				onPointerDown: startMoveDrag,
 				title: syncInsightText(i18n, 'syncCreator.loop.moveHint', 'Drag to move window, drag edges to resize'),
 				style: {
-					position: 'absolute',
-					top: '3px',
-					bottom: '3px',
-					left: `${percent(range.start)}%`,
-					width: `${Math.max(0.4, percent(range.end) - percent(range.start))}%`,
-					background: active ? TOSS_BLUE_SOFT : 'rgba(255,255,255,0.08)',
-					border: `1px solid ${active ? TOSS_BLUE_BORDER : 'rgba(255,255,255,0.2)'}`,
-					borderRadius: '4px',
+					...getRangeStyle(range),
 					pointerEvents: 'auto',
 					cursor: onRangeMove ? (moving ? 'grabbing' : 'grab') : 'pointer',
 					touchAction: 'none'

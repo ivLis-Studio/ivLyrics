@@ -283,6 +283,17 @@ test("the seek bar has no loop handles in the way while the loop is off", () => 
 	assert.equal(seeks, 1);
 });
 
+test("the loop area stays marked while the loop is off, without taking clicks", () => {
+	const off = { enabled: false, active: false };
+	const findMarker = bar => collect(bar, node => node.props?.style?.left === `${1000 / 9000 * 100}%`)[0];
+	const marker = findMarker(renderLoopBar(createHooks(), off).bar);
+	assert.ok(marker);
+	assert.equal(marker.props.style.width, `${4000 / 9000 * 100 - 1000 / 9000 * 100}%`);
+	assert.equal(marker.props.style.pointerEvents, "none");
+	assert.deepEqual([marker.props.onPointerDown, marker.props.title, marker.props.children], [undefined, undefined, []]);
+	assert.equal(findMarker(renderLoopBar(createHooks(), { ...off, range: null }).bar), undefined);
+});
+
 test("the loop shortcut toggles once per press and yields to an existing binding", () => {
 	const stored = {};
 	const listeners = {};
