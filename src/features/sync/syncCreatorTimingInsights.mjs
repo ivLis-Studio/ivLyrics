@@ -980,7 +980,7 @@ function useSyncCreatorTimingInsights({
 	const editTargetKey = editable ? `${editing.currentLineStart}:${view.targetId}` : null;
 	const editTargetKeyRef = useRef(editTargetKey);
 	editTargetKeyRef.current = editTargetKey;
-	const shiftBlockStarts = useCallback((ranges, deltaSec, targetKey) => {
+	const shiftBlockStarts = useCallback((ranges, deltaSec, targetKey, withEnd = false) => {
 		const edit = editingRef.current;
 		if (!targetKey || targetKey !== editTargetKeyRef.current) return;
 		if (!edit || !ranges?.length || !Number.isFinite(deltaSec) || !canStartOperation()) return;
@@ -996,8 +996,8 @@ function useSyncCreatorTimingInsights({
 				currentParallelTemplate,
 				activeParallelPart
 			}, timingHelpers), prev);
-			// Moving the last syllable's start must not drag its held end along with it.
-			return next === prev || !isFiniteSyncCreatorTime(heldEnd) ? next : updateSyncInsightEditTarget(next, currentLineStart, activeParallelPart, (target, times) => heldEnd > times[times.length - 1] + 0.001 ? { ...target, lastCharEnd: heldEnd } : target);
+			// Unless the last syllable keeps its length, moving its start must not drag its held end along with it.
+			return withEnd || next === prev || !isFiniteSyncCreatorTime(heldEnd) ? next : updateSyncInsightEditTarget(next, currentLineStart, activeParallelPart, (target, times) => heldEnd > times[times.length - 1] + 0.001 ? { ...target, lastCharEnd: heldEnd } : target);
 		});
 	}, [canStartOperation]);
 	const setLineEnd = useCallback((endSec, targetKey) => {
@@ -1120,7 +1120,7 @@ const getSyncInsightDragBounds = (blocks, drag) => {
 		const previous = blocks[run.first - 1];
 		const following = blocks[run.last + 1];
 		lower = Math.max(lower, previous ? Math.min(0, previous.lastStamp + SYNC_INSIGHT_MIN_GAP_SEC - first.firstStamp) : -Math.min(first.firstStamp, first.time));
-		upper = Math.min(upper, following ? Math.max(0, following.firstStamp - SYNC_INSIGHT_MIN_GAP_SEC - last.lastStamp) : last.end !== null && last.end !== undefined ? last.end - 0.001 - last.lastStamp : Infinity);
+		upper = Math.min(upper, following ? Math.max(0, following.firstStamp - SYNC_INSIGHT_MIN_GAP_SEC - last.lastStamp) : !drag.withEnd && last.end !== null && last.end !== undefined ? last.end - 0.001 - last.lastStamp : Infinity);
 	}
 	return { base: block.time, lower, upper };
 };
@@ -1131,7 +1131,7 @@ const applySyncInsightDragPreview = (blocks, drag) => {
 		if (drag.kind === 'end') return index === drag.index ? { ...block, end: drag.base + drag.delta, displayEnd: null, flag: null } : block;
 		const next = moved.has(index) ? { ...block, time: block.time + drag.delta, lastTime: block.lastTime + drag.delta } : block;
 		// A syllable ends where the following one starts.
-		return moved.has(index + 1) ? { ...next, end: block.end + drag.delta } : next;
+		return moved.has(index + 1) || (drag.withEnd && index === blocks.length - 1 && block.end !== null) ? { ...next, end: block.end + drag.delta } : next;
 	});
 };
 const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlocks, onSetEnd, fill }) => {
@@ -1148,7 +1148,12 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 	const picked = editable && selection?.targetKey === targetKey
 		? sourceBlocks.flatMap((block, index) => selection.chars.includes(block.charIndex) ? [index] : []) : [];
 	// A picked syllable takes the other picked ones along.
-	const getMove = (kind, index) => ({ kind, index, indexes: kind === 'start' && picked.includes(index) ? picked : [index] });
+	const getMove = (kind, index) => {
+		if (kind !== 'start' || !picked.includes(index)) return { kind, index, indexes: [index] };
+		// Picked syllables keep their length: what follows one starts later or earlier with it, and so does a held end.
+		const indexes = sourceBlocks.flatMap((_, item) => picked.includes(item) || picked.includes(item - 1) ? [item] : []);
+		return { kind, index, indexes, withEnd: picked.includes(sourceBlocks.length - 1) };
+	};
 	const isPicking = (event) => editable && (event.ctrlKey || event.metaKey || event.shiftKey);
 	// Focus on a picked syllable's handle lets the arrow keys move the selection.
 	const focusHandle = (event, index) => {
@@ -1202,7 +1207,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 	const commitMove = (move, base, delta) => {
 		if (Math.abs(delta) < 0.001) return;
 		if (move.kind === 'end') onSetEnd?.(base + delta, targetKey);
-		else onShiftBlocks?.(getSyncInsightDragRuns(move).map(({ first, last }) => ({ start: sourceBlocks[first].firstIndex, end: sourceBlocks[last].lastIndex })), delta, targetKey);
+		else onShiftBlocks?.(getSyncInsightDragRuns(move).map(({ first, last }) => ({ start: sourceBlocks[first].firstIndex, end: sourceBlocks[last].lastIndex })), delta, targetKey, move.withEnd);
 	};
 	const startDrag = (kind, index, fromBody = false) => (event) => {
 		if (event.button !== 0) return;
