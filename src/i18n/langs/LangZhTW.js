@@ -948,6 +948,7 @@ export default {
       "like": "按讚",
       "unlike": "收回讚",
       "shuffle": "隨機播放",
+      "smartShuffleRecommendation": "智慧隨機播放推薦內容",
       "previous": "上一首",
       "next": "下一首",
       "nextTrackLabel": "下一首",

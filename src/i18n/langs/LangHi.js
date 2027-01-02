@@ -948,6 +948,7 @@ export default {
       "like": "लाइक",
       "unlike": "अनलाइक",
       "shuffle": "शफल",
+      "smartShuffleRecommendation": "'स्मार्ट शफ़ल' के सुझाव",
       "previous": "पिछला गीत",
       "next": "अगला गीत",
       "nextTrackLabel": "अगला गीत",

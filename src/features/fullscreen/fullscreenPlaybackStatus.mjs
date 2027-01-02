@@ -1,4 +1,5 @@
-import { isUnknownTrackMetadata } from "./fullscreenTracks.mjs";
+import { createSmartShuffleMark } from "./fullscreenSmartShuffleMark.mjs";
+import { isSmartShuffleRecommendation, isUnknownTrackMetadata } from "./fullscreenTracks.mjs";
 import { formatClock } from "./fullscreenPlaybackTiming.mjs";
 import { createFullscreenPlaybackContext } from "./fullscreenPlaybackContext.mjs";
 
@@ -76,6 +77,7 @@ export function createFullscreenPlaybackStatus({
     timers = globalThis,
 }) {
     const { useState, useEffect } = react;
+    const renderSmartShuffleMark = createSmartShuffleMark({ react, spotify, translate });
 
     // Clock Component
     const Clock = ({ show, showSeconds = false, size = 48 }) => {
@@ -184,13 +186,15 @@ export function createFullscreenPlaybackStatus({
                                 const nextTrackData = {
                                     title: validNext.contextTrack.metadata.title,
                                     artist: validNext.contextTrack.metadata.artist_name,
-                                    image: validNext.contextTrack.metadata.image_url
+                                    image: validNext.contextTrack.metadata.image_url,
+                                    smartShuffle: isSmartShuffleRecommendation(validNext.contextTrack.metadata, validNext.provider)
                                 };
                                 setNextTrack((prev) => (
                                     prev &&
                                         prev.title === nextTrackData.title &&
                                         prev.artist === nextTrackData.artist &&
-                                        prev.image === nextTrackData.image
+                                        prev.image === nextTrackData.image &&
+                                        prev.smartShuffle === nextTrackData.smartShuffle
                                 ) ? prev : nextTrackData);
                                 setVisible(true);
                                 return;
@@ -219,7 +223,8 @@ export function createFullscreenPlaybackStatus({
                 react.createElement("div", { className: "fullscreen-next-track-info" },
                     react.createElement("div", { className: "fullscreen-next-track-title" }, nextTrack.title),
                     react.createElement("div", { className: "fullscreen-next-track-artist" }, nextTrack.artist)
-                )
+                ),
+                nextTrack.smartShuffle && renderSmartShuffleMark()
             )
         );
     };

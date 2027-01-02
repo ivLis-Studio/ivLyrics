@@ -948,6 +948,7 @@ export default {
       "like": "Mi piace",
       "unlike": "Rimuovi mi piace",
       "shuffle": "Casuale",
+      "smartShuffleRecommendation": "Consiglio Smart Shuffle",
       "previous": "Precedente",
       "next": "Successivo",
       "nextTrackLabel": "Brano successivo",

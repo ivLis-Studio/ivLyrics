@@ -948,6 +948,7 @@ export default {
       "like": "Like",
       "unlike": "Remove Like",
       "shuffle": "Shuffle",
+      "smartShuffleRecommendation": "Smart Shuffle recommendation",
       "previous": "Previous",
       "next": "Next",
       "nextTrackLabel": "Next Track",

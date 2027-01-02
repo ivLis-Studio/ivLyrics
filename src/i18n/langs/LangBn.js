@@ -948,6 +948,7 @@ export default {
       "like": "লাইক",
       "unlike": "লাইক বাতিল",
       "shuffle": "শাফেল",
+      "smartShuffleRecommendation": "স্মার্ট শাফেলের সাজেশন",
       "previous": "পূর্ববর্তী গান",
       "next": "পরবর্তী গান",
       "nextTrackLabel": "পরবর্তী গান",

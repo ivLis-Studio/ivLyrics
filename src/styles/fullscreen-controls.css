@@ -215,6 +215,40 @@
   text-overflow: ellipsis;
 }
 
+/* A song Smart Shuffle added to the playlist */
+.fullscreen-smart-shuffle-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--spice-button-active, #1db954);
+}
+
+.fullscreen-smart-shuffle-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* In front of the artist it grows with the text. */
+:is(.lyrics-fullscreen-artist, .portrait-track-artist, .fullscreen-tv-artist) > .fullscreen-smart-shuffle-mark {
+  margin-inline-end: 0.35em;
+  vertical-align: -0.1em;
+}
+
+:is(.lyrics-fullscreen-artist, .portrait-track-artist, .fullscreen-tv-artist) > .fullscreen-smart-shuffle-mark svg {
+  width: 0.85em;
+  height: 0.85em;
+}
+
+.fullscreen-next-track-content > .fullscreen-smart-shuffle-mark {
+  margin-left: auto;
+}
+
+/* Alone at the edge of the vinyl, video and motion views it needs its own surface. */
+.fullscreen-focus-controls > .fullscreen-smart-shuffle-mark {
+  padding: 6px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 50%;
+}
+
 /* Bottom - Player controls */
 .fullscreen-bottom {
   position: fixed;

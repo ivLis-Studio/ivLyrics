@@ -948,6 +948,7 @@ export default {
       "like": "좋아요",
       "unlike": "좋아요 취소",
       "shuffle": "셔플",
+      "smartShuffleRecommendation": "스마트 셔플 추천",
       "previous": "이전 곡",
       "next": "다음 곡",
       "nextTrackLabel": "다음 곡",

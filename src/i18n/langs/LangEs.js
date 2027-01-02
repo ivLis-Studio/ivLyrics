@@ -948,6 +948,7 @@ export default {
       "like": "Me gusta",
       "unlike": "Quitar Me gusta",
       "shuffle": "Aleatorio",
+      "smartShuffleRecommendation": "Recomendación del Modo aleatorio inteligente",
       "previous": "Anterior",
       "next": "Siguiente",
       "nextTrackLabel": "Siguiente pista",

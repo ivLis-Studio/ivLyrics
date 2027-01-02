@@ -948,6 +948,7 @@ export default {
       "like": "Beğen",
       "unlike": "Beğeniyi Kaldır",
       "shuffle": "Karışık Çal",
+      "smartShuffleRecommendation": "Akıllı Mix önerisi",
       "previous": "Önceki",
       "next": "Sonraki",
       "nextTrackLabel": "Sonraki Parça",

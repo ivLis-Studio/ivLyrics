@@ -6,6 +6,7 @@ import { clampSeekPositionToLiveDuration } from "#ivlyrics/features/fullscreen/f
 import {
     observeFullscreenAlbumLyricsRegion, observeFullscreenControllerHeight, observeTvMetadataFit,
 } from "#ivlyrics/features/fullscreen/fullscreenLayout.mjs";
+import { createSmartShuffleMark } from "#ivlyrics/features/fullscreen/fullscreenSmartShuffleMark.mjs";
 import { createFullscreenQueuePanel } from "#ivlyrics/features/fullscreen/fullscreenQueuePanel.mjs";
 import { fetchPlaylistMetadata as fetchFullscreenPlaylistMetadata } from "#ivlyrics/features/player/spotifyPlaylistMetadata.mjs";
 import { useFullscreenAutoHide, useFullscreenControlReveal } from "./fullscreenControlReveal.mjs";
@@ -38,6 +39,7 @@ export function createFullscreenOverlay({
         translate: (...args) => I18n.t(...args),
         getPlaybackPosition: () => readFullscreenPlaybackPosition(window),
     };
+    const renderSmartShuffleMark = createSmartShuffleMark(playbackHost);
     const QueuePanel = createFullscreenQueuePanel(playbackHost);
     const { ProgressBar, PlayerControls } = createFullscreenPlaybackControls({
         ...playbackHost,
@@ -54,6 +56,7 @@ export function createFullscreenOverlay({
     });
     const { renderPortraitOverlays, renderLandscapePanel } = createFullscreenTrackPanels({
         react, PlayerControls, ProgressBar, buildOverlayMetadataLines, renderPortraitMetadataLines, trimTitle,
+        renderSmartShuffleMark,
     });
     const spotifyUriToPath = (uri) => {
         const match = String(uri || "").match(/^spotify:(track|artist|album):([A-Za-z0-9]+)$/);
@@ -82,7 +85,7 @@ export function createFullscreenOverlay({
     const renderFullscreenTv = createFullscreenTvView({
         react, translate: playbackHost.translate,
         getPlayer: () => Spicetify.Player, getPlaybackPosition: playbackHost.getPlaybackPosition,
-        renderTvMetadataLines, LyricsProgress,
+        renderTvMetadataLines, renderSmartShuffleMark, LyricsProgress,
     });
 
     const { ResearchTokenConsentDialog, useFullscreenResearch } = createFullscreenResearch({
@@ -397,7 +400,9 @@ export function createFullscreenOverlay({
                         showBackground: controlsBackground,
                         showProgress: true,
                         progressOnly: true
-                    })
+                    }),
+                    // Below the bar, so the mark rests at the edge while the bar is hidden.
+                    displayMetadata.smartShuffle && renderSmartShuffleMark()
                 ),
                 renderResearchConsentDialog()
         );

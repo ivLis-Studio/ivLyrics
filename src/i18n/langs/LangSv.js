@@ -948,6 +948,7 @@ export default {
       "like": "Gilla",
       "unlike": "Ta bort Gilla",
       "shuffle": "Blanda",
+      "smartShuffleRecommendation": "Smart Shuffle-rekommendation",
       "previous": "Föregående",
       "next": "Nästa",
       "nextTrackLabel": "Nästa spår",

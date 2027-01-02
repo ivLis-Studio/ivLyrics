@@ -11,6 +11,7 @@ export function getFullscreenTrackPanelLayout({ settings, isPortraitViewport, is
 
 export function createFullscreenTrackPanels({
     react, PlayerControls, ProgressBar, buildOverlayMetadataLines, renderPortraitMetadataLines, trimTitle,
+    renderSmartShuffleMark,
 }) {
     const element = react.createElement;
 
@@ -45,15 +46,16 @@ export function createFullscreenTrackPanels({
             const original = displayMetadata[type];
             const translated = displayMetadata.translated?.translated?.[type];
             const romanized = displayMetadata.translated?.romanized?.[type];
+            const smartShuffleMark = type === "artist" && displayMetadata.smartShuffle ? renderSmartShuffleMark() : null;
             if (portrait) {
-                return renderPortraitMetadataLines({ type, original, translated, romanized, uri, trimTitleEnabled, createNavigationProps });
+                return renderPortraitMetadataLines({ type, original, translated, romanized, uri, trimTitleEnabled, createNavigationProps, smartShuffleMark });
             }
             const className = `lyrics-fullscreen-${type}`;
             return element("div", createNavigationProps(uri, `${className}-container`), buildOverlayMetadataLines({
                 mode: metadataMode, original, translated, romanized, applyTrim, keyPrefix: type,
                 mainClass: className, translatedClass: `${className}-translated`, romanizedClass: `${className}-romanized`,
                 mainSize, translatedSize: Math.round(mainSize * translatedScale), romanizedSize: Math.round(mainSize * romanizedScale),
-                includeRomanizedInAll: type === "title",
+                includeRomanizedInAll: type === "title", smartShuffleMark,
             }));
         }
 

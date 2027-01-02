@@ -948,6 +948,7 @@ export default {
       "like": "Suka",
       "unlike": "Batal Suka",
       "shuffle": "Main Rawak",
+      "smartShuffleRecommendation": "Cadangan Rawak Pintar",
       "previous": "Lagu Sebelumnya",
       "next": "Lagu Seterusnya",
       "nextTrackLabel": "Lagu Seterusnya",

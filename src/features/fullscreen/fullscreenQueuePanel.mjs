@@ -1,11 +1,15 @@
 import {
     areTrackInfoEqual, areTrackListsEqual, getNextQueueTracks, getRecentQueueTracks, isRecommendedQueueTrack,
+    isSmartShuffleRecommendation,
 } from "./fullscreenTracks.mjs";
+import { createSmartShuffleMark } from "./fullscreenSmartShuffleMark.mjs";
 
 const QUEUE_EMPTY_GRACE_MS = 1500;
 
 export function createFullscreenQueuePanel({ react, spotify, translate, timers = globalThis }) {
     const { useState, useEffect, useCallback, useMemo, useRef } = react;
+
+    const renderSmartShuffleMark = createSmartShuffleMark({ react, spotify, translate });
 
     const renderQueueItem = (track, key, onTrackClick) => react.createElement("div", {
         key,
@@ -19,7 +23,8 @@ export function createFullscreenQueuePanel({ react, spotify, translate, timers =
         react.createElement("div", { className: "fullscreen-queue-item-info" },
             react.createElement("div", { className: "fullscreen-queue-item-title" }, track.title),
             react.createElement("div", { className: "fullscreen-queue-item-artist" }, track.artist)
-        )
+        ),
+        track.smartShuffle && renderSmartShuffleMark()
     );
 
     // Queue Panel Component - 오른쪽 hover 시 재생 대기열 표시
@@ -82,7 +87,8 @@ export function createFullscreenQueuePanel({ react, spotify, translate, timers =
                             title: meta?.title || "Unknown",
                             artist: meta?.artist_name || "Unknown",
                             image: meta?.image_url || "",
-                            uri: playerData.item.uri
+                            uri: playerData.item.uri,
+                            smartShuffle: isSmartShuffleRecommendation(meta, playerData.item.provider)
                         };
                         setCurrentTrack((prev) => areTrackInfoEqual(prev, currentTrackData) ? prev : currentTrackData);
                     }
@@ -137,7 +143,8 @@ export function createFullscreenQueuePanel({ react, spotify, translate, timers =
                         title: selected.title || "Unknown",
                         artist: selected.artist || "Unknown",
                         image: selected.image || "",
-                        uri: selected.uri
+                        uri: selected.uri,
+                        smartShuffle: selected.smartShuffle
                     };
                     setCurrentTrack((prev) => areTrackInfoEqual(prev, selectedTrackData) ? prev : selectedTrackData);
                     commitNextTracks(tracks.slice(selectedIndex + 1));
@@ -195,6 +202,7 @@ export function createFullscreenQueuePanel({ react, spotify, translate, timers =
                                         react.createElement("div", { className: "fullscreen-queue-item-title" }, currentTrack.title),
                                         react.createElement("div", { className: "fullscreen-queue-item-artist" }, currentTrack.artist)
                                     ),
+                                    currentTrack.smartShuffle && renderSmartShuffleMark(),
                                     react.createElement("div", { className: "fullscreen-queue-item-playing" },
                                         react.createElement("span", { className: "fullscreen-queue-playing-icon" }, "♪")
                                     )
