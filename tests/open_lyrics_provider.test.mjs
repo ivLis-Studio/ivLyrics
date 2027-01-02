@@ -235,6 +235,156 @@ test('a faster service is used when the primary lookup is slow, finds nothing or
     }
 });
 
+// Answers each lookup after a set time on a virtual clock. A lookup that is left out finds nothing.
+// A lookup with an infinite time never answers, not even when it is cancelled.
+function timedHarness({ catalog, structured, serverA, serverB }, manager) {
+    let now = 0, lastTimer = 0;
+    const jobs = new Map();
+    const timers = {
+        setTimeout: (callback, delay) => { jobs.set(++lastTimer, { at: now + delay, callback }); return lastTimer; },
+        clearTimeout: id => { jobs.delete(id); },
+    };
+    const answer = ([at, body] = [0, null], signal) => new Promise((resolve, reject) => {
+        if (at === Infinity) return;
+        const respond = () => resolve(Response.json(body, { status: body ? 200 : 404 }));
+        const timer = at > now ? timers.setTimeout(respond, at - now) : respond();
+        signal.addEventListener('abort', () => {
+            timers.clearTimeout(timer);
+            reject(new DOMException('Cancelled', 'AbortError'));
+        }, { once: true });
+    });
+    const match = { title: track.title, artist: track.artist, duration: track.durationMs / 1000 };
+    const fetch = (url, { signal }) => {
+        const value = String(url);
+        if (value.startsWith(endpoints[0] + '?')) return answer(serverA, signal);
+        if (value.startsWith(endpoints[1] + '?')) return answer(serverB, signal);
+        // The search answers late, and its lyrics follow at once.
+        if (value.includes('entity=song')) return answer(catalog && [catalog[0], { results: [
+            { trackId: 1, trackName: track.title, artistName: track.artist, trackTimeMillis: track.durationMs },
+        ] }], signal);
+        if (value.includes('word=')) return answer(structured && [0, structured[1]], signal);
+        if (/[?&]id=1(&|$)/.test(value)) return answer(catalog && [0, catalog[1]], signal);
+        return answer(structured && [structured[0], [{ hash: 'h', ...match }]], signal);
+    };
+    const settleResponses = async () => { for (let turn = 0; turn < 12; turn++) await nextTurn(); };
+    const { addon } = load(fetch, timers, manager);
+    return {
+        jobs, addon, settleResponses,
+        // Returns the result and when it came, or null if the lookup still waits at the limit.
+        async run(limit) {
+            let result = null;
+            addon.getLyrics(track).then(value => { result = value; });
+            await settleResponses();
+            while (!result) {
+                const [id, job] = [...jobs].sort(([, a], [, b]) => a.at - b.at)[0] || [];
+                if (!job || job.at > limit) return null;
+                jobs.delete(id);
+                now = job.at;
+                job.callback();
+                await settleResponses();
+            }
+            return { at: now, upstream: result.openLyrics?.upstream, text: (result.synced || result.unsynced)?.[0].text, error: result.error, notFound: result.notFound };
+        },
+    };
+}
+const SPACED = '문이 열려 서로의 존재를 느껴', JOINED = SPACED.replaceAll(' ', '');
+const serverALine = text => ({ syncLevel: 'line', timed: [{ text, start: 1000, end: 3000 }] });
+const primaryLine = text => ({ syncType: 'Line', lyrics: [{ text, timestamp: 1000, endtime: 3000 }] });
+
+test('skipped lyrics do not displace lyrics with spaces from the same lookup', async () => {
+    for (const [services, upstream] of [
+        [{ catalog: [0, primaryLine(JOINED)], structured: [0, primaryLine(SPACED)] }, 'structured_api'],
+        [{ catalog: [0, primaryLine(SPACED)], structured: [0, primaryLine(JOINED)] }, 'catalog_api'],
+        [{ serverA: [0, { primary: serverALine(JOINED), tracks: [serverALine(JOINED), serverALine(SPACED)] }] }, 'server-a'],
+        [{ serverA: [0, { primary: serverALine(JOINED), tracks: [{ plain: SPACED }] }] }, 'server-a'],
+        [{ serverA: [0, { primary: null, tracks: [serverALine(JOINED), { plain: SPACED }] }] }, 'server-a'],
+    ]) {
+        const found = await timedHarness(services).run(1000);
+        assert.equal(found.upstream, upstream);
+        assert.equal(found.text, SPACED);
+    }
+});
+
+test('the order of preference is unchanged when the spacing setting is off', async () => {
+    const manager = settingsManager();
+    manager.setAddonSetting('open-lyrics', 'enable_skip_unspaced_korean', false);
+    for (const services of [
+        { catalog: [0, primaryLine(JOINED)], structured: [0, primaryLine(SPACED)] },
+        { serverA: [0, { primary: serverALine(JOINED), tracks: [serverALine(SPACED)] }] },
+    ]) assert.equal((await timedHarness(services, manager).run(1000)).text, JOINED);
+});
+
+test('lyrics that arrived before the five-second limit are used', async () => {
+    const joined = [0, { primary: serverALine(JOINED) }];
+    for (const [services, upstream] of [
+        [{ serverA: joined, catalog: [1000, primaryLine(SPACED)], structured: [9000, primaryLine(SPACED)] }, 'catalog_api'],
+        // The head start of the primary lookup must not run past the limit and lose them.
+        [{ serverA: joined, serverB: [4500, lineBody(SPACED)], catalog: [9000, primaryLine(SPACED)] }, 'server-b'],
+    ]) {
+        const h = timedHarness(services), found = await h.run(30000);
+        assert.deepEqual([found.at, found.upstream, found.text], [5000, upstream, SPACED]);
+        assert.equal(h.jobs.size, 0, 'no timer is left behind');
+    }
+});
+
+test('the five-second limit also starts with skipped lyrics of an unfinished primary lookup', async () => {
+    const found = await timedHarness({ catalog: [0, primaryLine(JOINED)], structured: [20000, primaryLine(SPACED)] }).run(30000);
+    assert.equal(found.at, 5000);
+    assert.equal(found.error, 'No lyrics');
+    assert.equal(found.notFound, false);
+});
+
+test('a primary search that already answered wins when the other one is slow, unless it has no timing', async () => {
+    for (const [syncType, upstream] of [['Line', 'catalog_api'], ['None', 'server-b']]) {
+        const found = await timedHarness({
+            serverB: [0, lineBody('Fast but less exact')], catalog: [1000, primaryBody(syncType)], structured: [9000, primaryLine('Late')],
+        }).run(30000);
+        assert.deepEqual([found.at, found.upstream], [1500, upstream]);
+    }
+});
+
+test('line timing of an unfinished primary lookup does not replace word timing', async () => {
+    const wordTiming = [0, { primary: fixtures[3].track }], catalog = [1000, primaryLine('Line timing')];
+    for (const [structured, at, upstream] of [[[9000, null], 1500, 'server-a'], [undefined, 1000, 'catalog_api']]) {
+        const found = await timedHarness({ serverA: wordTiming, catalog, structured }).run(30000);
+        assert.deepEqual([found.at, found.upstream], [at, upstream]);
+    }
+});
+
+test('both primary searches are compared while no other service has lyrics', async () => {
+    const words = { syncType: 'Syllable', lyrics: [{ text: [{ text: 'Word timing', timestamp: 1000, endtime: 3000 }], timestamp: 1000, endtime: 3000 }] };
+    const found = await timedHarness({ catalog: [0, primaryLine('Line timing')], structured: [4000, words] }).run(30000);
+    assert.deepEqual([found.at, found.upstream], [4000, 'structured_api']);
+});
+
+test('no timer is left behind when a request ignores its cancellation', async () => {
+    const silent = [Infinity], services = { catalog: silent, structured: silent, serverA: silent, serverB: silent };
+    const cancelled = timedHarness(services), controller = new AbortController();
+    const result = cancelled.addon.getLyrics(track, { signal: controller.signal });
+    await cancelled.settleResponses();
+    assert.ok(cancelled.jobs.size > 0);
+    controller.abort();
+    assert.equal((await result).error, 'Lyrics request superseded');
+    assert.equal(cancelled.jobs.size, 0);
+
+    const finished = timedHarness({ ...services, serverB: [0, lineBody('Only answer')] });
+    assert.deepEqual([(await finished.run(30000)).at, finished.jobs.size], [1500, 0]);
+});
+
+test('lines that came without a time count for the spacing', async () => {
+    const withUntimed = (timed, untimed) => [0, { primary: { syncLevel: 'line', timed: [{ text: timed, start: 1000, end: 3000 }, { text: untimed }] } }];
+    assert.equal((await timedHarness({ serverA: withUntimed('Hello', JOINED) }).run(1000)).error, 'No lyrics');
+    assert.equal((await timedHarness({ serverA: withUntimed(JOINED, SPACED) }).run(5000)).text, JOINED);
+});
+
+test('decomposed Hangul and repeated syllables are not taken for missing spaces', async () => {
+    for (const text of ['고마워요'.normalize('NFD'), '라라라라라라라라', '뚜두뚜두뚜두뚜두 Hey', '링딩동링딩동링딩동']) {
+        assert.equal((await timedHarness({ serverA: [0, { primary: serverALine(text) }] }).run(5000)).text, text);
+    }
+    assert.equal((await timedHarness({ serverA: [0, { primary: serverALine(JOINED.normalize('NFD')) }] }).run(5000)).error, 'No lyrics');
+    assert.equal((await timedHarness({ serverA: [0, { primary: serverALine('라라라라라라라라사랑해요') }] }).run(5000)).error, 'No lyrics');
+});
+
 test('mismatched returned ISRC is ignored', async () => {
     const h = raceHarness(), result = h.addon.getLyrics(track);
     await h.started;

@@ -28,14 +28,21 @@ export function selectBestLyricsPayloadCandidate(candidates) {
 // One service drops every space between Hangul words, and its word list cannot
 // restore them: a single word may be split into several syllables. Spaces next
 // to other scripts are kept, so only those between Hangul tell. A few words
-// without any are normal; a stretch this long is not.
-const LONG_HANGUL_STRETCH = /\p{Script=Hangul}{8}/u;
+// without any are normal; a stretch this long is not, unless it only repeats
+// a few syllables like "라라라라라라라라" or "링딩동링딩동링딩동".
+const LONG_HANGUL_STRETCH = /\p{Script=Hangul}{8,}/gu;
+const MIN_DISTINCT_SYLLABLES = 5;
 const SPACED_HANGUL = /\p{Script=Hangul}[,.!?~]*\s+\p{Script=Hangul}/u;
 
+const hasJoinedWords = text => (text.match(LONG_HANGUL_STRETCH) || [])
+    .some(stretch => new Set(stretch).size >= MIN_DISTINCT_SYLLABLES);
+
 export function hasLostKoreanSpacing(parsed) {
-    const rows = parsed?.karaoke || parsed?.synced || parsed?.unsynced || [];
-    const texts = rows.map(row => String(row?.text || ''));
-    return texts.some(text => LONG_HANGUL_STRETCH.test(text)) && !texts.some(text => SPACED_HANGUL.test(text));
+    // Only the plain rows hold the lines that came without a time.
+    const rows = [parsed?.unsynced, parsed?.synced, parsed?.karaoke].find(lines => lines?.length) || [];
+    // Decomposed Hangul would count every letter as a syllable.
+    const texts = rows.map(row => String(row?.text || '').normalize('NFC'));
+    return texts.some(hasJoinedWords) && !texts.some(text => SPACED_HANGUL.test(text));
 }
 
 // Both JSON APIs use absolute milliseconds. Missing values must not become
@@ -98,14 +105,14 @@ export function parseOpenTrack(track, source, durationMs) {
     };
 }
 
-export function parseOpenResponse(body, source, durationMs) {
+export function parseOpenResponse(body, source, durationMs, isUsable = () => true) {
     if (!body || body.error) return null;
     if (source === 'server-a' && body.primary) {
         const primary = { source, payload: body.primary, parsed: parseOpenTrack(body.primary, source, durationMs) };
-        if (getCandidateQuality(primary) > 0) return primary;
+        if (getCandidateQuality(primary) > 0 && isUsable(primary.parsed)) return primary;
     }
     const tracks = source === 'server-a' ? [body.primary, ...(Array.isArray(body.tracks) ? body.tracks : [])] : [body];
     return selectBestLyricsPayloadCandidate(tracks.filter(Boolean).map(track => ({
         source, payload: track, parsed: parseOpenTrack(track, source, durationMs),
-    })));
+    })).filter(candidate => isUsable(candidate.parsed)));
 }
