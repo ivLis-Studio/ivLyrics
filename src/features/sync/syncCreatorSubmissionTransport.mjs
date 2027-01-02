@@ -1,6 +1,35 @@
+import { SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC } from './timingValidation.mjs';
+
 const SYNC_DATA_URL = 'https://lyrics.api.ivl.is/lyrics/sync-data';
 const SYNC_DATA_REQUEST_VERSION = '20260701';
 const SYNC_CREATOR_WORK_TIMEOUT_MS = 30_000;
+
+// 20.016 + 60 falls just short of 80.016 in seconds. Trim only such uploads,
+// before computing patches and hashes, so drafts and files keep the exact end.
+export function prepareSyncCreatorUpload(data) {
+    if (data?.version !== 6) return data;
+    const limit = SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC;
+    const lastMark = (timing) => {
+        const tail = timing.runs?.at(-1)?.timing ?? timing;
+        return (tail.deltaMs || []).reduce((time, delta) => time + delta, tail.startMs);
+    };
+    const adjust = (target) => {
+        const key = target.derivedTiming ? 'derivedTiming' : 'timing';
+        const timing = target[key];
+        if (timing?.endMs === undefined) return target;
+        // A derived line has full, ordered coverage by its parts.
+        const lastMs = target.derivedTiming
+            ? Math.max(...target.parallel.parts.map(part => lastMark(part.timing))) : lastMark(timing);
+        if (timing.endMs - lastMs !== limit * 1000 || timing.endMs / 1000 <= lastMs / 1000 + limit) return target;
+        return { ...target, [key]: { ...timing, endMs: timing.endMs - 1 } };
+    };
+    const lines = data.lines.map(line => {
+        const next = adjust(line);
+        if (!line.parallel) return next;
+        return { ...next, parallel: { ...line.parallel, parts: line.parallel.parts.map(adjust) } };
+    });
+    return { ...data, lines };
+}
 
 function isSyncCreatorLrclibSourceRejection(error) {
     return error?.status === 400 && (error.code === 'LRCLIB_SOURCE_MISMATCH'
@@ -83,6 +112,7 @@ async function sendSyncCreatorSubmission({
     await requireAuth(authOperation);
     if (!isDraftCurrent()) return { cancelled: true };
     assertAccountCurrent();
+    syncData = prepareSyncCreatorUpload(syncData);
     const workMetadata = await saveWork(syncData);
     if (!isDraftCurrent()) return { cancelled: true };
     assertAccountCurrent();

@@ -1590,6 +1590,21 @@ test('work snapshots and queued-snapshot repair keep every part inside its saved
         'rows already inside their bounds are unchanged');
 });
 
+test('a maximum hold keeps its exact end through drafts and files until upload', async () => {
+    const editor = createEditor();
+    Object.assign(editor.line(), { chars: [11, 12, 13, 20.016], lastCharEnd: 80.016 });
+    editor.render();
+    editor.recover(editor.record());
+    assert.equal(editor.line().lastCharEnd, 80.016);
+    const file = await editor.export();
+    assert.equal(file.lines[1].lastCharEnd, 80.016);
+    const reopened = createEditor();
+    await reopened.import(syncDataCodec.encode(file));
+    assert.equal(reopened.line().lastCharEnd, 80.016);
+    assert.equal((await reopened.submit()).lines[1].lastCharEnd, 80.015);
+    assert.equal(reopened.line().lastCharEnd, 80.016);
+});
+
 test('held last-character ends move with their own vocal and survive edits to a sibling vocal', () => {
     const rows = ['PRE', 'ABCDEF', 'TAIL'];
     const data = { version: 5, lines: [

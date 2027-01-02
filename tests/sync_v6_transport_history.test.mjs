@@ -1,5 +1,6 @@
 import codec from '#ivlyrics/features/sync/SyncDataCodec.mjs';
 import { createSyncCreatorScoreTracker as create } from '#ivlyrics/features/sync/syncCreatorScoreTracker.mjs';
+import { sendSyncCreatorSubmission } from '#ivlyrics/features/sync/syncCreatorSubmissionTransport.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSyncCreatorDraftStore } from '#ivlyrics/features/sync/createSyncCreatorDraftStore.mjs';
@@ -31,6 +32,52 @@ function trackerFixture(receiver, initial, saved) {
     storage:{getScoreWork:async()=>copy(durable || null),saveScoreWork:async(_,value)=>{durable=copy(value);}},request:receiver.request });
   return {tracker,saved:()=>durable,tick:ms=>{clock+=ms;}};
 }
+const heldNotes = () => codec.encode({ version: 5, lines: [
+  { start: 0, end: 1, chars: [1, 20.016], lastCharEnd: 80.016 },
+  { start: 2, end: 2, granularity: 'line', timing: 20, lastCharEnd: 80 },
+  { start: 3, end: 3, granularity: 'word', timing: [[0, 20.016]], lastCharEnd: 80.015 },
+  { start: 4, end: 5, chars: [1, 20.016], lastCharEnd: 80.016, parallel: { layout: 'stack', parts: [
+    { id: 'a', role: 'lead', ranges: [{ start: 4, end: 4 }], chars: [1] },
+    { id: 'b', role: 'background', ranges: [{ start: 5, end: 5 }], chars: [20.016], lastCharEnd: 80.016 },
+  ] } },
+  { start: 6, end: 7, chars: [1, 20.016], lastCharEnd: 80.016,
+    unitLayout: [{ length: 1, unit: 'line' }, { length: 1, unit: 'character' }] },
+] });
+function checkUploadedHolds(data) {
+  const { lines } = codec.decode(data);
+  assert.deepEqual(lines.map(line => line.lastCharEnd), [80.015, 80, 80.015, 80.015, 80.015]);
+  assert.equal(lines[3].parallel.parts[1].lastCharEnd, 80.015);
+  for (const target of [...lines, ...lines[3].parallel.parts]) {
+    if (target.lastCharEnd === undefined) continue;
+    const last = target.chars?.at(-1) ?? (Array.isArray(target.timing) ? target.timing.at(-1)[1] : target.timing);
+    assert.ok(target.lastCharEnd > last && target.lastCharEnd <= last + 60);
+  }
+}
+test('publication keeps the held ends accepted in seconds and only trims a rejected limit once', async () => {
+  const local = heldNotes();
+  let syncData = local;
+  for (const fallback of [false, true]) {
+    const result = await sendSyncCreatorSubmission({
+      syncData, requireAuth() {}, saveWork: checkUploadedHolds,
+      getSyncService: () => fallback ? null : { submitSyncData(id, provider, data) { syncData = data; return true; } },
+      getHeaders: () => ({}), fetch(url, options) { syncData = JSON.parse(options.body).syncData; return { ok: true }; },
+    });
+    assert.equal(result.submitted, true);
+    checkUploadedHolds(syncData);
+  }
+  assert.deepEqual(local, heldNotes());
+});
+test('work snapshots and patches hash the same held ends that publication sends', async () => {
+  const local = heldNotes();
+  const receiver = server();
+  const { tracker } = trackerFixture(receiver, local);
+  tracker.enqueue('import', snapshot(1));
+  await tracker.submission(local);
+  checkUploadedHolds(receiver.sent[0].syncData);
+  checkUploadedHolds(receiver.data());
+  assert.deepEqual(local, heldNotes());
+  tracker.stop();
+});
 test('v6 writer patches one row and sends reference-only heartbeat with exact crash retries', async()=>{
   const receiver=server(), initial=snapshot(); const first=trackerFixture(receiver,initial);
   first.tracker.enqueue('import',initial); await first.tracker.flush(); first.tracker.interact(); first.tick(20000); first.tracker.heartbeat(); await first.tracker.flush();
