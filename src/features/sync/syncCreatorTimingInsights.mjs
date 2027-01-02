@@ -1120,7 +1120,13 @@ const getSyncInsightDragBounds = (blocks, drag) => {
 		const previous = blocks[run.first - 1];
 		const following = blocks[run.last + 1];
 		lower = Math.max(lower, previous ? Math.min(0, previous.lastStamp + SYNC_INSIGHT_MIN_GAP_SEC - first.firstStamp) : -Math.min(first.firstStamp, first.time));
-		upper = Math.min(upper, following ? Math.max(0, following.firstStamp - SYNC_INSIGHT_MIN_GAP_SEC - last.lastStamp) : !drag.withEnd && last.end !== null && last.end !== undefined ? last.end - 0.001 - last.lastStamp : Infinity);
+		if (following) {
+			upper = Math.min(upper, Math.max(0, following.firstStamp - SYNC_INSIGHT_MIN_GAP_SEC - last.lastStamp));
+		} else if (!drag.withEnd && last.end !== null && last.end !== undefined) {
+			// Moving the last start under a fixed end changes the held duration.
+			lower = Math.max(lower, last.end - SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC - last.lastStamp);
+			upper = Math.min(upper, last.end - 0.001 - last.lastStamp);
+		}
 	}
 	return { base: block.time, lower, upper };
 };

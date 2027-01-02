@@ -578,3 +578,11 @@ test("a folded timing panel keeps its title and loads no audio analysis", () => 
 	folded.title.props.onClick();
 	assert.equal(toggled, 1);
 });
+
+test("moving the penultimate syllable respects the next note's maximum hold", () => {
+	const editor = createEditor([{ start: 0, end: 5, chars: [1, 1.5, 2, 2.5, 3, 3.5], lastCharEnd: 63.45 }], null, ["abcdef", "gh"]);
+	pick(editor, 4, { ctrlKey: true });
+	pressKey(handleByKey(editor.render(), "start-4"), "PageDown");
+	assert.deepEqual(times(editor), [1, 1.5, 2, 2.5, 2.95, 3.45]);
+	assert.equal(editor.data.lines[0].lastCharEnd, 63.45);
+});
