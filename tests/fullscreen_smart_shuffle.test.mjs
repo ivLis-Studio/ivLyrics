@@ -192,6 +192,47 @@ test("Smart Shuffle is not offered while personalized recommendations are turned
     assert.deepEqual(h.requests.map(([, mode]) => mode), [1, 0, 1]);
 });
 
+test("a transient refusal must not remove the only other mode the player offers", async () => {
+    const h = createShuffle({ modes: [1, 2], setShuffle: mode => {
+        if (h.requests.length === 1) throw new Error("temporary failure");
+        h.apply(mode);
+    } });
+    h.apply(1);
+    await h.cycle();
+    await h.cycle();
+    assert.deepEqual(h.requests, [[PLAYLIST, 2], [PLAYLIST, 2]]);
+    assert.equal(h.state.smartShuffle, true);
+});
+
+test("a timeout after Spotify reports off does not suppress the next Smart Shuffle request", async () => {
+    const h = createShuffle({ setShuffle: mode => h.apply(h.requests.length === 1 ? 0 : mode) });
+    h.apply(1);
+    await h.cycle();
+    for (let poll = 0; poll < 11; poll++) h.sync();
+    assert.equal(h.shown.at(-1), 0);
+    h.apply(1);
+    await h.cycle();
+    assert.equal(h.state.smartShuffle, true);
+});
+
+test("a refusal expires when another device switches shuffle off or changes playlists", async () => {
+    for (const via of ["off", "another playlist"]) {
+        const h = createShuffle({ setShuffle: mode => {
+            if (h.requests.length === 1) throw new Error("temporary failure");
+            h.apply(mode);
+        } });
+        h.apply(1);
+        await h.cycle();
+        if (via === "off") h.apply(0);
+        else h.state.context.uri = "spotify:playlist:two";
+        h.sync();
+        h.state.context.uri = PLAYLIST;
+        h.apply(1);
+        await h.cycle();
+        assert.equal(h.state.smartShuffle, true, via);
+    }
+});
+
 for (const failure of ["rejected", "unapplied", "timed out"]) {
     test(`Smart Shuffle request ${failure}: allow switching off, then trying again`, async t => {
         t.mock.timers.enable({ apis: ["setTimeout"] });

@@ -294,6 +294,7 @@ test("the queue and preview agree on recommendations, including tracks added by 
     poll();
     const mark = "fullscreen-smart-shuffle-mark";
     assert.equal(!!byClass(panel.flush(), mark), marked);
+    assert.ok(panel.titles().includes("Next"));
     assert.equal(text(byClass(preview.flush(), "fullscreen-next-track-title")), "Next");
     assert.equal(!!byClass(preview.tree, mark), marked);
   };
@@ -301,12 +302,12 @@ test("the queue and preview agree on recommendations, including tracks added by 
   check({ nextTracks: [{ contextTrack: track }] }, true);
   check({ nextTracks: [{ contextTrack: { ...track, provider: "queue" } }] }, false);
   check({ nextTracks: [{ contextTrack: track, provider: "queue" }] }, false);
+  assert.ok(text(panel.tree).includes("fullscreen.queue.upNext"), "a manually queued song without a context is not a recommendation");
   check({ queued: [track], nextTracks: [{ contextTrack: track }] }, false);
   check({ queued: [], nextUp: [track] }, true);
   check({ nextTracks: [track] }, true);
-  panel.spotify.Queue = { queued: [], nextUp: [], nextTracks: [{ contextTrack: { metadata: {} } }, { contextTrack: track }] };
-  poll();
-  assert.equal(text(byClass(preview.flush(), "fullscreen-next-track-title")), "Next");
+  check({ queued: [], nextUp: [], nextTracks: [{ contextTrack: track, provider: "queue" }] }, false);
+  check({ queued: [], nextUp: [], nextTracks: [{ contextTrack: { metadata: {} } }, { contextTrack: track }] }, true);
   preview.unmount();
   panel.unmount();
   assert.equal(poll, null);

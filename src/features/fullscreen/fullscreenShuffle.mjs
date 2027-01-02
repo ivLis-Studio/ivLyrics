@@ -16,7 +16,7 @@ export function createFullscreenShuffle({ spotify, publish, reportError, timers 
     let change = null;
     // The mode a click chose, until Spotify reports it.
     let pending = null;
-    // Where Spotify did not switch to Smart Shuffle. The button skips it there until shuffle is off.
+    // Skip a refused Smart Shuffle request until the mode or playlist changes.
     let refusedContextUri = "";
 
     const readState = () => spotify.Player.origin?._state || spotify.Player.data;
@@ -42,6 +42,10 @@ export function createFullscreenShuffle({ spotify, publish, reportError, timers 
         const contextUri = readContextUri();
         if (pending && (pending.change.contextUri !== contextUri || pending.mode === readMode())) endPending();
         if (change && change.contextUri !== contextUri) endChange();
+        // Spotify Connect can leave plain shuffle without a click here.
+        if (refusedContextUri && (refusedContextUri !== contextUri || readMode() !== SHUFFLE_ON)) {
+            refusedContextUri = "";
+        }
     };
 
     const sync = () => {
@@ -49,7 +53,9 @@ export function createFullscreenShuffle({ spotify, publish, reportError, timers 
         settle();
         if (pending) {
             if (pending.syncs-- > 0) return;
-            if (pending.mode === SMART_SHUFFLE) refusedContextUri = pending.change.contextUri;
+            if (pending.mode === SMART_SHUFFLE && readMode() === SHUFFLE_ON) {
+                refusedContextUri = pending.change.contextUri;
+            }
             endPending();
         }
         publish(readMode());
@@ -71,8 +77,10 @@ export function createFullscreenShuffle({ spotify, publish, reportError, timers 
                     timeout = timers.setTimeout(current.stopWaiting, MODES_TIMEOUT_MS);
                 }),
             ]);
-            // With personalized recommendations turned off Spotify still lists Smart Shuffle, and then refuses it.
-            const smartAllowed = !api._isDsaEnabled && current.contextUri !== refusedContextUri;
+            // Some contexts only offer shuffle and Smart Shuffle. Keep a retry available there.
+            const skipToOff = current.contextUri === refusedContextUri && modes.includes(SHUFFLE_OFF);
+            // Spotify still lists Smart Shuffle when personalized recommendations are off.
+            const smartAllowed = !api._isDsaEnabled && !skipToOff;
             return modes.filter(mode => mode !== SMART_SHUFFLE || smartAllowed);
         } catch (error) {
             if (change === current) reportError(error);

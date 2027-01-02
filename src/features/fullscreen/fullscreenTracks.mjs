@@ -59,21 +59,22 @@ export function getNextQueueTracks(queueState) {
         if (!Array.isArray(items) || next.length >= 15) return false;
         for (const track of items) {
             const fields = resolveQueueTrackFields(track);
-            // Spotify can append an empty metadata entry at the end of a context.
-            if (isUnknownTrackMetadata(fields.meta)) return true;
-            next.push(createQueueTrackInfo(fields, source, next.length + 1, allowContextPlayback));
+            // Skip leading placeholders like the preview, but stop at the end of a context.
+            if (isUnknownTrackMetadata(fields.meta)) {
+                if (next.length) return true;
+                continue;
+            }
+            const queueSource = fields.provider === "queue" ? "queued" : source;
+            next.push(createQueueTrackInfo(fields, queueSource, next.length + 1, allowContextPlayback));
             if (next.length >= 15) return true;
         }
         return false;
     };
 
-    if (Array.isArray(queueState.queued) || Array.isArray(queueState.nextUp)) {
-        if (!append(queueState.queued || [], "queued", false)) {
-            append(queueState.nextUp || [], "nextUp", true);
-        }
-    } else {
-        append(queueState.nextTracks || [], "nextTracks", true);
+    if (!append(queueState.queued, "queued", false)) {
+        append(queueState.nextUp, "nextUp", true);
     }
+    if (!next.length) append(queueState.nextTracks, "nextTracks", true);
     return next;
 }
 

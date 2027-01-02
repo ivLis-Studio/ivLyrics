@@ -28,8 +28,9 @@ async page => {
         settingsFixture.setConfig({ ...settingsFixture.defaults, "fullscreen-tv-mode": true,
           "fullscreen-tv-album-size": options.size, "fullscreen-tv-show-album-name": options.album,
           "translate-metadata-mode": options.mode, "fullscreen-show-clock": false,
-          "fullscreen-show-context": false, "fullscreen-show-next-track": false,
-          "fullscreen-tv-show-controls": false, "fullscreen-tv-show-progress": false });
+          "fullscreen-show-context": false, "fullscreen-show-next-track": false, "fullscreen-auto-hide-ui": false,
+          "fullscreen-show-lyrics-progress": !!options.lyricsProgress,
+          "fullscreen-tv-show-controls": !!options.controls, "fullscreen-tv-show-progress": !!options.controls });
         const title = options.long ? `${base.title} — A very long title with extra words and 日本語の長いタイトル` : base.title;
         Object.assign(Spicetify.Player.data.item.metadata, { title, artist_name: base.artist,
           album_title: options.long ? base.album.repeat(12) : base.album, image_url: art });
@@ -103,6 +104,22 @@ async page => {
       return count;
     });
     assert(writes === 0, `playback-only updates measured/resized the caption ${writes} times`);
+    await page.setViewportSize({ width: 375, height: 760 });
+    for (const lyricsProgress of [false, true]) {
+      await page.evaluate(lyricsProgress => {
+        Spicetify.Player.data.item.metadata.provider = "enhanced_recommendation";
+        tvMetadataRuntime.render({ mode: "original", album: false, controls: true, lyricsProgress });
+      }, lyricsProgress);
+      await settle();
+      const markClear = await page.evaluate(() => {
+        const mark = document.querySelector("#tv-metadata-runtime .fullscreen-smart-shuffle-mark");
+        const controls = document.querySelector("#tv-metadata-runtime .fullscreen-tv-controls-wrapper");
+        const box = mark.getBoundingClientRect();
+        return box.bottom <= controls.getBoundingClientRect().top &&
+          mark.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      });
+      assert(markClear, "narrow TV controls cover the Smart Shuffle mark");
+    }
     return { cases: results.length, minScale: Math.min(...results), playbackFitWrites: writes, lateTranslation: "passed" };
   } finally {
     await page.evaluate(() => tvMetadataRuntime.cleanup());
