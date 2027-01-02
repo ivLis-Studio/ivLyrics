@@ -1426,6 +1426,12 @@ export const SETTINGS_GUIDE_SETTINGS = Object.freeze([
     default: true,
     role: "Shows the playback queue panel when the mouse hovers over the right edge of fullscreen.",
   },
+  {
+    key: "fullscreen-show-smart-shuffle-badge", tab: "fullscreen", section: "fullscreen-ui", control: "toggle",
+    label: "settingsAdvanced.fullscreenUI.showSmartShuffleBadge.desc", info: "settingsAdvanced.fullscreenUI.showSmartShuffleBadge.info",
+    default: true,
+    role: "Marks songs that Spotify's Smart Shuffle added, on the current song, the next-track preview and the queue panel of fullscreen.",
+  },
   // ─── fullscreen › controller-style ─────────────────────────────────────
   {
     key: "fullscreen-show-controls", tab: "fullscreen", section: "controller-style", control: "toggle",

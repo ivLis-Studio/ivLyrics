@@ -343,6 +343,7 @@ export function createAppConfig({ storage, readI18n = () => undefined }) {
     "fullscreen-show-context": readFlag("fullscreen-show-context", true),
     "fullscreen-show-next-track": readFlag("fullscreen-show-next-track", true),
     "fullscreen-next-track-seconds": readNumber("fullscreen-next-track-seconds", 15),
+    "fullscreen-show-smart-shuffle-badge": readFlag("fullscreen-show-smart-shuffle-badge", true),
     "fullscreen-show-controls": readFlag("fullscreen-show-controls", true),
     "fullscreen-show-volume": readFlag("fullscreen-show-volume", true),
     "fullscreen-show-progress": readFlag("fullscreen-show-progress", true),

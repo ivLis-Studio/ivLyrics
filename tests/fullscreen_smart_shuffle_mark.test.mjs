@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFullscreenMetadataViews } from "../src/features/fullscreen/fullscreenMetadataViews.mjs";
+import { createSmartShuffleMark } from "../src/features/fullscreen/fullscreenSmartShuffleMark.mjs";
 import { createFullscreenTrackMetadata } from "../src/features/fullscreen/fullscreenTrackMetadata.mjs";
 import { areTrackListsEqual, getNextQueueTracks, isRecommendedQueueTrack } from "../src/features/fullscreen/fullscreenTracks.mjs";
 
@@ -33,6 +34,17 @@ test("the current song is marked, also when Spotify adds the mark later", () => 
     Object.assign(item.metadata, RECOMMENDED);
     assert.equal(metadata.readTrackPresentation({}).displayMetadata.smartShuffle, true);
     assert.notDeepEqual(metadata.getOverlayMetadataSnapshot(), before);
+});
+
+test("the setting hides every mark", () => {
+    let show = true;
+    const renderMark = createSmartShuffleMark({
+        react: { createElement: (type, props, ...children) => ({ type, props, children }) },
+        spotify: { SVGIcons: {} }, translate: key => key, showSmartShuffleMark: () => show,
+    });
+    assert.equal(renderMark().props.title, "fullscreen.controls.smartShuffleRecommendation");
+    show = false;
+    assert.equal(renderMark(), null);
 });
 
 test("every layout puts the mark in front of the first artist line only", () => {

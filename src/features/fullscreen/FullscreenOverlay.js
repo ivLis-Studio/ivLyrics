@@ -38,6 +38,7 @@ export function createFullscreenOverlay({
         spotify: Spicetify,
         translate: (...args) => I18n.t(...args),
         getPlaybackPosition: () => readFullscreenPlaybackPosition(window),
+        showSmartShuffleMark: () => CONFIG?.visual?.["fullscreen-show-smart-shuffle-badge"] !== false,
     };
     const renderSmartShuffleMark = createSmartShuffleMark(playbackHost);
     const QueuePanel = createFullscreenQueuePanel(playbackHost);

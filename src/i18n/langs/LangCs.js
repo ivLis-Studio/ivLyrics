@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Zobrazit panel fronty",
         "info": "Zobrazit frontu přehrávání při najetí myší na pravou stranu obrazovky"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Označit doporučení chytrého náhodného přehrávání",
+        "info": "Označí skladby přidané chytrým náhodným přehráváním u aktuální i další skladby a ve frontě"
       }
     },
     "controllerStyle": {

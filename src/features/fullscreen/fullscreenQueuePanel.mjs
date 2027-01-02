@@ -6,10 +6,10 @@ import { createSmartShuffleMark } from "./fullscreenSmartShuffleMark.mjs";
 
 const QUEUE_EMPTY_GRACE_MS = 1500;
 
-export function createFullscreenQueuePanel({ react, spotify, translate, timers = globalThis }) {
+export function createFullscreenQueuePanel({ react, spotify, translate, showSmartShuffleMark, timers = globalThis }) {
     const { useState, useEffect, useCallback, useMemo, useRef } = react;
 
-    const renderSmartShuffleMark = createSmartShuffleMark({ react, spotify, translate });
+    const renderSmartShuffleMark = createSmartShuffleMark({ react, spotify, translate, showSmartShuffleMark });
 
     const renderQueueItem = (track, key, onTrackClick) => react.createElement("div", {
         key,

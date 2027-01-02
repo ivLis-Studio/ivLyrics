@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Visa köpanel",
         "info": "Visa uppspelningskö när du håller muspekaren över höger sida av skärmen"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Visa Smart Shuffle-etikett",
+        "info": "Markera låtar som Smart Shuffle har lagt till för aktuell låt, nästa låt och i kön"
       }
     },
     "controllerStyle": {

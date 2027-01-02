@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Paparkan Panel Giliran",
         "info": "Paparkan giliran main balik (queue) apabila tetikus digerakkan ke sebelah kanan skrin"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Paparkan Label Rawak Pintar",
+        "info": "Tandakan lagu yang ditambah oleh Rawak Pintar pada lagu semasa, lagu seterusnya dan giliran"
       }
     },
     "controllerStyle": {

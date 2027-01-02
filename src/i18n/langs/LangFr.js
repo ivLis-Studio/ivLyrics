@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Panneau file d'attente",
         "info": "Affiche la file d'attente au survol du côté droit"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Afficher le label Lecture aléatoire intelligente",
+        "info": "Signale les titres ajoutés par la Lecture aléatoire intelligente sur le titre en cours, le suivant et la file d'attente"
       }
     },
     "controllerStyle": {

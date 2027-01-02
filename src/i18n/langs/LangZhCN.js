@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "显示队列面板",
         "info": "鼠标移至屏幕右侧时显示播放队列"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "显示智能随机播放标签",
+        "info": "在当前歌曲、下一首歌曲和队列中标记由智能随机播放添加的歌曲"
       }
     },
     "controllerStyle": {

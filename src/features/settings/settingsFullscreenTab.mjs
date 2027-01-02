@@ -82,6 +82,13 @@ export function createFullscreenSettingsTab({
               type: ConfigSlider,
               defaultValue: getVisualSettings()["fullscreen-show-queue"] ?? true,
             },
+            {
+              desc: t("settingsAdvanced.fullscreenUI.showSmartShuffleBadge.desc"),
+              info: t("settingsAdvanced.fullscreenUI.showSmartShuffleBadge.info"),
+              key: "fullscreen-show-smart-shuffle-badge",
+              type: ConfigSlider,
+              defaultValue: getVisualSettings()["fullscreen-show-smart-shuffle-badge"] ?? true,
+            },
           ];
     const itemsByKey = new Map(items.map((item) => [item.key, item]));
     const chip = (key, icon, children) => ({
@@ -96,6 +103,7 @@ export function createFullscreenSettingsTab({
         chip("fullscreen-show-next-track", "next", ["fullscreen-next-track-seconds"]),
         chip("fullscreen-show-lyrics-progress", "lprogress", []),
         chip("fullscreen-show-queue", "queue", []),
+        chip("fullscreen-show-smart-shuffle-badge", "sparkles", []),
       ],
       onChange: handleVisualConfigChange,
       settingsRegistryItems: items.map((item) => ({ item, onChange: handleVisualConfigChange })),

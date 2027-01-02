@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Hiển thị panel hàng chờ",
         "info": "Hiển thị danh sách phát chờ khi di chuột sang bên phải màn hình"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Hiển thị nhãn Trộn bài thông minh",
+        "info": "Đánh dấu bài hát do Trộn bài thông minh thêm vào ở bài hiện tại, bài tiếp theo và hàng chờ"
       }
     },
     "controllerStyle": {

@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Tampilkan Panel Antrean",
         "info": "Tampilkan antrean putar saat mouse diarahkan ke sisi kanan layar"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Tampilkan Label Shuffle Pintar",
+        "info": "Tandai lagu yang ditambahkan Shuffle Pintar pada lagu saat ini, lagu berikutnya, dan antrean"
       }
     },
     "controllerStyle": {

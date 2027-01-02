@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Mostrar Painel de Fila",
         "info": "Exibe a fila de reprodução ao passar o mouse no lado direito"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Mostrar etiqueta da Ordem aleatória inteligente",
+        "info": "Marca as músicas adicionadas pela Ordem aleatória inteligente na música atual, na próxima e na fila"
       }
     },
     "controllerStyle": {

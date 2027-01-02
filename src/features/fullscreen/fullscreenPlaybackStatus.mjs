@@ -73,11 +73,11 @@ export function useFullscreenPlayback({
 }
 
 export function createFullscreenPlaybackStatus({
-    react, spotify, translate, getPlaybackPosition, fetchPlaylistMetadata,
+    react, spotify, translate, getPlaybackPosition, fetchPlaylistMetadata, showSmartShuffleMark,
     timers = globalThis,
 }) {
     const { useState, useEffect } = react;
-    const renderSmartShuffleMark = createSmartShuffleMark({ react, spotify, translate });
+    const renderSmartShuffleMark = createSmartShuffleMark({ react, spotify, translate, showSmartShuffleMark });
 
     // Clock Component
     const Clock = ({ show, showSeconds = false, size = 48 }) => {

@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "顯示佇列面板",
         "info": "滑鼠移至畫面右側時顯示播放佇列"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "顯示智慧隨機播放標籤",
+        "info": "在目前歌曲、下一首歌曲和佇列中標示由智慧隨機播放加入的歌曲"
       }
     },
     "controllerStyle": {

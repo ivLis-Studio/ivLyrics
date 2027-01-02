@@ -2060,6 +2060,10 @@ export default {
       "showQueue": {
         "desc": "Warteschlange anzeigen",
         "info": "Zeigt bei Mausbewegung am rechten Rand die Warteschlange an"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Smart Shuffle-Empfehlungen kennzeichnen",
+        "info": "Kennzeichnet von Smart Shuffle hinzugefügte Songs beim aktuellen und nächsten Song sowie in der Warteschlange"
       }
     },
     "controllerStyle": {
