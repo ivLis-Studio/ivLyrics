@@ -274,6 +274,8 @@ export function createOverlayLyricsDelivery({
             // connects (handleConnectionRecovery resends them).
             if (!this.isConnected) return;
 
+            // The latest refresh must honor a resend even if it overtakes this offset read.
+            if (forceResend) this._forcedResend = { uri: trackInfo.uri, reason: sendReason };
             const offset = await this.getSyncOffset(trackInfo.uri);
 
             if (currentReqId !== this._reqId || !this.isRuntimeRequestCurrent(runtimeGeneration, port) || !this.isConnected) {
@@ -297,7 +299,13 @@ export function createOverlayLyricsDelivery({
             const lyricsHash = JSON.stringify([mappedLines, isSynced]);
             const deliveryKey = JSON.stringify([trackInfo.uri, offset, track, isDjNarration]) + "\n" + lyricsHash;
 
-            if (!forceResend &&
+            const forced = this._forcedResend;
+            this._forcedResend = null;
+            const resendUnchanged = forced && forced.uri === trackInfo.uri;
+            // A slot update for another song must not restart exhausted retries.
+            if (!resendUnchanged && sendReason === 'pronunciation-timing'
+                && this._terminalDeliveryFailure?.key === deliveryKey) return;
+            if (!resendUnchanged &&
                 this.lastSentUri === trackInfo.uri &&
                 this.lastSentLyrics === lyricsHash &&
                 this.lastSentOffset === offset &&
@@ -305,7 +313,9 @@ export function createOverlayLyricsDelivery({
                 return;
             }
 
-            const isReconnectCycle = sendReason === 'reconnect';
+            // Superseding a reconnect must not grant the same payload another retry cycle.
+            const isReconnectCycle = sendReason === 'reconnect'
+                || (resendUnchanged && forced.reason === 'reconnect' && this._deliveryKey === deliveryKey);
             let deliveryGeneration = this._deliveryGeneration;
             if (!isReconnectCycle || this._deliveryKey !== deliveryKey) {
                 deliveryGeneration = ++this._deliveryGeneration;

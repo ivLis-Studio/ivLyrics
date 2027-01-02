@@ -36,6 +36,7 @@ export function createOverlaySenders({
         sender._deliveryKey = null;
         sender._terminalDeliveryFailure = null;
         sender._lastReceiptResendAt = 0;
+        sender._forcedResend = null;
         sender._pendingLyricsSend = null;
         sender._finishLyricsRetryWait?.();
     };
@@ -87,6 +88,7 @@ export function createOverlaySenders({
         _lastLegacyResendAt: 0,
         _lastReceiptResendAt: 0,
         _reqId: 0,
+        _forcedResend: null,
         _pendingLyricsSend: null,
         _finishLyricsRetryWait: null,
         _activeLyricsSend: null,

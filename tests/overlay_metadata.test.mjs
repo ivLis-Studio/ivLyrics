@@ -621,3 +621,105 @@ test('lyrics are sent again with pronunciation timing once it arrives', async ()
 	assert.equal(overlayPackets().length, 2, 'unchanged lyrics are not sent again');
 	h.dispose();
 });
+
+const nextUri = 'spotify:track:next';
+const playNext = h => {
+	h.player.data.item = { ...h.player.data.item, uri: nextUri };
+	h.player.dispatchEvent({ type: 'songchange' });
+};
+const ready = (h, current = uri, lines = lyrics()) => h.window.dispatchEvent({
+	type: 'ivLyrics:lyrics-ready', detail: { trackInfo: { ...track(), uri: current }, lyrics: lines, ...presentation },
+});
+async function missingLyrics(h = load()) {
+	const offset = deferred();
+	await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+	h.window.TrackSyncDB.getOffset = current => current === uri ? offset.promise : 0;
+	h.overlay.handleReceipt({ hasLyrics: false }, uri);
+	await flush();
+	return { ...h, offset };
+}
+
+test('lyrics-ready overtaking a forced resend delivers once, even after a failed attempt', async () => {
+	const h = await missingLyrics();
+	let attempts = 0;
+	h.setTransport(request => request.endpoint === '/lyrics' && ++attempts === 1
+		? { ok: false, status: 503 } : { ok: true });
+	ready(h);
+	h.offset.resolve(0);
+	await flush();
+	assert.equal(attempts, 1);
+	ready(h);
+	await flush();
+	h.runTimer(250);
+	await flush();
+	ready(h);
+	await flush();
+	assert.equal(attempts, 2);
+	assert.equal(h.overlay.lastDeliveredUri, uri);
+	h.dispose();
+});
+
+test('changing songs during a forced resend sends the new song only once', async () => {
+	const h = await missingLyrics();
+	playNext(h);
+	ready(h, nextUri);
+	await flush();
+	h.offset.resolve(0);
+	ready(h, nextUri);
+	await flush();
+	assert.deepEqual(h.packets().map(packet => packet.payload.trackUri), [uri, nextUri]);
+	assert.equal(h.overlay.lastDeliveredUri, nextUri);
+	h.dispose();
+});
+
+test('unrelated slot updates cannot restart exhausted retries for unchanged lyrics', async () => {
+	const h = await missingLyrics();
+	h.setTransport(request => request.endpoint === '/lyrics' ? { ok: false, status: 503 } : { ok: true });
+	const update = () => h.window.dispatchEvent({ type: 'ivLyrics:pronunciation-first-updated', detail: { trackId: 'other' } });
+	update();
+	h.offset.resolve(0);
+	await flush();
+	for (const delay of [250, 750]) {
+		h.runTimer(delay);
+		await flush();
+	}
+	assert.equal(h.packets().length, 4);
+	update();
+	await flush();
+	assert.equal(h.packets().length, 4);
+	h.dispose();
+});
+
+test('a reconnect overtaken by lyrics-ready does not grant a second reconnect retry', async () => {
+	const h = await missingLyrics();
+	h.setTransport(request => {
+		if (request.endpoint === '/lyrics') throw new Error('connection lost');
+		return { ok: true };
+	});
+	h.offset.resolve(0);
+	await flush();
+	assert.equal(h.overlay.isConnected, false);
+	h.overlay.isConnected = true;
+	h.runTimer(100);
+	ready(h);
+	await flush();
+	assert.equal(h.overlay.isConnected, false);
+	h.overlay.isConnected = true;
+	if ([...h.timers.values()].some(timer => timer.ms === 100)) h.runTimer(100);
+	await flush();
+	assert.equal(h.packets().length, 3, 'original, failed resend, one reconnect attempt');
+	h.dispose();
+});
+
+test('a fresh delivery before the reconnect timer runs needs no second copy', async () => {
+	const h = load();
+	await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+	h.overlay.isConnected = false;
+	h.overlay.isConnected = true;
+	ready(h, uri, [{ text: 'changed' }]);
+	await flush();
+	h.runTimer(100);
+	await flush();
+	assert.deepEqual(h.packets().map(packet => packet.payload.lyrics[0].text), ['Original lyric', 'changed']);
+	h.dispose();
+});

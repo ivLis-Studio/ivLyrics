@@ -54,10 +54,14 @@ export function createOverlaySenderRuntime({
                 return;
             }
 
+            const generation = this._deliveryGeneration;
             this._connectionRecoveryTimer = setTimeout(() => {
                 if (!this.isRuntimeRequestCurrent(runtimeGeneration) || !this.isConnected) return;
                 this._connectionRecoveryTimer = null;
-                if (!this.hasCurrentLyricsSend()) this.resendWithNewOffset('reconnect');
+                // A lyrics-ready event may already have delivered the latest lyrics.
+                if (this._deliveryGeneration === generation && !this.hasCurrentLyricsSend()) {
+                    this.resendWithNewOffset('reconnect');
+                }
             }, 100);
             this._connectionRecoveryBootstrapTimer = setTimeout(() => {
                 if (!this.isRuntimeRequestCurrent(runtimeGeneration) || !this.isConnected) return;
