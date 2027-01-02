@@ -49,43 +49,24 @@ export function createSyncDataIdentityResolver({
         const playerData = getPlayer()?.data;
         const playerItem = playerData?.item || null;
         const playerTrack = playerData?.track || null;
-        // The player's ISRC only describes the track that is playing. A
-        // lookup for any other track (the next song while prefetching, a
-        // queue item) must not inherit it: resolveTrackIsrc caches the
-        // answer, which would map that track to the wrong recording and
-        // fetch the wrong video and community sync data for it.
         const requestedTrackId = getTrackIdFromInput(trackId, metadata);
-        const playerTrackId = normalizeSyncDataTrackId(extractTrackId(playerItem?.uri))
-            || normalizeSyncDataTrackId(extractTrackId(playerTrack?.uri));
-        const playerIsRequestedTrack = !requestedTrackId || requestedTrackId === playerTrackId;
-        const explicitIsrc = firstNormalizedSyncDataIsrc(
-            metadata?.isrc,
-            metadata?.metadata?.isrc,
-            metadata?.external_ids?.isrc,
-            metadata?.externalIds?.isrc,
-            metadata?.track?.isrc,
-            metadata?.track?.metadata?.isrc,
-            metadata?.track?.external_ids?.isrc,
-            metadata?.track?.externalIds?.isrc,
-            metadata?.item?.metadata?.isrc,
-            metadata?.item?.external_ids?.isrc,
-            metadata?.item?.externalIds?.isrc,
-            ...(playerIsRequestedTrack ? [
-                playerItem?.metadata?.isrc,
-                playerItem?.external_ids?.isrc,
-                playerItem?.externalIds?.isrc,
-                playerTrack?.metadata?.isrc,
-                playerTrack?.external_ids?.isrc,
-                playerTrack?.externalIds?.isrc
-            ] : [])
-        );
+        // During a track change, item and track can describe different songs.
+        // Check each before caching its ISRC under the requested track ID.
+        function readIsrc(source, fromPlayer = false) {
+            if (!source) return '';
+            const id = source.uri ? extractTrackId(source.uri) : normalizeSyncDataTrackId(source.id);
+            if (requestedTrackId && (fromPlayer || source.uri || id) && id !== requestedTrackId) return '';
+            if (!requestedTrackId && fromPlayer && metadata?.uri && source.uri !== metadata.uri) return '';
+            return firstNormalizedSyncDataIsrc(
+                source.isrc, source.metadata?.isrc, source.external_ids?.isrc, source.externalIds?.isrc
+            );
+        }
+        const explicitIsrc = readIsrc(metadata) || readIsrc(metadata?.track) || readIsrc(metadata?.item)
+            || readIsrc(playerItem, true) || readIsrc(playerTrack, true);
         if (explicitIsrc) return explicitIsrc;
 
         try {
-            const currentUri = getPlayer()?.data?.item?.uri || '';
-            const targetUri = trackId
-                ? (currentUri.includes(trackId) ? currentUri : `spotify:track:${trackId}`)
-                : currentUri;
+            const targetUri = requestedTrackId ? `spotify:track:${requestedTrackId}` : metadata?.uri || playerItem?.uri || '';
             const spotifyData = getSpotifyTrackData(targetUri);
             return normalizeSyncDataIsrc(spotifyData?.isrc || spotifyData?.external_ids?.isrc);
         } catch {

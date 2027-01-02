@@ -16,11 +16,11 @@ const miss = { status: 404, body: { success: false, error: "Lyrics not found", c
 const pending = { status: 503, body: { success: false, error: "Still matching this track", code: "LOOKUP_PENDING" } };
 
 // Answers each request with the next reply, and the last reply from then on.
-async function lookUp(info, replies, resolveTrackIsrc) {
+async function lookUp(info, replies, resolveTrackIsrc, { signal, DOMParser } = {}) {
     const requests = [];
     const window = { LyricsAddonManager: { register() {} }, ...(resolveTrackIsrc && { SyncDataService: { resolveTrackIsrc } }) };
     const context = vm.createContext({
-        window, URL, AbortController, setTimeout, clearTimeout, console: { warn() {} },
+        window, URL, AbortController, setTimeout, clearTimeout, DOMParser, console: { warn() {} },
         async fetch(input) {
             requests.push(Object.fromEntries(new URL(input).searchParams));
             const { status, body } = replies[Math.min(requests.length, replies.length) - 1];
@@ -28,7 +28,7 @@ async function lookUp(info, replies, resolveTrackIsrc) {
         },
     });
     vm.runInContext(source, context, { filename: "Addon_Lyrics_Unison.js" });
-    return { requests, result: await window.UnisonLyricsAddon.getLyrics(info) };
+    return { requests, result: await window.UnisonLyricsAddon.getLyrics(info, { signal }) };
 }
 
 test("the first request asks by ISRC and by name, and finds a song with another title", async () => {
@@ -45,7 +45,8 @@ test("the ISRC comes from the shared resolver, and the Spotify ID stands in when
     assert.equal(resolved.requests[0].isrc, ISRC);
     assert.equal("spotify" in resolved.requests[0], false);
 
-    for (const resolver of [undefined, async () => "", async () => { throw new Error("offline"); }]) {
+    const offline = () => { throw new Error("offline"); };
+    for (const resolver of [undefined, async () => "", async () => offline(), offline]) {
         const { requests, result } = await lookUp(track, [found("isrc")], resolver);
         assert.equal(requests[0].spotify, TRACK_ID);
         assert.equal("isrc" in requests[0], false);
@@ -55,9 +56,22 @@ test("the ISRC comes from the shared resolver, and the Spotify ID stands in when
 
 test("a local file is asked by name alone", async () => {
     const asked = [];
-    const { requests } = await lookUp({ ...track, uri: "spotify:local:Singer:Album:Fixture:120" }, [miss], id => asked.push(id));
-    assert.deepEqual(asked, []);
-    assert.deepEqual(requests[0], { song: "Fixture", artist: "Singer", duration: "120", album: "Album" });
+    const local = { ...track, uri: "spotify:local:Singer:Album:Fixture:120" };
+    for (const info of [local, { ...local, isrc: ISRC }]) {
+        const { requests } = await lookUp(info, [miss], id => asked.push(id));
+        assert.deepEqual(asked, []);
+        assert.deepEqual(requests[0], { song: "Fixture", artist: "Singer", duration: "120", album: "Album" });
+    }
+});
+
+test("cancelling during identifier resolution starts no request and records no miss", async () => {
+    const controller = new AbortController();
+    const { requests, result } = await lookUp(track, [miss], async () => {
+        controller.abort();
+        return ISRC;
+    }, { signal: controller.signal });
+    assert.deepEqual(requests, []);
+    assert.equal(result.notFound, undefined);
 });
 
 test("an unknown identifier adds no request to the search by name", async () => {
@@ -70,6 +84,21 @@ test("an unknown identifier adds no request to the search by name", async () => 
     assert.equal(result.notFound, true);
 });
 
+test("the Spotify ID appears only on the first artist and album combination", async () => {
+    const artist = "Singer feat. Guest";
+    const { requests } = await lookUp({ ...track, artist }, [pending, miss]);
+    assert.deepEqual(requests, [
+        { spotify: TRACK_ID, song: "Fixture", artist, duration: "120", album: "Album" },
+        { song: "Fixture", artist: "Singer", duration: "120", album: "Album" },
+        { song: "Fixture", artist, duration: "120" },
+        { song: "Fixture", artist: "Singer", duration: "120" },
+        { song: "Fixture", artist },
+        { song: "Fixture", artist: "Singer" },
+    ]);
+    const minimal = await lookUp({ ...track, album: "", duration: 0 }, [miss]);
+    assert.deepEqual(minimal.requests, [{ spotify: TRACK_ID, song: "Fixture", artist: "Singer" }]);
+});
+
 test("a linked video is used only after every search by name", async () => {
     const info = { ...track, isrc: ISRC };
     const named = await lookUp(info, [found("linked_video"), found("song_artist", { id: 2 })]);
@@ -79,6 +108,9 @@ test("a linked video is used only after every search by name", async () => {
     assert.equal(linked.requests.length, 3);
     assert.equal(linked.result.unison.matchedBy, "linked_video");
     assert.equal(linked.result.synced.length, 1);
+
+    const mismatched = await lookUp(info, [found("linked_video"), miss, found("song_artist")]);
+    assert.equal(mismatched.result.unison.matchedBy, "linked_video");
 });
 
 test("a linked video with lyrics after the end of the track is another release", async () => {
@@ -89,6 +121,32 @@ test("a linked video with lyrics after the end of the track is another release",
 
     const exact = await lookUp({ ...track, isrc: ISRC }, [found("isrc", { lyrics })]);
     assert.equal(exact.result.synced.length, 2);
+});
+
+test("only the search rounds the duration to seconds for a linked video", async () => {
+    const reply = found("linked_video", { lyrics: "[02:00.75]Last line" });
+    const late = await lookUp({ ...track, duration: 120600 }, [reply, miss]);
+    assert.equal(late.requests[0].duration, "121");
+    assert.equal(late.result.notFound, true);
+    const fits = await lookUp({ ...track, duration: 120850 }, [reply, miss]);
+    assert.equal(fits.result.synced[0].endTime, 120850);
+    const short = await lookUp({ ...track, durationMs: 8000 }, [found("linked_video"), miss]);
+    assert.equal(short.result.notFound, true);
+});
+
+test("a linked TTML line can start on time but end after the track", async () => {
+    const paragraph = {
+        localName: "p", textContent: "Last line", attributes: [],
+        getAttribute: key => ({ begin: "119s", end: "123s" })[key],
+    };
+    class DOMParser {
+        parseFromString() {
+            return { getElementsByTagName: tag => tag === "*" ? [paragraph] : [] };
+        }
+    }
+    const reply = found("linked_video", { format: "ttml", lyrics: "<tt/>" });
+    const { result } = await lookUp(track, [reply, miss], undefined, { DOMParser });
+    assert.equal(result.notFound, true);
 });
 
 test("a pending Spotify ID does not stop the search by name or count as a song without lyrics", async () => {

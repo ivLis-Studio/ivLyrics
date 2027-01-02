@@ -63,6 +63,7 @@ export function createLyricsAddonManager({
          * - supports: { karaoke: boolean, synced: boolean, unsynced: boolean } (지원 가사 유형)
          * - supportsLocalTracks: boolean (선택, Spotify 트랙 ID 없이 조회 가능 여부)
          * - supportsAbortSignal: boolean (선택, getLyrics(info, { signal }) 지원 여부)
+         * - acceptsTrackIsrc: boolean (optional, getLyrics(info, { trackIsrc }) receives an empty string if unresolved)
          * - defaultEnabled: boolean (선택, 저장값이 없을 때의 기본 활성화 여부)
          *
          * 필수 메서드:

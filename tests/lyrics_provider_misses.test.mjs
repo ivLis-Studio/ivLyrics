@@ -281,6 +281,58 @@ test("lyrics appear as soon as the provider that failed has them, and the song i
 
 const isStored = (app, text) => [...app.storage.values.values()].some(value => value.includes(text));
 
+function startUnison() {
+    const app = startApp();
+    app.manager.setProviderEnabled("unison", true);
+    const queries = [];
+    app.answers["unison lookup"] = url => { queries.push(url.searchParams); return misses["unison lookup"](); };
+    return { app, queries, play: (info = song, signal) => app.play(info, { providerId: "unison", signal }) };
+}
+
+test("Unison uses the manager's ISRC lookup once, even when it found no ISRC", async () => {
+    const { app, queries, play } = startUnison();
+    const resolved = [];
+    app.window.SyncDataService.resolveTrackIsrc = async id => { resolved.push(id); return ""; };
+    await play({ ...song, isrc: "" });
+    assert.deepEqual(resolved, [trackId]);
+    assert.equal(queries[0].get("spotify"), trackId);
+    assert.equal(queries.length, 3);
+});
+
+test("Unison ignores the previous song during prefetch and while player fields are switching", async () => {
+    const { app, queries, play } = startUnison();
+    const previous = { uri: otherSong.uri, metadata: { isrc: otherSong.isrc } };
+    for (const item of [previous, { uri: song.uri }]) {
+        app.window.Spicetify.Player.data = { item, track: previous };
+        queries.length = 0;
+        await play({ ...song, isrc: "" });
+        assert.equal(queries[0].get("isrc"), null);
+        assert.equal(queries[0].get("spotify"), trackId);
+        assert.equal(isStored(app, trackId), false);
+    }
+    app.window.Spicetify.Player.data.item.metadata = { isrc: song.isrc };
+    queries.length = 0;
+    await play({ ...song, isrc: "" });
+    assert.equal(queries[0].get("isrc"), song.isrc);
+});
+
+test("Unison retries an incomplete lookup but remembers a complete miss", async () => {
+    const { app, play } = startUnison();
+    const controller = new AbortController();
+    app.answers["unison lookup"] = () => ({
+        status: 404,
+        json() { controller.abort(); return Promise.resolve({ success: false, code: "NOT_FOUND" }); },
+    });
+    assert.equal((await play(song, controller.signal)).error, "Lyrics request superseded");
+    for (const status of [503, 429, 404]) {
+        app.answers["unison lookup"] = () => new Response("Bad gateway", { status });
+        assert.equal((await play()).requests.length, 1);
+    }
+    delete app.answers["unison lookup"];
+    assert.equal((await play()).requests.length, 3);
+    assert.deepEqual((await play()).requests, []);
+});
+
 test("a song with lyrics is looked up as before and stores nothing", async () => {
     const app = startApp();
     app.answers["lrclib search"] = () => Response.json([lrclibRecord]);
