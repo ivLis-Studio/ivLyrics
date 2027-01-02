@@ -3269,6 +3269,7 @@ export default {
     "historyIdle": "Pendiente de guardar",
     "historySaveError": "Error al guardar",
     "closeUnsavedConfirm": "El trabajo actual no está guardado.\n¿Cerrar el editor sin guardar?",
+    "exitConfirm": "¿Cerrar el editor?",
     "historyNoSource": "Sin fuente de letras",
     "historyRecovered": "Se restauró el trabajo anterior de esta canción.",
     "historyRestored": "Se restauró el estado de trabajo seleccionado.",

@@ -3269,6 +3269,7 @@ export default {
     "historyIdle": "Wartet auf Speichern",
     "historySaveError": "Speichern fehlgeschlagen",
     "closeUnsavedConfirm": "Die aktuelle Arbeit ist nicht gespeichert.\nEditor ohne Speichern schließen?",
+    "exitConfirm": "Editor schließen?",
     "historyNoSource": "Keine Textquelle",
     "historyRecovered": "Die vorherige Arbeit an diesem Titel wurde wiederhergestellt.",
     "historyRestored": "Der ausgewählte Arbeitsstand wurde wiederhergestellt.",

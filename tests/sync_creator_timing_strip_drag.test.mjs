@@ -184,6 +184,36 @@ test("Escape gives up a drag and does not reach the editor, which would close", 
 	assert.deepEqual(editor.data.lines, makeLines());
 });
 
+test("a captured syllable drag gets one fresh Escape before preview or exit", () => {
+	const editor = createEditor(makeLines());
+	const page = Object.assign(new EventTarget(), { defaultView: new EventTarget() });
+	let captured = false, preview = true;
+	page.addEventListener("keydown", event => {
+		if (!event.defaultPrevented && !event.isComposing && !event.repeat) preview = false;
+	}, true);
+	const drag = startDrag(handleByKey(editor.render(), "start-1"), {
+		ownerDocument: page, isConnected: true,
+		setPointerCapture() { captured = true; },
+		hasPointerCapture: () => captured,
+		releasePointerCapture() { captured = false; },
+	});
+	drag.pointermove({ buttons: 1, clientX: 560, shiftKey: false });
+	const escape = options => {
+		const event = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape", ...options });
+		page.defaultView.dispatchEvent(event);
+		if (!event.cancelBubble) page.dispatchEvent(event);
+		return event.defaultPrevented;
+	};
+	assert.equal(escape({ isComposing: true }), false);
+	assert.equal(escape({ repeat: true }), false);
+	assert.equal(captured, true);
+	assert.equal(escape(), true);
+	assert.equal(captured, false);
+	assert.equal(preview, true);
+	drag.pointerup({});
+	assert.deepEqual(editor.data.lines, makeLines());
+});
+
 test("scrubbing the audio graph seeks a few times per second and ends where it is released", (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const editor = createEditor(makeLines());

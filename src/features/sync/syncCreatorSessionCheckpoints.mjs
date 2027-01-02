@@ -234,7 +234,7 @@ export function useSyncCreatorSessionCheckpoints({
 }
 
 export function useSyncCreatorHistoryNavigation({
-	react: { useEffect }, host, historyListRef, historyLength, sessionHistoryCursorId, moveHistoryCursor,
+	react: { useEffect }, host, historyListRef, historyLength, sessionHistoryCursorId, moveHistoryCursor, paused,
 }) {
 	useEffect(() => {
 		const activeEntry = historyListRef.current?.querySelector?.('[aria-current="step"]');
@@ -242,6 +242,7 @@ export function useSyncCreatorHistoryNavigation({
 	}, [historyLength, sessionHistoryCursorId]);
 
 	useEffect(() => {
+		if (paused) return undefined;
 		const handleHistoryShortcut = (event) => {
 			const target = event.target;
 			if (
@@ -261,5 +262,5 @@ export function useSyncCreatorHistoryNavigation({
 
 		host.addEventListener('keydown', handleHistoryShortcut, true);
 		return () => host.removeEventListener('keydown', handleHistoryShortcut, true);
-	}, [moveHistoryCursor]);
+	}, [moveHistoryCursor, paused]);
 }

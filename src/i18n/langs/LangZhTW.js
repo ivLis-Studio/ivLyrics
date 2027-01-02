@@ -3269,6 +3269,7 @@ export default {
     "historyIdle": "等待儲存",
     "historySaveError": "儲存失敗",
     "closeUnsavedConfirm": "目前的工作尚未儲存。\n要在不儲存的情況下關閉編輯器嗎？",
+    "exitConfirm": "要關閉編輯器嗎？",
     "historyNoSource": "無歌詞來源",
     "historyRecovered": "已復原此歌曲先前的工作進度。",
     "historyRestored": "已復原所選的工作狀態。",

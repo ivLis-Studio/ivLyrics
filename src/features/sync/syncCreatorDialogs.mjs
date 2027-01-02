@@ -1,20 +1,82 @@
+import { cycleDialogTabFocus } from '../../app/modal/dialogTabFocus.mjs';
 import { isKeyboardShortcutComposition } from '../../core/keyboardShortcut.mjs';
 import { SYNC_CREATOR_CUSTOM_FALLBACK_OPTIONS } from './syncCreatorVocalStyles.mjs';
 
-// Escape closes the open dialog. The overlay closes the whole editor for an
+export const isSyncCreatorEscape = event => (event.key === 'Escape' || event.key === 'Esc')
+	&& !event.defaultPrevented && !isKeyboardShortcutComposition(event);
+
+// Escape closes the open dialog. The overlay asks to close the editor for an
 // Escape that nobody claimed.
 export function useSyncCreatorDialogEscape({ react: { useEffect }, document, closeDialog }) {
 	useEffect(() => {
 		if (!closeDialog) return undefined;
 		const handleEscape = (event) => {
-			if (event.key !== 'Escape' || isKeyboardShortcutComposition(event)) return;
+			if (!isSyncCreatorEscape(event)) return;
 			event.preventDefault();
-			closeDialog();
+			// A held key would close the dialog that its first press opened.
+			if (!event.repeat) closeDialog();
 		};
 		document.addEventListener('keydown', handleEscape, true);
 		return () => document.removeEventListener('keydown', handleEscape, true);
 	}, [document, closeDialog]);
 }
+
+// Escape is easy to press by accident, so it asks before the editor closes.
+export function useSyncCreatorExitConfirm({
+	react: { useState, useCallback, useRef }, document, canStartOperation, stopRecordingInput, closeEditor,
+}) {
+	const [open, setOpen] = useState(false);
+	const previousFocusRef = useRef(null);
+	const request = useCallback(async () => {
+		// An editor that is already saving and closing could not act on the answer.
+		if (open || !canStartOperation()) return;
+		// Releasing a drag over the question must not record the line behind it.
+		stopRecordingInput();
+		previousFocusRef.current = document.activeElement;
+		setOpen(true);
+	}, [open, document, canStartOperation, stopRecordingInput]);
+	const restoreFocus = useCallback(() => {
+		previousFocusRef.current?.focus?.({ preventScroll: true });
+		previousFocusRef.current = null;
+	}, []);
+	const onCancel = useCallback(() => {
+		setOpen(false);
+		restoreFocus();
+	}, [restoreFocus]);
+	const onConfirm = useCallback(async () => {
+		if (!canStartOperation()) return;
+		setOpen(false);
+		await closeEditor();
+		// Work that could not be saved can keep the editor open.
+		if (canStartOperation() && document.activeElement === document.body) restoreFocus();
+		else previousFocusRef.current = null;
+	}, [document, canStartOperation, closeEditor, restoreFocus]);
+	return { open, request, onCancel, onConfirm };
+}
+
+const renderExitConfirm = (react, i18n, s, { open, onCancel, onConfirm } = {}) => open && react.createElement('div', {
+	style: { ...s.lrcLibModal, outline: 'none' },
+	role: 'dialog',
+	'aria-modal': true,
+	'aria-label': i18n.t('syncCreator.exitConfirm') || 'Close the editor?',
+	// A click on the text keeps the focus in the dialog, and Tab does not leave it.
+	tabIndex: -1,
+	onKeyDown: (event) => {
+		if (event.key !== 'Tab') return;
+		cycleDialogTabFocus(event, event.target, [...event.currentTarget.querySelectorAll('button')], { containerEdge: event.currentTarget });
+	},
+	onClick: (event) => {
+		if (event.target === event.currentTarget) onCancel();
+	}
+},
+	react.createElement('div', { style: { ...s.lrcLibContent, maxWidth: '360px' } },
+		react.createElement('h3', { style: s.lrcLibTitle }, i18n.t('syncCreator.exitConfirm') || 'Close the editor?'),
+		react.createElement('div', { style: s.lrcLibBtnRow },
+			react.createElement('button', { type: 'button', style: s.lrcLibBtnCancel, autoFocus: true, onClick: onCancel }, i18n.t('cancel') || 'Cancel'),
+			react.createElement('button', { type: 'button', style: s.lrcLibBtn, onClick: onConfirm }, i18n.t('close') || 'Close')
+		)
+	)
+);
 
 const renderBulkCustomSpeakerDialog = (react, i18n, s, { open, color, fallback, getPickerColor, onColorChange, onFallbackChange, onClose, onApply }) => open && react.createElement('div', {
 	style: s.lrcLibModal,
@@ -126,7 +188,7 @@ const renderCharacterPronunciationConsent = (react, i18n, s, { open, onCancel, o
 
 export function renderSyncCreatorDialogs({
 	react, i18n, styles: s, pendingMultiVocalDecision, resolveMultiVocalDecision,
-	pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision, bulkSpeaker, pronunciationConsent,
+	pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision, exitConfirm, bulkSpeaker, pronunciationConsent,
 }) {
 	const renderParentheticalLayoutChoice = (modeValue, title, description, previewLines, primary = false) => react.createElement('button', {
 		type: 'button',
@@ -195,7 +257,9 @@ export function renderSyncCreatorDialogs({
 				)
 			)
 		),
+		renderExitConfirm(react, i18n, s, exitConfirm),
 		renderBulkCustomSpeakerDialog(react, i18n, s, bulkSpeaker),
-		renderCharacterPronunciationConsent(react, i18n, s, pronunciationConsent),
+		// It can be asked for late, and would cover the exit question that Escape answers first.
+		!exitConfirm?.open && renderCharacterPronunciationConsent(react, i18n, s, pronunciationConsent),
 	);
 }

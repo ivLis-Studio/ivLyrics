@@ -3269,6 +3269,7 @@ export default {
     "historyIdle": "Ожидание сохранения",
     "historySaveError": "Ошибка сохранения",
     "closeUnsavedConfirm": "Текущая работа не сохранена.\nЗакрыть редактор без сохранения?",
+    "exitConfirm": "Закрыть редактор?",
     "historyNoSource": "Нет источника текста",
     "historyRecovered": "Предыдущая работа над этим треком восстановлена.",
     "historyRestored": "Выбранное состояние работы восстановлено.",

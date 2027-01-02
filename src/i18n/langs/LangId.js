@@ -3269,6 +3269,7 @@ export default {
     "historyIdle": "Menunggu penyimpanan",
     "historySaveError": "Gagal menyimpan",
     "closeUnsavedConfirm": "Pekerjaan saat ini belum disimpan.\nTutup editor tanpa menyimpan?",
+    "exitConfirm": "Tutup editor?",
     "historyNoSource": "Tidak ada sumber lirik",
     "historyRecovered": "Pekerjaan sebelumnya untuk lagu ini telah dipulihkan.",
     "historyRestored": "Status pekerjaan yang dipilih telah dipulihkan.",

@@ -63,9 +63,10 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		section('\tconst [offsetSelectionRange, setOffsetSelectionRange]', '\tconst applyRecordingLockRange ='),
 		section('\tconst applyRecordingLockRange =', '\n\tconst lastCharEndShortcutRef'),
 		`const readPointerRecorder = () => {
-			${section('\tconst { start: handleDragStart,', '\tconst closeEditor =')}
-			return { handleDragStart, handleDragMove, handleDragEnd, handleDragCancel };
+			${section('\tconst { start: handleDragStart,', '\tconst exitConfirm =')}
+			return { handleDragStart, handleDragMove, handleDragEnd, handleDragCancel, closeEditor };
 		};
+		const closeEditor = () => readPointerRecorder().closeEditor();
 		const handleDragStart = (...args) => readPointerRecorder().handleDragStart(...args);
 		const handleDragMove = (...args) => readPointerRecorder().handleDragMove(...args);
 		const handleDragEnd = (...args) => readPointerRecorder().handleDragEnd(...args);
@@ -73,7 +74,6 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		section('\tconst discardKeyboardInput =', '\tconst {\n\t\tmergeCurrentLineWithNext'),
 		section('\tconst resetCurrentSyncInput =', '\t// Offset-selection range for preview/idle'),
 		section('\tconst lifetimeRef =', '\tconst captureEditorDraftOwnership ='),
-		section('\tconst closeEditor =', '\tuseLayoutEffect(() => registerCloseRequest'),
 	].join('\n');
 	const effect = section('\t// Refresh the recording target', '\tconst handleContainerMouseDown =');
 	Object.assign(context, {
@@ -131,7 +131,7 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		return { getActiveRecordingLockRange, getActiveRecordingLockIndex, getCurrentSyncTargetSavedChars,
 			buildLockedCharTimes, createRecordingTimeClamp, clearRecordingLock, applyRecordingLockRange,
 			resetCurrentSyncInput, discardKeyboardInput,
-			closeEditor, isRecordingInputOpen,
+			closeEditor, isRecordingInputOpen, lifetime,
 			handleDragStart, handleDragMove, handleDragEnd, handleDragCancel,
 			applyOffsetSelectionRange, handleCharacterContextMenu, offsetSelectionRangeRef, offsetSelectionTargetRef, clearOffsetSelection, clearLyricTextSelection,
 			isLeadingChar, isTrailingChar, isWordBoundary };
@@ -149,12 +149,18 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		}
 	};
 	refreshKeyboard();
+	// Read the same gesture context as the stage, including its dialog guard.
+	const getPointerContext = vm.runInContext(`(react, recordingTarget) => {
+		const useSyncCreatorPointerSelection = ({ context }) => context;
+		${section('\tconst handleContainerMouseDown =', '\n\t});')}
+		});
+		return handleContainerMouseDown;
+	}`, context);
 	const gestures = createSyncCreatorPointerGestures({
 		document: context.document,
 		gestureRef: context.pointerGestureRef,
 		suppressContextMenuRef: context.suppressNextLockContextMenuRef,
-		getContext: () => ({ ...context, hasLine: context.currentLineIndex < context.lyricsLines.length,
-			isEditorOpen: context.isRecordingInputOpen }),
+		getContext: getPointerContext,
 	});
 	context.handleContainerMouseDown = gestures.start;
 	const disposePointer = gestures.bind();
@@ -199,4 +205,18 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		input: () => JSON.parse(JSON.stringify(context.charTimesRef.current)),
 		times: () => JSON.parse(JSON.stringify(editor.line().chars)),
 	};
+}
+
+// Run the editor's actual close registration, shortcut bindings and dialog tree together.
+export function renderLockedEditorDialogs(context) {
+	return vm.runInContext(`(() => {
+		${section('\tconst { start: handleDragStart,', '\tconst resetCurrentSyncInput =')}
+		globalThis.exitConfirm = exitConfirm;
+		${section('\tisDialogOpenRef.current =', '\t// Refresh the recording target')}
+		${section('\tconst { goToPrevLine,', '\n\t});')}
+		});
+		${section('\tuseSyncCreatorHistoryNavigation({', '\tconst clearLyricsCachesAfterSyncSubmit =')}
+		${section('\tconst closeBulkSpeakerDialog =', '\tconst { changeGranularity:')}
+		return ${section('\trenderSyncCreatorDialogs({', '\n\t);\n\n};')};
+	})()`, context);
 }

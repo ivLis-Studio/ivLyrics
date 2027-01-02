@@ -1,4 +1,4 @@
-import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
+import { isSyncCreatorEscape } from "./syncCreatorDialogs.mjs";
 import { canMountReactDom, createReactDomMount, createReactMountBoundary } from "../../spicetify/routeReactDom.mjs";
 
 export function createSyncCreatorOverlay({ react, host, document, readReactDom, readUtils, getEditor, translate, notifyError }) {
@@ -9,7 +9,7 @@ export function createSyncCreatorOverlay({ react, host, document, readReactDom, 
     }));
   }
 
-  // The editor owns its record-mode keys; Escape closes only if unclaimed.
+  // The editor owns its record-mode keys; an unclaimed Escape asks to close.
   return async function openSyncDataCreator(trackInfo, initialData = null) {
     const utils = readUtils();
     const trackId = utils.extractTrackId(trackInfo?.uri);
@@ -67,7 +67,7 @@ export function createSyncCreatorOverlay({ react, host, document, readReactDom, 
 
     // Recording shortcuts may claim Escape before it reaches the overlay.
     const handleEscape = (e) => {
-      if (e.key !== "Escape" || e.defaultPrevented || isKeyboardShortcutComposition(e)) return;
+      if (e.repeat || !isSyncCreatorEscape(e)) return;
       if (closeRequest) {
         closeRequest().catch(error => console.error("[ivLyrics] Failed to close the sync creator:", error));
       } else {

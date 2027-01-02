@@ -4,7 +4,7 @@ import { startSyncCreatorKeyboardDrag, stopSyncCreatorKeyboardDrag } from './syn
 import { seekSyncCreatorByOffset } from './syncCreatorSeek.mjs';
 
 const STATIC_RECORDING_KEYS = new Set(['enter', 'backspace', 'space']);
-const EDITING_CONTROLS = '[role="textbox"], [role="listbox"], [role="menu"], [role="menuitem"], [aria-haspopup]';
+const EDITING_CONTROLS = '[role="textbox"], [role="listbox"], [role="menu"], [role="menuitem"], [aria-haspopup], [aria-modal="true"]';
 const MODIFIER_FLAGS = ['ctrlKey', 'altKey', 'shiftKey', 'metaKey'];
 
 function isEditingControl(target) {
@@ -47,6 +47,7 @@ export function bindSyncCreatorRecordingShortcuts({
 	debug = () => {},
 }) {
 	let heldKey = null;
+	let dialogEnter = false;
 	// A key that is still held when its line ends must not go on into the next one.
 	let spentKey = null;
 	const stopDrag = () => stopSyncCreatorKeyboardDrag(keyboardDragRef, cancelInterval);
@@ -69,8 +70,14 @@ export function bindSyncCreatorRecordingShortcuts({
 	}
 
 	function handleKey(event, holdFallbackOnly = false) {
-		if (event.defaultPrevented || isKeyboardShortcutComposition(event)
-			|| isEditingControl(event.composedPath?.()[0] ?? event.target)) return;
+		if (event.defaultPrevented || isKeyboardShortcutComposition(event)) return;
+		const target = event.composedPath?.()[0] ?? event.target;
+		// Cancel restores focus before the Enter key that activated it is released.
+		if (event.key === 'Enter') {
+			if (event.repeat && dialogEnter) return consume(event);
+			dialogEnter = Boolean(target?.closest?.('[aria-modal="true"]'));
+		}
+		if (isEditingControl(target)) return;
 		if (heldKey && matchesHeldKey(heldKey, event)) {
 			consume(event);
 			return;
@@ -151,6 +158,7 @@ export function bindSyncCreatorRecordingShortcuts({
 	}
 
 	const onKeyUp = event => {
+		if (event.key === 'Enter') dialogEnter = false;
 		if (!heldKey) return;
 		if (matchesHeldKey(heldKey, event)) {
 			consume(event);

@@ -3269,6 +3269,7 @@ export default {
     "historyIdle": "Đang chờ lưu",
     "historySaveError": "Lưu thất bại",
     "closeUnsavedConfirm": "Công việc hiện tại chưa được lưu.\nĐóng trình chỉnh sửa mà không lưu?",
+    "exitConfirm": "Đóng trình chỉnh sửa?",
     "historyNoSource": "Không có nguồn lời",
     "historyRecovered": "Đã khôi phục công việc trước đó của bài hát này.",
     "historyRestored": "Đã khôi phục trạng thái công việc đã chọn.",

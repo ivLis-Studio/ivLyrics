@@ -46,7 +46,7 @@ import { useSyncCreatorSourceOperations } from '#ivlyrics/features/sync/syncCrea
 import { createSyncCreatorLrclibClient } from '#ivlyrics/features/sync/syncCreatorLrclibClient.mjs';
 import { resolveSyncCreatorLrclibSubmissionSource } from '#ivlyrics/features/sync/syncCreatorLrclibSubmissionSource.mjs';
 import { useSyncCreatorFurigana } from '#ivlyrics/features/sync/syncCreatorFurigana.mjs';
-import { renderSyncCreatorDialogs, useSyncCreatorDialogEscape } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
+import { renderSyncCreatorDialogs, useSyncCreatorDialogEscape, useSyncCreatorExitConfirm } from '#ivlyrics/features/sync/syncCreatorDialogs.mjs';
 import {
     createSyncCreatorPronunciationConsent, useSyncCreatorCharacterPronunciation,
 } from '#ivlyrics/features/sync/syncCreatorCharacterPronunciation.mjs';
@@ -836,14 +836,19 @@ export function createSyncDataCreator({
 			setRecordingProgressIndex, markScoreTimingInput, commitCurrentLineSync, advanceAfterCompletedTarget, getEditorProgressSeconds,
 		]);
 
+		const stopRecordingInput = useCallback(() => {
+			stopSyncCreatorKeyboardDrag(keyboardDragRef, clearInterval);
+			// On some platforms the context menu follows the right button release.
+			if (pointerGestureRef.current?.button === 2) suppressNextLockContextMenuRef.current = true;
+			if (pointerRecordingRef.current) handleDragCancel();
+			else clearPointerRecording();
+		}, [handleDragCancel, clearPointerRecording]);
 		const closeEditor = useCallback(() => lifetime.requestClose({
 			stopRecording: () => {
 				cancelImport();
 				cancelSourceLoading();
 				lrclibSearchRequests.cancel();
-				stopSyncCreatorKeyboardDrag(keyboardDragRef, clearInterval);
-				if (pointerRecordingRef.current) handleDragCancel();
-				else clearPointerRecording();
+				stopRecordingInput();
 			},
 			saveDraft: flushDraftBeforeClose,
 			onSaveError: () => Toast.error(I18n.t('syncCreator.historySaveError')),
@@ -855,10 +860,13 @@ export function createSyncDataCreator({
 				onClose?.();
 			},
 		}), [
-			lifetime, cancelImport, cancelSourceLoading, clearPointerRecording, flushDraftBeforeClose, handleDragCancel,
+			lifetime, cancelImport, cancelSourceLoading, stopRecordingInput, flushDraftBeforeClose,
 			hasUnsavedDraft, hasUnsubmittedSync, lrclibSearchRequests, onClose,
 		]);
-		useLayoutEffect(() => registerCloseRequest?.(closeEditor), [registerCloseRequest, closeEditor]);
+		const exitConfirm = useSyncCreatorExitConfirm({
+			react, document, canStartOperation: lifetime.canStartOperation, stopRecordingInput, closeEditor,
+		});
+		useLayoutEffect(() => registerCloseRequest?.(exitConfirm.request), [registerCloseRequest, exitConfirm.request]);
 
 		const resetCurrentSyncInput = useCallback(() => {
 			discardKeyboardInput();
@@ -888,9 +896,9 @@ export function createSyncDataCreator({
 		const lastCharEndShortcutRef = useRef(null);
 		const toggleLoopShortcutRef = useRef(null);
 		const keyboardShortcutContextRef = useRef(null);
-		// Recording keys belong to the stage. They rest while a dialog covers it.
+		// Recording and preview shortcuts rest while a dialog covers the stage.
 		const isDialogOpenRef = useRef(false);
-		isDialogOpenRef.current = Boolean(pendingMultiVocalDecision || pendingParentheticalLayoutDecision
+		isDialogOpenRef.current = Boolean(exitConfirm.open || pendingMultiVocalDecision || pendingParentheticalLayoutDecision
 			|| showBulkCustomSpeakerDialog || showCharacterPronunciationConsent);
 		// Refresh the recording target before a key or a running interval can use it.
 		const recordingLayoutKey = useMemo(() => (
@@ -949,7 +957,7 @@ export function createSyncDataCreator({
 		const handleContainerMouseDown = useSyncCreatorPointerSelection({
 			react, document, target: recordingTarget, gestureRef: pointerGestureRef, suppressContextMenuRef: suppressNextLockContextMenuRef,
 			context: {
-				mode, hasLine: currentLineIndex < lyricsLines.length, isEditorOpen: isRecordingInputOpen,
+				mode, hasLine: currentLineIndex < lyricsLines.length, isEditorOpen: isRecordingInputOpen, isDialogOpenRef,
 				isCurrentSyncTargetMetaComplete, showMissingMetaToast, getCharIndexFromPoint,
 				handleDragStart, handleDragMove, handleDragEnd, handleDragCancel, applyRecordingLockRange, applyOffsetSelectionRange,
 			},
@@ -986,7 +994,7 @@ export function createSyncDataCreator({
 		});
 
 		const { goToPrevLine, goToNextLine, goToFirstLine, goToLine, selectParallelPart, handleSeek, handleSeekOffset } = useSyncCreatorNavigation({
-			react, host: window, getPlayer: getEditorPlayer, canStartOperation: lifetime.canStartOperation,
+			react, host: window, getPlayer: getEditorPlayer, canStartOperation: lifetime.canStartOperation, paused: exitConfirm.open,
 			editor: {
 				mode, lyricsText, lyricsLines, previousNavigableLineIndex, nextNavigableLineIndex, activeParallelTargetId, currentParallelParts,
 			},
@@ -1087,6 +1095,7 @@ export function createSyncDataCreator({
 
 		useSyncCreatorHistoryNavigation({
 			react, host: window, historyListRef, historyLength: sessionHistory.length, sessionHistoryCursorId, moveHistoryCursor,
+			paused: exitConfirm.open,
 		});
 
 		const clearLyricsCachesAfterSyncSubmit = useCallback((resolvedIsrc, publishedProvider) => clearSyncCreatorPublishedCaches(resolvedIsrc, {
@@ -1138,7 +1147,8 @@ export function createSyncDataCreator({
 			layout: sessionReplacementLayout,
 			editor: {
 				setCurrentLineIndex, setSyncData, setMode, resetCurrentSyncInput, setHasUnsubmittedSync,
-				onClose: closeEditor,
+				// Escape may have opened the question while the submission was in flight.
+				onClose: exitConfirm.onConfirm,
 			},
 			timing: {
 				materialize: materializeSyncCreatorParallelDrafts, attachSource: attachSelectedLrclibSource,
@@ -1564,13 +1574,15 @@ export function createSyncDataCreator({
 		const closeBulkSpeakerDialog = useCallback(() => setShowBulkCustomSpeakerDialog(false), []);
 		useSyncCreatorDialogEscape({
 			react, document,
-			closeDialog: showBulkCustomSpeakerDialog ? closeBulkSpeakerDialog
-				: showCharacterPronunciationConsent ? cancelCharacterPronunciationConsent : null,
+			closeDialog: exitConfirm.open ? exitConfirm.onCancel
+				: showCharacterPronunciationConsent ? cancelCharacterPronunciationConsent
+				: showBulkCustomSpeakerDialog ? closeBulkSpeakerDialog : null,
 		});
 
 		const { showLivePreview, renderLivePreviewOverlay } = useSyncCreatorLivePreview({
 			react,
 			mode,
+			isDialogOpenRef,
 			setMode,
 			syncData,
 			lyricsLines,
@@ -1747,7 +1759,7 @@ export function createSyncDataCreator({
 			),
 			renderSyncCreatorDialogs({
 			react, i18n: I18n, styles: s, pendingMultiVocalDecision, resolveMultiVocalDecision,
-			pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision,
+			pendingParentheticalLayoutDecision, resolveParentheticalLayoutDecision, exitConfirm,
 			bulkSpeaker: {
 				open: showBulkCustomSpeakerDialog, color: bulkCustomSpeakerColor, fallback: bulkCustomSpeakerFallback,
 				getPickerColor: () => sanitizeSyncCreatorSpeakerColor('CUSTOM', bulkCustomSpeakerColor, true, bulkCustomSpeakerFallback),

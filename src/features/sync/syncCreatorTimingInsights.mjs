@@ -6,6 +6,7 @@ import {
 import { SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC, isSyncCreatorHeldEnd, repairSyncCreatorLineCharsFromParallel } from './timingValidation.mjs';
 import { countSyncDataRangeChars } from '../../lyrics/syncRenderVocalRanges.mjs';
 import { readSyncCreatorPosition } from './syncCreatorSeek.mjs';
+import { isSyncCreatorEscape } from './syncCreatorDialogs.mjs';
 import { shiftSyncCreatorSelectedTiming } from './syncCreatorOffsetTiming.mjs';
 import { areSyncCreatorParallelRangesEqual, findSyncCreatorTailPart, hasOrderedSyncCreatorTimes } from './parallelTiming.mjs';
 import { getSyncCreatorPreviewLinePronunciation } from './syncCreatorPreviewReadings.mjs';
@@ -658,29 +659,32 @@ const SyncInsightAudioLane = ({ react, i18n, trackUri, windowStart, windowEnd, f
 const releaseSyncInsightClickFocus = (event) => {
 	if (event.detail > 0) event.target.closest?.('button')?.blur();
 };
-// Follows one pointer drag. Escape gives it up, because the editor closes on an Escape that nobody claims.
+// A drag gets Escape before the document handlers for preview and exit.
 const startSyncInsightDrag = (event, { move, finish }) => {
 	const target = event.currentTarget;
 	const page = target.ownerDocument;
+	const view = page?.defaultView ?? page;
+	const pointerId = event.pointerId;
 	const drag = new AbortController();
 	const { signal } = drag;
 	const end = (completed) => {
 		if (signal.aborted) return;
 		drag.abort();
+		if (!completed && target.hasPointerCapture?.(pointerId)) target.releasePointerCapture(pointerId);
 		// Pointer focus would keep the arrow keys away from line navigation.
 		target.blur?.();
 		finish?.(completed);
 	};
 	const cancel = () => end(false);
 	try {
-		target.setPointerCapture(event.pointerId);
+		target.setPointerCapture(pointerId);
 	} catch {}
 	target.addEventListener('pointermove', (moveEvent) => moveEvent.buttons === 0 ? cancel() : move(moveEvent), { signal });
 	target.addEventListener('pointerup', () => end(true), { signal });
 	target.addEventListener('pointercancel', cancel, { signal });
 	target.addEventListener('lostpointercapture', cancel, { signal });
-	page?.addEventListener('keydown', (keyEvent) => {
-		if (keyEvent.key !== 'Escape') return;
+	view?.addEventListener('keydown', (keyEvent) => {
+		if (keyEvent.repeat || !isSyncCreatorEscape(keyEvent)) return;
 		keyEvent.preventDefault();
 		keyEvent.stopPropagation();
 		cancel();
