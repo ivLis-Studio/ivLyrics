@@ -42,7 +42,7 @@ export function createLyricsProviderCandidateLoader({
     // AddonDebug timing span always closes, cache-lookup failures are swallowed
     // with a warning, and debug logs fire in the same order. Returns the raw
     // result plus whether it came from cache and whether the provider was hit.
-    async function resolveProviderResult(provider, info, lyricsCacheId, marketplaceRevision, debugTiming, { isCurrent, signal }) {
+    async function resolveProviderResult(provider, info, lyricsCacheId, marketplaceRevision, debugTiming, { isCurrent, signal, trackIsrc }) {
         let result = null;
         let cacheHit = false;
         let providerFetched = false;
@@ -76,9 +76,10 @@ export function createLyricsProviderCandidateLoader({
             }
 
             if (!result && isCurrent()) {
-                result = await (provider.supportsAbortSignal && signal
-                    ? provider.getLyrics(info, { signal })
-                    : provider.getLyrics(info));
+                let options = provider.supportsAbortSignal && signal ? { signal } : undefined;
+                // An empty answer also saves the provider a second metadata lookup.
+                if (provider.acceptsTrackIsrc) options = { ...options, trackIsrc: trackIsrc || '' };
+                result = await (options ? provider.getLyrics(info, options) : provider.getLyrics(info));
                 providerFetched = true;
             }
         } finally {
@@ -117,7 +118,8 @@ export function createLyricsProviderCandidateLoader({
 
         const marketplaceRevision = readMarketplaceLyricsCacheRevision(provider);
         const fetched = await resolveProviderResult(
-            provider, info, correctsTiming ? null : lyricsCacheId, marketplaceRevision, debugTiming, { isCurrent, signal },
+            provider, info, correctsTiming ? null : lyricsCacheId, marketplaceRevision, debugTiming,
+            { isCurrent, signal, trackIsrc: trackId && trackIsrc },
         );
         if (!isCurrent()) return null;
         let result = fetched.result;
