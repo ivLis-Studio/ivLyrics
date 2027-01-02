@@ -294,7 +294,10 @@ export function createOverlayLyricsDelivery({
             const timedLines = this.SENDS_PRONUNCIATION_TIMING
                 ? addPronunciationTiming(trackInfo, lyricsToSend, effectivePresentationContext, supplementVisibility)
                 : lyricsToSend;
-            const mappedLines = mapLyricsForSender(timedLines, offset, supplementVisibility);
+            // Only the display copy carries authorized timing. Providers can also supply phoneticUnits.
+            const mappedLines = mapLyricsForSender(timedLines, offset, {
+                ...supplementVisibility, pronunciationTiming: timedLines !== lyricsToSend,
+            });
             const isSynced = lyricsToSend.some(l => l.startTime !== undefined && l.startTime !== null);
             const lyricsHash = JSON.stringify([mappedLines, isSynced]);
             const deliveryKey = JSON.stringify([trackInfo.uri, offset, track, isDjNarration]) + "\n" + lyricsHash;

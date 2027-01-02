@@ -34,18 +34,31 @@ export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupp
           return timed.reverse();
       };
 
-      // The part of the pronunciation sung during each karaoke unit.
-      const mapPronunciationUnits = (units) => (Array.isArray(units) ? units : []).flatMap(unit => {
-          const start = readTimestamp(unit?.startTime);
-          const text = String(unit?.text ?? '');
-          if (start === null || !text) return [];
-          const startTime = Math.round(start + normalizedOffset);
-          const end = readTimestamp(unit.endTime) ?? start;
-          return [{ startTime, endTime: Math.max(startTime, Math.round(end + normalizedOffset)), text }];
-      });
-      const pronunciationUnits = (source) => {
-          const units = visibility.pronunciation ? mapPronunciationUnits(source?.phoneticUnits) : [];
-          return units.length ? { pronUnits: units } : {};
+      const pronunciationUnits = (source, syllables, rawSyllables = source?.syllables) => {
+          if (!visibility.pronunciation || visibility.pronunciationTiming === false) return {};
+          const units = source?.phoneticUnits;
+          if (!Array.isArray(units) || !units.length) return {};
+          // A missing start becomes zero in the page's fill units. Let the overlay estimate that row.
+          if (rawSyllables.length !== syllables.length
+              && rawSyllables.some(syllable => readTimestamp(syllable?.startTime) === null)) return {};
+          const pronUnits = [];
+          let ends;
+          for (const unit of units) {
+              const start = readTimestamp(unit?.startTime);
+              const text = String(unit?.text ?? '');
+              if (start === null || !text) return {};
+              const startTime = Math.round(start + normalizedOffset);
+              const end = readTimestamp(unit.endTime);
+              let endTime = end === null ? startTime : Math.round(end + normalizedOffset);
+              if (endTime <= startTime) {
+                  // Empty readings are skipped, so the next pronunciation may be several syllables later.
+                  ends ??= new Map(syllables.map(syllable => [syllable.startTime, syllable.endTime]));
+                  endTime = ends.get(startTime);
+                  if (endTime == null) return {};
+              }
+              pronUnits.push({ startTime, endTime, text });
+          }
+          return { pronUnits };
       };
 
       const mapVocalPart = (part, fallbackLineEnd, fallbackRole) => {
@@ -71,7 +84,7 @@ export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupp
                   ? readLineSupplement(part, 'translation', text) || ''
                   : '',
               syllables,
-              ...pronunciationUnits(part)
+              ...pronunciationUnits(part, syllables)
           };
       };
 
@@ -133,7 +146,7 @@ export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupp
                   : syllables.length > 0
                       ? { syllables }
                       : {}),
-              ...pronunciationUnits(line)
+              ...pronunciationUnits(line, lead?.syllables ?? syllables, lead ? line.vocals.lead.syllables : directSyllables)
           };
       });
   };
