@@ -31,7 +31,7 @@ async page => {
       getMetadata: async () => null,
       getContents: async () => ({ items: [{ uri: "spotify:track:offlineSettingsFixture" }] }),
     };
-    for (const name of ["heart", "heart-active", "shuffle", "play", "pause", "skip-back", "skip-forward", "repeat", "repeat-once", "volume-one-wave", "volume-two-wave", "volume-off"]) {
+    for (const name of ["heart", "heart-active", "shuffle", "enhance", "play", "pause", "skip-back", "skip-forward", "repeat", "repeat-once", "volume-one-wave", "volume-two-wave", "volume-off"]) {
       Spicetify.SVGIcons[name] = '<path d="M4 3 13 8 4 13Z"/>';
     }
     let revision = 0;
@@ -117,6 +117,25 @@ async page => {
       });
       assert(Math.abs(stillAnchored.left - 24) <= 1 && Math.abs(stillAnchored.bottom - 876) <= 1,
         `revealed ${mode} controls moved away from bottom-left: ${JSON.stringify(stillAnchored)}`);
+
+      const recommendation = await page.evaluate(mode => {
+        const host = document.getElementById("focus-controls-runtime");
+        const play = () => host.querySelector(".fullscreen-control-play").getBoundingClientRect();
+        const before = play();
+        const meta = Spicetify.Player.data.item.metadata;
+        meta.provider = "enhanced_recommendation";
+        focusControlsRuntime.render(mode);
+        const after = play();
+        const mark = host.querySelector(".fullscreen-smart-shuffle-mark");
+        const rect = mark.getBoundingClientRect();
+        const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        const tooltip = mark.contains(target) && mark.title;
+        delete meta.provider;
+        focusControlsRuntime.render(mode);
+        return { dx: after.left - before.left, dy: after.top - before.top, tooltip };
+      }, mode);
+      assert(!recommendation.dx && !recommendation.dy && recommendation.tooltip,
+        `${mode} recommendation moved playback or lost its tooltip: ${JSON.stringify(recommendation)}`);
 
       await page.evaluate(() => { window.__focusPlayClicks = 0; Spicetify.Player.togglePlay = () => { window.__focusPlayClicks += 1; }; });
       await page.locator("#focus-controls-runtime .fullscreen-focus-controls .fullscreen-control-play").click();

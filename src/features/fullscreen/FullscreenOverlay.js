@@ -347,6 +347,7 @@ export function createFullscreenOverlay({
 
         if (!isFullscreen) return null;
 
+        const focusMark = focusedLyricsActive && displayMetadata.smartShuffle && renderSmartShuffleMark();
         const renderFocusedLyricsView = () => react.createElement(react.Fragment, null,
                 react.createElement(VinylMode, {
                 track: liveVinylTrack,
@@ -383,7 +384,7 @@ export function createFullscreenOverlay({
                 },
                 onTogglePlayback: () => Spicetify.Player.togglePlay()
                 }),
-                (showControls || showProgress) && react.createElement("div", {
+                (showControls || showProgress) ? react.createElement("div", {
                     className: "fullscreen-bottom fullscreen-focus-controls",
                     role: "group",
                     tabIndex: 0,
@@ -402,9 +403,8 @@ export function createFullscreenOverlay({
                         showProgress: true,
                         progressOnly: true
                     }),
-                    // Below the bar, so the mark rests at the edge while the bar is hidden.
-                    displayMetadata.smartShuffle && renderSmartShuffleMark()
-                ),
+                    focusMark
+                ) : focusMark && react.createElement("div", { className: "fullscreen-bottom fullscreen-focus-mark" }, focusMark),
                 renderResearchConsentDialog()
         );
 

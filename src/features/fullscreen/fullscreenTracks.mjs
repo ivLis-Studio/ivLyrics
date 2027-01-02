@@ -77,6 +77,19 @@ export function getNextQueueTracks(queueState) {
     return next;
 }
 
+/** The first known song of the queue, which Spotify hands over either split in two or as one list. */
+export function getNextTrackPreview(queueState) {
+    for (const source of ["queued", "nextUp", "nextTracks"]) {
+        for (const track of queueState?.[source] || []) {
+            const { meta, provider } = resolveQueueTrackFields(track);
+            if (isUnknownTrackMetadata(meta)) continue;
+            const smartShuffle = source !== "queued" && isSmartShuffleRecommendation(meta, provider);
+            return { title: meta.title, artist: meta.artist_name, image: meta.image_url, smartShuffle };
+        }
+    }
+    return null;
+}
+
 export function getRecentQueueTracks(prevSource) {
     const recent = [];
     for (let index = prevSource.length - 1; index >= 0 && recent.length < 10; index--) {

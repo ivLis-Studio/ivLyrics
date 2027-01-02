@@ -1,5 +1,5 @@
 import { createSmartShuffleMark } from "./fullscreenSmartShuffleMark.mjs";
-import { isSmartShuffleRecommendation, isUnknownTrackMetadata } from "./fullscreenTracks.mjs";
+import { getNextTrackPreview } from "./fullscreenTracks.mjs";
 import { formatClock } from "./fullscreenPlaybackTiming.mjs";
 import { createFullscreenPlaybackContext } from "./fullscreenPlaybackContext.mjs";
 
@@ -173,32 +173,17 @@ export function createFullscreenPlaybackStatus({
 
                     // Show when less than secondsBeforeEnd remaining
                     if (remaining <= secondsBeforeEnd && remaining > 0) {
-                        // Get next track from queue
-                        const queue = spotify.Queue;
-                        if (queue?.nextTracks?.length > 0) {
-                            // Unknown 트랙이 아닌 첫 번째 유효한 트랙 찾기
-                            const validNext = queue.nextTracks.find((track) => {
-                                const meta = track?.contextTrack?.metadata;
-                                return !isUnknownTrackMetadata(meta);
-                            });
-
-                            if (validNext?.contextTrack?.metadata) {
-                                const nextTrackData = {
-                                    title: validNext.contextTrack.metadata.title,
-                                    artist: validNext.contextTrack.metadata.artist_name,
-                                    image: validNext.contextTrack.metadata.image_url,
-                                    smartShuffle: isSmartShuffleRecommendation(validNext.contextTrack.metadata, validNext.provider)
-                                };
-                                setNextTrack((prev) => (
-                                    prev &&
-                                        prev.title === nextTrackData.title &&
-                                        prev.artist === nextTrackData.artist &&
-                                        prev.image === nextTrackData.image &&
-                                        prev.smartShuffle === nextTrackData.smartShuffle
-                                ) ? prev : nextTrackData);
-                                setVisible(true);
-                                return;
-                            }
+                        const nextTrackData = getNextTrackPreview(spotify.Queue);
+                        if (nextTrackData) {
+                            setNextTrack((prev) => (
+                                prev &&
+                                    prev.title === nextTrackData.title &&
+                                    prev.artist === nextTrackData.artist &&
+                                    prev.image === nextTrackData.image &&
+                                    prev.smartShuffle === nextTrackData.smartShuffle
+                            ) ? prev : nextTrackData);
+                            setVisible(true);
+                            return;
                         }
                     }
                     setVisible(false);

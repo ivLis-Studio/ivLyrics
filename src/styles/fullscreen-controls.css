@@ -242,11 +242,24 @@
   margin-left: auto;
 }
 
-/* Alone at the edge of the vinyl, video and motion views it needs its own surface. */
-.fullscreen-focus-controls > .fullscreen-smart-shuffle-mark {
-  padding: 6px;
+/* The vinyl, video and motion views show no artist. There it rests at the edge and stays over the corner of
+   the control bar, inside its padding: it neither moves nor covers the buttons. */
+:is(.fullscreen-focus-controls, .fullscreen-focus-mark) > .fullscreen-smart-shuffle-mark {
+  position: absolute;
+  bottom: -4px;
+  left: -4px;
+  z-index: 1;
+  padding: 4px;
+  pointer-events: auto;
   background: rgba(0, 0, 0, 0.4);
   border-radius: 50%;
+}
+
+@media (max-width: 620px) {
+  :is(.fullscreen-focus-controls, .fullscreen-focus-mark) > .fullscreen-smart-shuffle-mark {
+    bottom: -8px;
+    left: -8px;
+  }
 }
 
 /* Bottom - Player controls */
