@@ -142,7 +142,7 @@ export function createPronunciationTiming({
 	function cancelPending() {
 		for (const [uri, track] of tracks) {
 			for (const [consumer, entry] of track.consumers) {
-				if (entry.status === "pending") assign(uri, track, consumer, null);
+				if (entry.status === "pending" && !needsTiming(consumer)) assign(uri, track, consumer, null);
 			}
 		}
 	}
@@ -177,7 +177,7 @@ export function createPronunciationTiming({
 	}
 
 	function ensureTimed({ trackUri, lines, karaokeSource = null, targetLang = "", sourceLang = "auto", notation = "", consumer = "page" } = {}) {
-		if (!trackUri || !needsTiming() || isEstimatedPronunciationTiming(karaokeSource) || !Array.isArray(lines)) return null;
+		if (!trackUri || !needsTiming(consumer) || isEstimatedPronunciationTiming(karaokeSource) || !Array.isArray(lines)) return null;
 		const layout = getLayout(lines);
 		const context = { sourceLang, targetLang, notation };
 		const contextKey = getPronunciationTimingContextKey(context);

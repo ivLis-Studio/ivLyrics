@@ -1,4 +1,5 @@
 import { isPlaybackLyricsTargetCurrent } from "../../core/playbackPositionService.mjs";
+import { createOverlayPronunciationTiming } from "./overlayPronunciationTiming.mjs";
 import { getLyricSupplementRetention, getLyricSupplementVisibility } from "../../lyrics/lyricSupplementPresentation.mjs";
 
 const LYRICS_SEND_RETRY_DELAYS = [250, 750];
@@ -21,8 +22,9 @@ function waitBeforeRetry(sender, delay) {
 
 export function createOverlayLyricsDelivery({
     playback, getSpicetify, resolveSpotifyImageUrl, debug, lyricPresentation, mapLyricsForSender,
-    scheduleSenderBootstrap, isPresentationCurrent,
+    scheduleSenderBootstrap, isPresentationCurrent, readPronunciationApi = () => null,
 }) {
+    const addPronunciationTiming = createOverlayPronunciationTiming({ readApi: readPronunciationApi });
     const { getPresentationKey, preserveAuxiliaryLyrics } = lyricPresentation;
 
     function canSendPresentation(lyrics, context) {
@@ -287,7 +289,10 @@ export function createOverlayLyricsDelivery({
 
             const isDjNarration = trackInfo.isDjNarration === true;
             const track = buildTrackMetadata(this, trackInfo, isDjNarration);
-            const mappedLines = mapLyricsForSender(lyricsToSend, offset, supplementVisibility);
+            const timedLines = this.SENDS_PRONUNCIATION_TIMING
+                ? addPronunciationTiming(trackInfo, lyricsToSend, effectivePresentationContext, supplementVisibility)
+                : lyricsToSend;
+            const mappedLines = mapLyricsForSender(timedLines, offset, supplementVisibility);
             const isSynced = lyricsToSend.some(l => l.startTime !== undefined && l.startTime !== null);
             const lyricsHash = JSON.stringify([mappedLines, isSynced]);
             const deliveryKey = JSON.stringify([trackInfo.uri, offset, track, isDjNarration]) + "\n" + lyricsHash;

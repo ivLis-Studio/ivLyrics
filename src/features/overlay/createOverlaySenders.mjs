@@ -1,5 +1,6 @@
 import { readSettingsPersistence } from "../../core/settingsRuntime.mjs";
 import { trimTrackMetadataLabel } from "../../core/spotifyTrackMetadata.mjs";
+import { readPronunciationFirst } from "../../lyrics/pronunciationRuntime.mjs";
 import { createOverlayLyricsDelivery } from "./overlayLyricsDelivery.mjs";
 import { createOverlayProgress } from "./overlayProgress.mjs";
 import { createOverlayTransport } from "./overlayTransport.mjs";
@@ -121,6 +122,8 @@ export function createOverlaySenders({
         SOURCE_ID: OVERLAY_SOURCE_ID,
         // The trim option and translated titles apply only to the overlay.
         USES_DISPLAY_METADATA: true,
+        // The overlay can light up pronunciation along the singing.
+        SENDS_PRONUNCIATION_TIMING: true,
         // Receivers that read the raw position need an anchor every tick.
         CONTINUOUS_PROGRESS: false,
 
@@ -239,6 +242,7 @@ export function createOverlaySenders({
         ...createOverlayTransport({ maxProbeFailures: MAX_OVERLAY_PROBE_STEPS }),
         ...createOverlayLyricsDelivery({
             playback, getSpicetify, resolveSpotifyImageUrl, debug, lyricPresentation, mapLyricsForSender,
+            readPronunciationApi: () => readPronunciationFirst(host),
             scheduleSenderBootstrap, isPresentationCurrent,
         }),
         ...createOverlayProgress({
@@ -290,6 +294,7 @@ export function createOverlaySenders({
         PROBE_ENDPOINT: { value: '/lyrics/health' },
         SOURCE_ID: { value: null },
         USES_DISPLAY_METADATA: { value: false },
+        SENDS_PRONUNCIATION_TIMING: { value: false },
         // Helper clients read the raw position, so every 250 ms anchor counts.
         CONTINUOUS_PROGRESS: { value: true },
         port: {

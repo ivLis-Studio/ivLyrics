@@ -34,6 +34,20 @@ export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupp
           return timed.reverse();
       };
 
+      // The part of the pronunciation sung during each karaoke unit.
+      const mapPronunciationUnits = (units) => (Array.isArray(units) ? units : []).flatMap(unit => {
+          const start = readTimestamp(unit?.startTime);
+          const text = String(unit?.text ?? '');
+          if (start === null || !text) return [];
+          const startTime = Math.round(start + normalizedOffset);
+          const end = readTimestamp(unit.endTime) ?? start;
+          return [{ startTime, endTime: Math.max(startTime, Math.round(end + normalizedOffset)), text }];
+      });
+      const pronunciationUnits = (source) => {
+          const units = visibility.pronunciation ? mapPronunciationUnits(source?.phoneticUnits) : [];
+          return units.length ? { pronUnits: units } : {};
+      };
+
       const mapVocalPart = (part, fallbackLineEnd, fallbackRole) => {
           if (!part || typeof part !== 'object') return null;
 
@@ -56,7 +70,8 @@ export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupp
               translation: visibility.translation
                   ? readLineSupplement(part, 'translation', text) || ''
                   : '',
-              syllables
+              syllables,
+              ...pronunciationUnits(part)
           };
       };
 
@@ -117,7 +132,8 @@ export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupp
                   ? { vocals }
                   : syllables.length > 0
                       ? { syllables }
-                      : {})
+                      : {}),
+              ...pronunciationUnits(line)
           };
       });
   };

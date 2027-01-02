@@ -71,8 +71,12 @@ export default function initializePronunciationFirst() {
 	/** Pronunciation fill along karaoke timing while pronunciation-first is off. */
 	const isFillEnabled = () => isSyncedEnabled() && !readSetting(SETTING) && readSetting(FILL_SETTING);
 
-	/** Whether either display needs AI unit timing for the pronunciation. */
-	const needsTiming = () => isSyncedEnabled() && (readSetting(SETTING) || readSetting(FILL_SETTING));
+	/**
+	 * Whether a display needs AI unit timing for the pronunciation. The desktop
+	 * overlay has its own display options, so synced pronunciation is enough.
+	 */
+	const needsTiming = (consumer) => isSyncedEnabled()
+		&& (consumer === "overlay" || readSetting(SETTING) || readSetting(FILL_SETTING));
 
 	const setEnabled = (enabled) => {
 		const value = enabled === true;
