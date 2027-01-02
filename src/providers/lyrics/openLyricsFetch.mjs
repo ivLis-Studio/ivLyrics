@@ -4,11 +4,11 @@ import { isNothingFoundStatus } from "./lyricsProviderTypes.mjs";
 
 // How long the other services may still answer after one sent Korean lyrics without spaces.
 const SPACING_WAIT_MS = 5000;
-// The primary lookup has the most exact timing, but rarely answers first.
+// Allow the primary lookup time to match or improve on the first answer's timing type.
 const PRIMARY_WAIT_MS = 1500;
 
-const hasWordTiming = candidate => Boolean(candidate?.parsed?.karaoke?.length);
-const isTimed = candidate => hasWordTiming(candidate) || Boolean(candidate?.parsed?.synced?.length);
+const timingType = candidate => candidate.parsed.karaoke?.length ? 'word'
+    : candidate.parsed.synced?.length ? 'line' : 'plain';
 
 export function parseJinaReaderBody(text) {
     const raw = String(text || '');
@@ -32,6 +32,8 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
     const catalogSearchHost = new URL(endpoints.catalogSearch).hostname;
 
     async function fetchJson(url, parentSignal = null) {
+        // A search may finish after the lookup has already been cancelled.
+        parentSignal?.throwIfAborted();
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
         const abortFromParent = () => {
@@ -39,8 +41,7 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
             clearTimeout(timer);
             controller?.abort();
         };
-        if (parentSignal?.aborted) abortFromParent();
-        else parentSignal?.addEventListener?.('abort', abortFromParent, { once: true });
+        parentSignal?.addEventListener?.('abort', abortFromParent, { once: true });
         try {
             try {
                 const response = await request(url.toString(), {
@@ -207,10 +208,10 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
                 let remaining = 3, settled = false, isPrimaryPending = true;
                 let primary = null, held = null, heldTimer = null, spacingTimer = null;
                 const readBest = () => {
-                    // Untimed primary lyrics do not replace timed ones.
-                    if (!primary || (isTimed(held) && !isTimed(primary))) return held;
-                    // The search that is still missing may be the one with word timing.
-                    return isPrimaryPending && hasWordTiming(held) && !hasWordTiming(primary) ? held : primary;
+                    if (!primary || !held) return primary || held;
+                    // Prefer primary timing within the same type, but keep better timing already received.
+                    return timingType(primary) === timingType(held)
+                        ? primary : selectBestLyricsPayloadCandidate([primary, held]);
                 };
                 const settle = candidate => {
                     if (settled) return;

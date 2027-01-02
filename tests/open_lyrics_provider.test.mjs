@@ -189,10 +189,11 @@ test('spaced Korean, short Korean and other languages do not wait', async () => 
 
 // Answers the catalog search and its lyrics; every other primary request finds nothing.
 function primaryHarness({ primary, other = lineBody('Fast but less exact') }) {
-    let releasePrimary, endWait;
+    let releasePrimary, endWait, requestCount = 0;
     const primaryReady = new Promise(resolve => { releasePrimary = resolve; });
     const waiting = new Promise(resolve => { endWait = resolve; });
     const fetch = async url => {
+        requestCount++;
         const value = String(url);
         if (value.startsWith(endpoints[1] + '?')) return Response.json(other);
         if (value.includes('entity=song')) {
@@ -210,11 +211,11 @@ function primaryHarness({ primary, other = lineBody('Fast but less exact') }) {
             return null;
         },
     };
-    return { ...load(fetch, timers), releasePrimary, waiting };
+    return { ...load(fetch, timers), releasePrimary, waiting, get requestCount() { return requestCount; } };
 }
 const primaryBody = syncType => ({ syncType, lyrics: [{ text: 'Exact timing', timestamp: 1000, endtime: 3000 }] });
 
-test('the primary lookup wins over a faster service', async () => {
+test('the primary lookup wins over a faster service with the same timing type', async () => {
     const h = primaryHarness({ primary: primaryBody('Line') }), result = h.addon.getLyrics(track);
     await h.waiting;
     h.releasePrimary();
@@ -232,6 +233,21 @@ test('a faster service is used when the primary lookup is slow, finds nothing or
         await h.waiting;
         h.releasePrimary();
         assert.equal((await result).openLyrics.upstream, 'server-b');
+    }
+});
+
+test('a late search cannot start another request after the deadline or cancellation', async () => {
+    for (const cancel of [false, true]) {
+        const h = primaryHarness({ primary: primaryBody('Line') }), controller = new AbortController();
+        const result = h.addon.getLyrics(track, { signal: controller.signal });
+        const endWait = await h.waiting;
+        if (cancel) controller.abort();
+        else endWait();
+        await result;
+        const count = h.requestCount;
+        h.releasePrimary();
+        await nextTurn();
+        assert.equal(h.requestCount, count);
     }
 });
 
@@ -334,7 +350,7 @@ test('the five-second limit also starts with skipped lyrics of an unfinished pri
     assert.equal(found.notFound, false);
 });
 
-test('a primary search that already answered wins when the other one is slow, unless it has no timing', async () => {
+test('a partial primary result needs at least line timing to replace a line-synced answer', async () => {
     for (const [syncType, upstream] of [['Line', 'catalog_api'], ['None', 'server-b']]) {
         const found = await timedHarness({
             serverB: [0, lineBody('Fast but less exact')], catalog: [1000, primaryBody(syncType)], structured: [9000, primaryLine('Late')],
@@ -343,12 +359,20 @@ test('a primary search that already answered wins when the other one is slow, un
     }
 });
 
-test('line timing of an unfinished primary lookup does not replace word timing', async () => {
+test('line timing never replaces word timing already received, even when both primary searches finish', async () => {
     const wordTiming = [0, { primary: fixtures[3].track }], catalog = [1000, primaryLine('Line timing')];
-    for (const [structured, at, upstream] of [[[9000, null], 1500, 'server-a'], [undefined, 1000, 'catalog_api']]) {
+    for (const [structured, at] of [[[9000, null], 1500], [undefined, 1000]]) {
         const found = await timedHarness({ serverA: wordTiming, catalog, structured }).run(30000);
-        assert.deepEqual([found.at, found.upstream], [at, upstream]);
+        assert.deepEqual([found.at, found.upstream], [at, 'server-a']);
     }
+});
+
+test('equal timing favors the primary lookup without waiting for later word timing', async () => {
+    const found = await timedHarness({
+        serverB: [0, fixtures[1].track], structured: [500, primaryLine('Line timing')],
+        serverA: [600, { primary: fixtures[3].track }],
+    }).run(1000);
+    assert.deepEqual([found.at, found.upstream], [500, 'structured_api']);
 });
 
 test('both primary searches are compared while no other service has lyrics', async () => {
