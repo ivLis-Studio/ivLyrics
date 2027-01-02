@@ -76,26 +76,34 @@ export function readSyncCreatorOffsetPart(line, { currentParallelTemplate, activ
 // the ones it shows. Move the marks there, or the next read would undo the edit.
 function shiftJoinedLineSelection(line, selectionRange, deltaSec, refreshSyncCreatorLineCharsFromParallel) {
 	const { chars } = refreshSyncCreatorLineCharsFromParallel(line);
+	// Joined marks are made sequential for display. An overlapping voice can
+	// start earlier, so bound the shared move by the actual marks it edits.
+	const owners = new Map();
+	for (const part of line.parallel.parts) {
+		if (!hasReusableSyncCreatorParallelChars(part, part)) continue;
+		let charIndex = 0;
+		for (const range of part.ranges) {
+			for (let index = range.start; index <= range.end; index++, charIndex++) {
+				const offset = index - line.start;
+				if (offset < selectionRange.start || offset > selectionRange.end || owners.has(offset)) continue;
+				owners.set(offset, { part, charIndex });
+				deltaSec = Math.max(deltaSec, -part.chars[charIndex]);
+			}
+		}
+	}
 	const shifted = shiftSyncCreatorSelectionTimes(
 		chars, selectionRange.start, selectionRange.end, deltaSec, SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC
 	);
 	if (!shifted.ok) return line;
-	const moved = new Map();
-	for (let index = selectionRange.start; index <= selectionRange.end; index++) {
-		moved.set(line.start + index, shifted.times[index] - chars[index]);
+	const updates = new Map();
+	for (const [offset, { part, charIndex }] of owners) {
+		if (!updates.has(part)) updates.set(part, [...part.chars]);
+		const times = updates.get(part);
+		times[charIndex] = roundSyncCreatorTime(times[charIndex] + (shifted.times[offset] - chars[offset]));
 	}
 	const parts = line.parallel.parts.map((part) => {
-		if (!hasReusableSyncCreatorParallelChars(part, part)) return part;
-		let charIndex = 0;
-		const times = [...part.chars];
-		for (const range of part.ranges) {
-			for (let index = range.start; index <= range.end; index++, charIndex++) {
-				if (!moved.has(index)) continue;
-				times[charIndex] = roundSyncCreatorTime(times[charIndex] + moved.get(index));
-				// A second voice on the same letters is not shown, so it stays in place.
-				moved.delete(index);
-			}
-		}
+		const times = updates.get(part);
+		if (!times) return part;
 		return { ...part, chars: times, ...followSyncCreatorLastCharShift(part, part.chars, times) };
 	});
 	return refreshSyncCreatorLineCharsFromParallel({

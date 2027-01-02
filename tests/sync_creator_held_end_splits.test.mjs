@@ -136,6 +136,11 @@ test("moving a syllable or the end of a rejoined line is kept", () => {
 	const move = (line, start, end, deltaMs) => shiftSyncCreatorSelectedTiming({ version: 5, lines: [line] }, {
 		deltaMs, selectionRange: { start, end }, currentLineStart: 0, currentParallelTemplate: null, activeParallelPart: null,
 	}, { ...vocalLayout, ...parallelEditing }).lines[0];
+	const overlapping = split([voice("a", 0, 2, [3, 3.2, 3.4]), voice("b", 3, 5, [2, 2.2, 2.4])]);
+	const bounded = move(overlapping, 0, 5, -2500);
+	assert.deepEqual(bounded.parallel.parts.map(part => part.chars), [[1, 1.2, 1.4], [0, 0.2, 0.4]],
+		"the earliest stored voice bounds the whole selection");
+
 	const moved = move(savedVoices(), 2, 4, 100);
 	assert.deepEqual(applySplits(moved, []).chars, [1, 1.2, 1.5, 2.1, 2.3, 2.4]);
 	assert.deepEqual(moved.parallel.parts.map(part => part.chars), [[1, 1.2, 1.5], [2.1, 2.3, 2.4]]);
