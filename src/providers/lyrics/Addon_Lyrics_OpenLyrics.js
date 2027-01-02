@@ -52,7 +52,7 @@ export default function initializeOpenLyricsLyricsAddon() {
 
     const lyricsText = createProviderText(() => getRuntimeService("I18n", window), 'settings.lyricsProviders.');
 
-    const CACHE_VERSION = 'open-lyrics-v4';
+    const CACHE_VERSION = 'open-lyrics-v5';
     // The manager reloads the lyrics when a setting that starts with "enable_" changes.
     const SKIP_UNSPACED_SETTING = 'enable_skip_unspaced_korean';
     const skipsUnspacedKorean = () => readLyricsAddonManager(window)

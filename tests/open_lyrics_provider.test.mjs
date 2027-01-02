@@ -35,7 +35,13 @@ for (const fixture of fixtures) test(`Open Lyrics parses ${fixture.name}`, () =>
     }
 });
 
-function raceHarness(timers, manager) {
+// The services under test answer without the primary lookup, so its head start ends at once.
+const withoutPrimaryWait = {
+    clearTimeout,
+    setTimeout: (callback, delay) => setTimeout(callback, delay === 1500 ? 0 : delay),
+};
+
+function raceHarness(timers = withoutPrimaryWait, manager) {
     const requests = [], pending = new Map(), aborted = [];
     let ready;
     const started = new Promise(resolve => { ready = resolve; });
@@ -53,7 +59,7 @@ function raceHarness(timers, manager) {
 }
 const lineBody = text => ({ meta: { level: 'line' }, lines: [{ text, start: 1000, end: 3000 }] });
 
-test('three services start together; first usable result returns without waiting for slow losers', async () => {
+test('three services start together; a usable result returns without waiting for slow losers', async () => {
     const h = raceHarness();
     const result = h.addon.getLyrics(track);
     await h.started;
@@ -178,6 +184,54 @@ test('spaced Korean, short Korean and other languages do not wait', async () => 
         await h.started;
         h.pending.get(0)({ primary: { syncLevel: 'line', timed: [{ text, start: 1000, end: 3000 }] } });
         assert.equal((await result).synced[0].text, text);
+    }
+});
+
+// Answers the catalog search and its lyrics; every other primary request finds nothing.
+function primaryHarness({ primary, other = lineBody('Fast but less exact') }) {
+    let releasePrimary, endWait;
+    const primaryReady = new Promise(resolve => { releasePrimary = resolve; });
+    const waiting = new Promise(resolve => { endWait = resolve; });
+    const fetch = async url => {
+        const value = String(url);
+        if (value.startsWith(endpoints[1] + '?')) return Response.json(other);
+        if (value.includes('entity=song')) {
+            await primaryReady;
+            return Response.json({ results: [{ trackId: 1, trackName: track.title, artistName: track.artist, trackTimeMillis: track.durationMs }] });
+        }
+        if (/[?&]id=1(&|$)/.test(value) && primary) return Response.json(primary);
+        return Response.json(null, { status: 404 });
+    };
+    const timers = {
+        clearTimeout,
+        setTimeout(callback, delay) {
+            if (delay !== 1500) return setTimeout(callback, delay);
+            endWait(callback);
+            return null;
+        },
+    };
+    return { ...load(fetch, timers), releasePrimary, waiting };
+}
+const primaryBody = syncType => ({ syncType, lyrics: [{ text: 'Exact timing', timestamp: 1000, endtime: 3000 }] });
+
+test('the primary lookup wins over a faster service', async () => {
+    const h = primaryHarness({ primary: primaryBody('Line') }), result = h.addon.getLyrics(track);
+    await h.waiting;
+    h.releasePrimary();
+    const loaded = await result;
+    assert.equal(loaded.openLyrics.upstream, 'catalog_api');
+    assert.equal(loaded.synced[0].text, 'Exact timing');
+});
+
+test('a faster service is used when the primary lookup is slow, finds nothing or has no timing', async () => {
+    const slow = primaryHarness({ primary: primaryBody('Line') }), slowResult = slow.addon.getLyrics(track);
+    (await slow.waiting)();
+    assert.equal((await slowResult).openLyrics.upstream, 'server-b');
+    for (const primary of [null, primaryBody('None')]) {
+        const h = primaryHarness({ primary }), result = h.addon.getLyrics(track);
+        await h.waiting;
+        h.releasePrimary();
+        assert.equal((await result).openLyrics.upstream, 'server-b');
     }
 });
 

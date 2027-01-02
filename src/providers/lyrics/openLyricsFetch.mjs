@@ -4,6 +4,10 @@ import { isNothingFoundStatus } from "./lyricsProviderTypes.mjs";
 
 // How long the other services may still answer after one sent Korean lyrics without spaces.
 const SPACING_WAIT_MS = 5000;
+// The primary lookup has the most exact timing, but rarely answers first.
+const PRIMARY_WAIT_MS = 1500;
+
+const isTimed = candidate => Boolean(candidate?.parsed?.karaoke?.length || candidate?.parsed?.synced?.length);
 
 export function parseJinaReaderBody(text) {
     const raw = String(text || '');
@@ -193,24 +197,34 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         const isrc = resolveIsrc(info).catch(() => '');
         try {
             return await new Promise(resolve => {
-                let remaining = 3, settled = false, spacingTimer = null;
+                let remaining = 3, settled = false, isPrimaryPending = true;
+                let held = null, heldTimer = null, spacingTimer = null;
                 const settle = candidate => {
                     if (settled) return;
                     settled = true;
+                    clearTimeout(heldTimer);
                     clearTimeout(spacingTimer);
                     resolve(candidate);
                     controller.abort();
                 };
-                const finish = answer => {
+                const finish = (answer, isPrimary = false) => {
                     remaining--;
                     if (settled) return;
+                    if (isPrimary) isPrimaryPending = false;
                     const isSkipped = Boolean(answer) && skipsUnspaced && hasLostKoreanSpacing(answer.parsed);
                     const candidate = isSkipped ? null : answer;
-                    if (candidate || remaining === 0 || controller.signal.aborted) {
-                        settle(candidate || null);
-                    } else if (isSkipped && spacingTimer === null) {
+                    if (isPrimary && candidate && (isTimed(candidate) || !isTimed(held))) {
+                        settle(candidate);
+                        return;
+                    }
+                    held = selectBestLyricsPayloadCandidate([held, candidate].filter(Boolean));
+                    if (remaining === 0 || controller.signal.aborted || (held && !isPrimaryPending)) {
+                        settle(held);
+                    } else if (held) {
+                        heldTimer ??= setTimeout(() => settle(held), PRIMARY_WAIT_MS);
+                    } else if (isSkipped) {
                         // The services cut off here may have had lyrics.
-                        spacingTimer = setTimeout(() => { onFailure(); settle(null); }, SPACING_WAIT_MS);
+                        spacingTimer ??= setTimeout(() => { onFailure(); settle(null); }, SPACING_WAIT_MS);
                     }
                 };
                 // Resolve even when an ISRC lookup or a transport ignores cancellation.
@@ -220,9 +234,9 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
                     fetchRemoteLyrics('server-a', isrc, info, controller.signal, onFailure),
                     fetchRemoteLyrics('server-b', isrc, info, controller.signal, onFailure)
                 ];
-                tasks.forEach(task => task.then(finish, () => {
+                tasks.forEach((task, index) => task.then(answer => finish(answer, index === 0), () => {
                     onFailure();
-                    finish(null);
+                    finish(null, index === 0);
                 }));
                 if (controller.signal.aborted) finish(null);
             });
