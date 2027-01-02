@@ -123,21 +123,21 @@ test("a linked video with lyrics after the end of the track is another release",
     assert.equal(exact.result.synced.length, 2);
 });
 
-test("only the search rounds the duration to seconds for a linked video", async () => {
-    const reply = found("linked_video", { lyrics: "[02:00.75]Last line" });
-    const late = await lookUp({ ...track, duration: 120600 }, [reply, miss]);
-    assert.equal(late.requests[0].duration, "121");
-    assert.equal(late.result.notFound, true);
-    const fits = await lookUp({ ...track, duration: 120850 }, [reply, miss]);
-    assert.equal(fits.result.synced[0].endTime, 120850);
-    const short = await lookUp({ ...track, durationMs: 8000 }, [found("linked_video"), miss]);
+test("the search rounds the duration, and milliseconds stay milliseconds", async () => {
+    const exact = await lookUp({ ...track, duration: 120850 }, [found("isrc")]);
+    assert.equal(exact.requests[0].duration, "121");
+    assert.equal(exact.result.synced[0].endTime, 120850);
+    // The lyric starts at ten seconds, after the end of this one.
+    const short = await lookUp({ ...track, durationMs: 7000 }, [found("linked_video"), miss]);
+    assert.equal(short.requests[0].duration, "7");
     assert.equal(short.result.notFound, true);
 });
 
 test("a linked TTML line can start on time but end after the track", async () => {
+    let end;
     const paragraph = {
         localName: "p", textContent: "Last line", attributes: [],
-        getAttribute: key => ({ begin: "119s", end: "123s" })[key],
+        getAttribute: key => ({ begin: "119s", end })[key],
     };
     class DOMParser {
         parseFromString() {
@@ -145,8 +145,10 @@ test("a linked TTML line can start on time but end after the track", async () =>
         }
     }
     const reply = found("linked_video", { format: "ttml", lyrics: "<tt/>" });
-    const { result } = await lookUp(track, [reply, miss], undefined, { DOMParser });
-    assert.equal(result.notFound, true);
+    const lookUpEnding = async value => { end = value; return (await lookUp(track, [reply, miss], undefined, { DOMParser })).result; };
+    assert.equal((await lookUpEnding("123s")).notFound, true);
+    // The same song can be up to two seconds longer in another release.
+    assert.equal((await lookUpEnding("121.5s")).synced.length, 1);
 });
 
 test("a pending Spotify ID does not stop the search by name or count as a song without lyrics", async () => {

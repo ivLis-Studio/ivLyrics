@@ -228,8 +228,9 @@ export default function initializeUnisonLyricsAddon() {
         throw new Error(`Unsupported Unison lyrics format: ${format || 'unknown'}`);
     }
 
+    // Releases that Unison takes for the same song are up to two seconds apart.
     function runsPastTrackEnd(parsed, durationMs) {
-        return durationMs > 0 && parsed.synced?.some(line => line.endTime > durationMs);
+        return durationMs > 0 && parsed.synced?.some(line => line.endTime > durationMs + 2000);
     }
 
     const UnisonLyricsAddon = {
