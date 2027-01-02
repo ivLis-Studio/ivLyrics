@@ -5,6 +5,8 @@ import {
 } from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
 import { bindSyncCreatorRecordingShortcuts } from "#ivlyrics/features/sync/syncCreatorRecordingShortcuts.mjs";
 import { createSyncCreatorShortcutSettings } from "#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs";
+import { createSyncCreatorParallelEditing } from "#ivlyrics/features/sync/parallelTiming.mjs";
+import syncDataCodec from "#ivlyrics/features/sync/SyncDataCodec.mjs";
 
 // Drives the real hook and strip: preview keeps moving the current line while
 // a handle is held, and the edit must only ever reach the line it started on.
@@ -12,6 +14,12 @@ import { createSyncCreatorShortcutSettings } from "#ivlyrics/features/sync/syncC
 const createHooks = ({ effects = null } = {}) => {
 	const slots = [];
 	let cursor = 0;
+	const changed = (slot, deps) => !slot.deps || !deps || deps.some((value, index) => !Object.is(slot.deps[index], value));
+	const useMemo = (build, deps) => {
+		const slot = slots[cursor++] ??= {};
+		if (changed(slot, deps)) Object.assign(slot, { deps, value: build() });
+		return slot.value;
+	};
 	return {
 		begin: () => { cursor = 0; },
 		react: {
@@ -23,12 +31,11 @@ const createHooks = ({ effects = null } = {}) => {
 				cursor++;
 				return [slot.value, next => { slot.value = typeof next === "function" ? next(slot.value) : next; }];
 			},
-			useMemo: build => (cursor++, build()),
-			useCallback: callback => (cursor++, callback),
-			useEffect: setup => {
-				const slot = slots[cursor] ??= {};
-				cursor++;
-				effects?.push(() => { slot.leave?.(); slot.leave = setup(); });
+			useMemo,
+			useCallback: (callback, deps) => useMemo(() => callback, deps),
+			useEffect: (setup, deps) => {
+				const slot = slots[cursor++] ??= {};
+				if (changed(slot, deps)) effects?.push(() => { slot.leave?.(); slot.deps = deps; slot.leave = setup(); });
 			},
 		},
 	};
@@ -46,11 +53,18 @@ const collect = (node, matches, found = []) => {
 // The page around the strip and a dragged element, which the editor's Escape handler also listens to.
 const createPage = () => {
 	const listeners = {};
-	return {
-		listeners,
+	const page = {
+		listeners, activeElement: null,
 		addEventListener: (type, listener) => { listeners[type] = listener; },
 		removeEventListener: (type, listener) => { if (listeners[type] === listener) delete listeners[type]; },
 	};
+	page.defaultView = page;
+	return page;
+};
+
+const timingHelpers = {
+	...createSyncCreatorParallelEditing({ getSyncCreatorSyncDataValidationError: () => null, projectSyncCreatorUnitLayout: (_, target) => target }),
+	mergeSyncCreatorParallelTemplate: template => template,
 };
 
 const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"]) => {
@@ -61,10 +75,10 @@ const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"])
 	const effects = [];
 	const stripHooks = createHooks({ effects });
 	const page = createPage();
-	const editor = { data: { lines }, seeks: [], page };
+	const editor = { data: { lines }, parts: parallelParts, seeks: [], page, watchBlocks: blocks => blocks };
 	editor.render = ({ lineIndex = 0, mode = "preview", windowRange = null } = {}) => {
 		hooks.begin();
-		const activeParallelPart = parallelParts?.[0] || null;
+		const activeParallelPart = editor.parts?.[0] || null;
 		const insights = useSyncCreatorTimingInsights({
 			react: hooks.react, i18n: null, syncData: editor.data, lyricDocument, findMergedOwnerLineIndex: () => -1,
 			currentLineIndex: lineIndex, activeParallelPartId: activeParallelPart?.id || "", playbackTimeline: [], mode,
@@ -72,9 +86,9 @@ const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"])
 			editing: {
 				setSyncData: update => { editor.data = update(editor.data); },
 				claimSessionForLocalEditing() {}, resetCurrentSyncInput() {},
-				currentLineStart: lineIndex * 3, currentParallelTemplate: null, activeParallelPart, timingHelpers: {},
+				currentLineStart: lineIndex * 3, currentParallelTemplate: editor.parts && { parts: editor.parts }, activeParallelPart, timingHelpers,
 			},
-			pronunciation: null, parallelParts,
+			pronunciation: null, parallelParts: editor.parts,
 		});
 		const panel = renderSyncCreatorTimingPanel({
 			react: hooks.react, i18n: null, styles: {}, lyricsText: "abc\ndef", view: insights.view, edit: insights.edit, seekTo: ms => editor.seeks.push(ms),
@@ -82,13 +96,21 @@ const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"])
 		});
 		const strip = collect(panel, node => typeof node.type === "function" && node.props.blocks)[0];
 		stripHooks.begin();
-		const output = strip.type({ ...strip.props, react: stripHooks.react });
+		const output = strip.type({ ...strip.props, blocks: editor.watchBlocks(strip.props.blocks), react: stripHooks.react });
+		const handles = collect(output, node => node.props?.role === "slider");
 		output.props.ref.current = {
-			getBoundingClientRect: () => ({ left: 0, width: 1000 }), contains: node => Boolean(node?.inStrip), ownerDocument: { defaultView: page },
+			getBoundingClientRect: () => ({ left: 0, width: 1000 }), contains: node => Boolean(node?.inStrip), ownerDocument: page,
+			querySelector: selector => {
+				const handle = handles.find(node => selector === `[data-syllable="${node.props["data-syllable"]}"]`);
+				return handle && {
+					key: handle.key, inStrip: true, getAttribute: name => handle.props[name],
+					focus() { page.activeElement = this; handle.props.onFocus(); }, blur() { page.activeElement = null; handle.props.onBlur(); },
+				};
+			},
 		};
 		effects.splice(0).forEach(run => run());
 		return {
-			panel, insights, view: insights.view, handles: collect(output, node => node.props?.role === "slider"),
+			panel, insights, view: insights.view, handles,
 			syllables: collect(output, node => node.type === "button" && Number.isInteger(node.key)),
 			background: output,
 		};
@@ -96,10 +118,10 @@ const createEditor = (lines, parallelParts = null, lyricsLines = ["abc", "def"])
 	return editor;
 };
 
-const startDrag = (handle, element = {}) => {
+const startDrag = (handle, element = {}, modifiers = {}) => {
 	const listeners = {};
 	handle.props.onPointerDown({
-		preventDefault() {}, stopPropagation() {}, clientX: 500, pointerId: 1,
+		preventDefault() {}, stopPropagation() {}, clientX: 500, pointerId: 1, ...modifiers,
 		button: 0,
 		currentTarget: { setPointerCapture() {}, addEventListener: (type, listener) => { listeners[type] = listener; }, removeEventListener() {}, ...element },
 	});
@@ -254,6 +276,7 @@ const click = (node, modifiers = {}) => node.props.onClick({
 });
 const pick = (editor, index, modifiers) => click(editor.render().syllables[index], modifiers);
 const selected = editor => editor.render().syllables.flatMap((node, index) => node.props["aria-pressed"] ? [index] : []);
+const focused = editor => editor.page.activeElement?.key ?? null;
 const secondsPerPixel = ({ view }) => (view.windowEnd - view.windowStart) / 1000;
 
 test("Ctrl or Cmd click picks syllables one by one, and Shift click picks everything in between", () => {
@@ -306,11 +329,10 @@ test("dragging a picked syllable keeps the length of all picked ones, and the sy
 		pick(editor, 2, { ctrlKey: true });
 		const rendered = editor.render();
 		const drag = startDrag(grab === "body" ? rendered.syllables[2] : handleByKey(rendered, "start-1"));
-		// The body gives a click some room before it turns into a drag.
 		drag.pointermove({ buttons: 1, clientX: 510, shiftKey: false });
 		drag.pointermove({ buttons: 1, clientX: 550, shiftKey: false });
 		drag.pointerup({});
-		const moved = (grab === "body" ? 40 : 50) * secondsPerPixel(rendered);
+		const moved = 50 * secondsPerPixel(rendered);
 		assert.deepEqual(lengths(editor), [+(0.5 + moved).toFixed(3), 0.5, 0.5, +(0.5 - moved).toFixed(3), 0.5, 0.5], grab);
 		assert.deepEqual([times(editor)[0], times(editor)[4]], [1, 3], "the rest of the line stays");
 		assert.deepEqual(selected(editor), [1, 2], "the selection can be moved again");
@@ -324,6 +346,26 @@ test("syllables picked apart from each other all keep their length", () => {
 	pressKey(handleByKey(editor.render(), "start-3"), "PageUp");
 	assert.deepEqual(times(editor), [1.1, 1.6, 2, 2.6, 3.1, 3.5]);
 	assert.deepEqual(lengths(editor), [0.5, 0.4, 0.6, 0.5, 0.4, 0.5]);
+});
+
+test("every selection keeps its lengths for every key, also in the saved format", () => {
+	const keys = [
+		["ArrowRight", false, 0.01], ["ArrowLeft", false, -0.01], ["ArrowRight", true, 0.001], ["ArrowLeft", true, -0.001], ["PageUp", false, 0.1], ["PageDown", false, -0.1],
+	];
+	const starts = [1, 1.5, 2, 2.5, 3, 3.5];
+	for (let mask = 1; mask < 1 << starts.length; mask++) {
+		const isPicked = index => Boolean(mask >> index & 1);
+		for (const [key, shiftKey, delta] of keys) {
+			const editor = createSixEditor();
+			starts.forEach((_, index) => { if (isPicked(index)) pick(editor, index, { ctrlKey: true }); });
+			assert.ok(pressKey(handleByKey(editor.render(), focused(editor)), key, { shiftKey }));
+			const shift = (time, moves) => +(time + (moves ? delta : 0)).toFixed(3);
+			const expected = [starts.map((time, index) => shift(time, isPicked(index) || isPicked(index - 1))), shift(4, isPicked(5))];
+			for (const { lines: [line] } of [editor.data, syncDataCodec.decode(syncDataCodec.encode({ version: 5, lines: editor.data.lines }))]) {
+				assert.deepEqual([line.chars, line.lastCharEnd], expected, `${mask} ${key} ${shiftKey}`);
+			}
+		}
+	}
 });
 
 test("a move stops when a syllable beside the selection has no room left", () => {
@@ -349,6 +391,7 @@ test("a handle outside the selection moves only its own syllable", () => {
 	const editor = createLongEditor();
 	pick(editor, 0, { ctrlKey: true });
 	pick(editor, 1, { ctrlKey: true });
+	assert.deepEqual(selected(editor), [0, 1]);
 	pressKey(handleByKey(editor.render(), "start-3"), "ArrowRight");
 	assert.deepEqual(times(editor), [1, 1.5, 2, 2.51]);
 });
@@ -396,6 +439,118 @@ test("a press on a picked syllable that hardly moves is still a click", () => {
 	assert.equal(editor.seeks.length, 1, "the click that ends a drag does not seek");
 });
 
+test("a drag counts from where the press began, and back there it changes nothing", () => {
+	for (const [grab, modifiers, ratio] of [["body", {}, 1], ["body", { shiftKey: true }, 1 / 4], ["start-3", { shiftKey: true }, 1 / 4]]) {
+		const editor = createEditor([{ start: 0, end: 3, chars: [1, 1.5, 2, 2.5], lastCharEnd: 4 }], null, ["abcd", "ef"]);
+		if (grab === "body") pick(editor, 3, { ctrlKey: true });
+		const press = () => {
+			const rendered = editor.render();
+			return [rendered, startDrag(grab === "body" ? rendered.syllables[3] : handleByKey(rendered, grab), {}, modifiers)];
+		};
+		const [, returned] = press();
+		for (const clientX of [508, 500]) returned.pointermove({ buttons: 1, shiftKey: false, ...modifiers, clientX });
+		returned.pointerup({});
+		if (grab === "body") pick(editor, 3);
+		assert.deepEqual([times(editor), editor.seeks], [[1, 1.5, 2, 2.5], []]);
+
+		// A quick drag can arrive as a single event.
+		const [rendered, drag] = press();
+		drag.pointermove({ buttons: 1, shiftKey: false, ...modifiers, clientX: 600 });
+		drag.pointerup({});
+		assert.equal(times(editor)[3], +(2.5 + 100 * ratio * secondsPerPixel(rendered)).toFixed(3), grab);
+	}
+});
+
+test("a drag is dropped when an undo replaces the line under it", () => {
+	const undone = { start: 0, end: 5, chars: [1, 1.997, 2, 2.5, 3, 3.5], lastCharEnd: 4 };
+	for (const [key, picks] of [["start-0", [0, 3]], ["start-3", []], ["end", []]]) {
+		// The release can also come before the undone line is on screen.
+		for (const isShown of [true, false]) {
+			const editor = createSixEditor();
+			for (const index of picks) pick(editor, index, { ctrlKey: true });
+			const drag = startDrag(handleByKey(editor.render(), key));
+			drag.pointermove({ buttons: 1, clientX: 525, shiftKey: false });
+			editor.data = { lines: [undone] };
+			if (isShown) {
+				const shown = editor.render().handles.map(handle => handle.props["aria-valuenow"]);
+				assert.deepEqual(shown, [1000, 1997, 2000, 2500, 3000, 3500, 4000], "the undone line is shown as it is");
+				drag.pointermove({ buttons: 1, clientX: 530, shiftKey: false });
+			}
+			drag.pointerup({});
+			assert.deepEqual(editor.data.lines, [undone], `${key} ${isShown}`);
+		}
+	}
+});
+
+// Ids of vocal parts are positions, and a split that is not recorded yet is not in the sync data.
+test("a drag and its selection are dropped when undoing a split leaves the part's id on other characters", () => {
+	const chars = [1, 1.5, 2, 2.5, 3, 3.5];
+	const split = (...starts) => starts.map((start, index) => {
+		const end = (starts[index + 1] ?? chars.length) - 1;
+		return { id: "abc"[index], ranges: [{ start, end }], chars: chars.slice(start, end + 1) };
+	});
+	const editor = createEditor([{ start: 0, end: 5, chars, lastCharEnd: 4 }], split(0, 2, 4), ["abcdef", "gh"]);
+	const before = editor.data;
+	pick(editor, 0, { ctrlKey: true });
+	pick(editor, 1, { ctrlKey: true });
+	const drag = startDrag(handleByKey(editor.render(), "start-0"));
+	drag.pointermove({ buttons: 1, clientX: 800, shiftKey: false });
+	editor.parts = split(0, 4);
+	const stamps = () => editor.render().handles.map(handle => handle.props["aria-valuenow"]);
+	assert.deepEqual(stamps(), [1000, 1500, 2000, 2500]);
+	assert.deepEqual([selected(editor), focused(editor)], [[], null]);
+	drag.pointerup({});
+	pick(editor, 0);
+	assert.deepEqual([editor.data, editor.seeks], [before, []], "the click that ends the drag does nothing either");
+
+	// The first edit writes the split into the line, and the selection stays on the same characters.
+	pick(editor, 1, { ctrlKey: true });
+	for (const expected of [[1, 1.51, 2.01, 2.5], [1, 1.52, 2.02, 2.5]]) {
+		pressKey(handleByKey(editor.render(), "start-1"), "ArrowRight");
+		assert.deepEqual([editor.data.lines[0].parallel.parts[0].chars, selected(editor)], [expected, [1]]);
+		editor.parts = editor.data.lines[0].parallel.parts;
+	}
+});
+
+test("a drag goes on when the timeline scrolls or zooms, and stores what it shows", () => {
+	const editor = createLongEditor({ lastCharEnd: 3 });
+	pick(editor, 1, { ctrlKey: true });
+	const drag = startDrag(handleByKey(editor.render({ windowRange: { start: 0, end: 4000 } }), "start-1"));
+	drag.pointermove({ buttons: 1, clientX: 525, shiftKey: false });
+	for (const windowRange of [{ start: 500, end: 4500 }, { start: 1000, end: 2000 }, { start: 5000, end: 9000 }]) {
+		assert.equal(handleByKey(editor.render({ windowRange }), "start-1").props["aria-valuenow"], 1600);
+	}
+	drag.pointermove({ buttons: 1, clientX: 550, shiftKey: false });
+	assert.equal(handleByKey(editor.render(), "start-1").props["aria-valuenow"], 1700);
+	drag.pointerup({});
+	assert.deepEqual(times(editor), [1, 1.7, 2.2, 2.5]);
+});
+
+test("a drag goes on when only another line changes", () => {
+	const editor = createEditor(makeLines());
+	const drag = startDrag(handleByKey(editor.render(), "start-1"));
+	drag.pointermove({ buttons: 1, clientX: 560, shiftKey: false });
+	editor.data = { lines: [editor.data.lines[0], { start: 3, end: 5, chars: [3.1, 3.6, 4.1] }] };
+	editor.render();
+	drag.pointerup({});
+	assert.deepEqual(editor.data.lines.map(line => line.chars), [[1, 1.68, 2], [3.1, 3.6, 4.1]]);
+});
+
+test("the work for a selection grows with the line, not with its square", () => {
+	for (const step of [1, 3]) {
+		const countReads = (length) => {
+			const text = "a".repeat(length);
+			const editor = createEditor([{ start: 0, end: length - 1, chars: Array.from(text, (_, index) => 1 + index / 10) }], null, [text, "b"]);
+			for (let index = 0; index < length; index += step) pick(editor, index, { ctrlKey: true });
+			let reads = 0;
+			editor.watchBlocks = blocks => new Proxy(blocks, { get: (target, name) => (reads += /^\d+$/.test(String(name)), target[name]) });
+			assert.equal(selected(editor).length, length / step);
+			return reads;
+		};
+		assert.ok(countReads(120) < countReads(60) * 3, `every ${step}`);
+	}
+});
+
 test("arrow keys move the selection", () => {
 	const editor = createLongEditor();
 	pick(editor, 1, { ctrlKey: true });
@@ -427,6 +582,25 @@ test("Escape clears the selection wherever the focus is, and the next one is lef
 	assert.equal(pressPage(editor, "Escape"), false);
 });
 
+test("the handle of a picked syllable has the focus only while something is picked", () => {
+	const ways = {
+		"picked again": editor => pick(editor, 1, { ctrlKey: true }),
+		"a press on the timeline": editor => pointAt(editor, { inStrip: true }),
+		"a press outside": editor => pointAt(editor, { inStrip: false }),
+		Escape: editor => pressPage(editor, "Escape"),
+	};
+	for (const [name, clear] of Object.entries(ways)) {
+		const editor = createLongEditor();
+		pick(editor, 1, { ctrlKey: true });
+		pick(editor, 2, { ctrlKey: true });
+		assert.equal(focused(editor), "start-2");
+		pick(editor, 2, { ctrlKey: true });
+		assert.equal(focused(editor), "start-1", "what is still picked can be moved with the arrow keys");
+		clear(editor);
+		assert.deepEqual([selected(editor), focused(editor)], [[], null], name);
+	}
+});
+
 test("a press anywhere else clears the selection", () => {
 	const editor = createLongEditor();
 	const picked = { inStrip: true, closest: selector => (selector === "[data-picked]" ? {} : null) };
@@ -445,6 +619,7 @@ test("a selection belongs to the line it was made on and is off while recording"
 	const editor = createEditor(makeLines());
 	pick(editor, 1, { ctrlKey: true });
 	const pressed = view => view.syllables.filter(node => node.props["aria-pressed"]).length;
+	assert.equal(pressed(editor.render()), 1);
 	assert.equal(pressed(editor.render({ lineIndex: 1 })), 0);
 	assert.equal(pressed(editor.render({ mode: "record" })), 0);
 });

@@ -977,9 +977,14 @@ function useSyncCreatorTimingInsights({
 	const activeEditPart = editing?.activeParallelPart || null;
 	const editable = Boolean(editing) && mode !== 'record' && ownerLineIndex === currentLineIndex && view.blocks.length > 0 && view.targetId === (activeEditPart ? String(activeEditPart.id) : '');
 	// Playback-follow can change the line during a drag, so every edit names the target it started on.
-	const editTargetKey = editable ? `${editing.currentLineStart}:${view.targetId}` : null;
+	// The id of a vocal part is only its position, so undoing a split can leave it on other characters.
+	const editTargetKey = editable
+		? [editing.currentLineStart, view.targetId, ...(activeEditPart?.ranges ?? []).map(({ start, end }) => `${start}-${end}`)].join(':') : null;
 	const editTargetKeyRef = useRef(editTargetKey);
 	editTargetKeyRef.current = editTargetKey;
+	// A drag keeps the callbacks of the render it started in, and with them the line that its limits were worked out for.
+	// An undo during the drag replaces that line, and the edit is dropped.
+	const editLine = editing ? syncData?.lines?.find((line) => line.start === editing.currentLineStart) : null;
 	const shiftBlockStarts = useCallback((ranges, deltaSec, targetKey, withEnd = false) => {
 		const edit = editingRef.current;
 		if (!targetKey || targetKey !== editTargetKeyRef.current) return;
@@ -988,7 +993,8 @@ function useSyncCreatorTimingInsights({
 		claimSessionForLocalEditing();
 		resetCurrentSyncInput();
 		setSyncData((prev) => {
-			const heldEnd = findSyncInsightEditTarget(prev?.lines?.find((line) => line.start === currentLineStart), activeParallelPart)?.lastCharEnd;
+			if (!prev?.lines?.includes(editLine)) return prev;
+			const heldEnd = findSyncInsightEditTarget(editLine, activeParallelPart)?.lastCharEnd;
 			const next = ranges.reduce((data, selectionRange) => shiftSyncCreatorSelectedTiming(data, {
 				deltaMs: deltaSec * 1000,
 				selectionRange,
@@ -999,19 +1005,19 @@ function useSyncCreatorTimingInsights({
 			// Unless the last syllable keeps its length, moving its start must not drag its held end along with it.
 			return withEnd || next === prev || !isFiniteSyncCreatorTime(heldEnd) ? next : updateSyncInsightEditTarget(next, currentLineStart, activeParallelPart, (target, times) => heldEnd > times[times.length - 1] ? { ...target, lastCharEnd: heldEnd } : target);
 		});
-	}, [canStartOperation]);
+	}, [canStartOperation, editLine]);
 	const setLineEnd = useCallback((endSec, targetKey) => {
 		const edit = editingRef.current;
 		if (!targetKey || targetKey !== editTargetKeyRef.current) return;
 		if (!edit || !Number.isFinite(endSec) || !canStartOperation()) return;
 		const { setSyncData, claimSessionForLocalEditing, currentLineStart, activeParallelPart } = edit;
 		claimSessionForLocalEditing();
-		setSyncData((prev) => updateSyncInsightEditTarget(prev, currentLineStart, activeParallelPart, (target, times) => {
+		setSyncData((prev) => !prev?.lines?.includes(editLine) ? prev : updateSyncInsightEditTarget(prev, currentLineStart, activeParallelPart, (target, times) => {
 			const last = times[times.length - 1];
 			if (!(endSec > last + 0.001) || endSec > last + SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC) return target;
 			return { ...target, lastCharEnd: roundSyncCreatorTime(endSec) };
 		}));
-	}, [canStartOperation]);
+	}, [canStartOperation, editLine]);
 	const readingCtx = pronunciationSource ? { pronunciationSource, lyricDocument, findMergedOwnerLineIndex } : null;
 	return {
 		model,
@@ -1023,7 +1029,7 @@ function useSyncCreatorTimingInsights({
 		selectLine,
 		jumpToIssue,
 		rewindToFirstWord,
-		edit: { editable, targetKey: editTargetKey, shiftBlockStarts, setLineEnd }
+		edit: { editable, targetKey: editTargetKey, line: editLine, shiftBlockStarts, setLineEnd }
 	};
 }
 const renderSyncCreatorHealthPanel = ({ react, i18n, styles: s, lyricsText, issues, currentLineIndex, collapsed, setCollapsed, onSelect }) => {
@@ -1140,9 +1146,11 @@ const applySyncInsightDragPreview = (blocks, drag) => {
 		return moved.has(index + 1) || (drag.withEnd && index === blocks.length - 1 && block.end !== null) ? { ...next, end: block.end + drag.delta } : next;
 	});
 };
-const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, onShiftBlocks, onSetEnd, fill }) => {
+const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, line, onShiftBlocks, onSetEnd, fill }) => {
 	const containerRef = react.useRef(null);
-	const [drag, setDrag] = react.useState(null);
+	const [heldDrag, setDrag] = react.useState(null);
+	// Once its target is replaced, a drag can no longer be applied.
+	const drag = heldDrag && heldDrag.line === line && heldDrag.targetKey === targetKey ? heldDrag : null;
 	const [focusedHandle, setFocusedHandle] = react.useState(null);
 	// Kept by character, because an edit can regroup the syllables.
 	const [selection, setSelection] = react.useState(null);
@@ -1151,34 +1159,53 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 	const span = windowEnd - windowStart;
 	const left = (time) => `${(time - windowStart) / span * 100}%`;
 	const blocks = applySyncInsightDragPreview(sourceBlocks, drag);
-	const picked = editable && selection?.targetKey === targetKey
-		? sourceBlocks.flatMap((block, index) => selection.chars.includes(block.charIndex) ? [index] : []) : [];
+	const picked = new Set(editable && selection?.targetKey === targetKey
+		? sourceBlocks.flatMap((block, index) => selection.chars.has(block.charIndex) ? [index] : []) : []);
+	// Picked syllables keep their length: what follows one starts later or earlier with it, and so does a held end.
+	const group = picked.size ? {
+		indexes: sourceBlocks.flatMap((_, item) => picked.has(item) || picked.has(item - 1) ? [item] : []),
+		withEnd: picked.has(sourceBlocks.length - 1)
+	} : null;
+	// Worked out once, because every picked handle shares it.
+	const groupBounds = group && getSyncInsightDragBounds(sourceBlocks, { kind: 'start', index: group.indexes[0], ...group });
 	// A picked syllable takes the other picked ones along.
 	const getMove = (kind, index) => {
-		if (kind !== 'start' || !picked.includes(index)) return { kind, index, indexes: [index] };
-		// Picked syllables keep their length: what follows one starts later or earlier with it, and so does a held end.
-		const indexes = sourceBlocks.flatMap((_, item) => picked.includes(item) || picked.includes(item - 1) ? [item] : []);
-		return { kind, index, indexes, withEnd: picked.includes(sourceBlocks.length - 1) };
+		if (kind === 'start' && picked.has(index)) return { kind, index, ...group, bounds: { ...groupBounds, base: sourceBlocks[index].time } };
+		const move = { kind, index, indexes: [index] };
+		return { ...move, bounds: getSyncInsightDragBounds(sourceBlocks, move) };
 	};
 	const isPicking = (event) => editable && (event.ctrlKey || event.metaKey || event.shiftKey);
 	// Focus on a picked syllable's handle lets the arrow keys move the selection.
 	const focusHandle = (event, index) => {
 		if (event.detail > 0 && index !== undefined) containerRef.current?.querySelector?.(`[data-syllable="${index}"]`)?.focus({ preventScroll: true });
 	};
+	const clearSelection = () => {
+		setSelection(null);
+		// The arrow keys go back to changing lines. Many presses on the timeline leave the focus where it is.
+		const strip = containerRef.current;
+		const focused = strip?.ownerDocument?.activeElement;
+		if (focused?.getAttribute?.('role') === 'slider' && strip.contains(focused)) focused.blur();
+	};
 	const pickBlock = (event, index) => {
 		const { charIndex } = sourceBlocks[index];
-		const anchorIndex = picked.length ? sourceBlocks.findIndex((block) => block.charIndex === selection.anchor) : -1;
+		const anchorIndex = picked.size ? sourceBlocks.findIndex((block) => block.charIndex === selection.anchor) : -1;
 		let anchor = charIndex;
 		let indexes;
 		if (event.shiftKey) {
 			const from = anchorIndex < 0 ? index : anchorIndex;
 			anchor = sourceBlocks[from].charIndex;
 			indexes = sourceBlocks.map((_, item) => item).slice(Math.min(from, index), Math.max(from, index) + 1);
-		} else indexes = picked.includes(index) ? picked.filter((item) => item !== index) : [...picked, index];
-		setSelection(indexes.length ? { targetKey, anchor, chars: indexes.map((item) => sourceBlocks[item].charIndex) } : null);
+		} else indexes = picked.has(index) ? [...picked].filter((item) => item !== index) : [...picked, index];
+		if (!indexes.length) return clearSelection();
+		setSelection({ targetKey, anchor, chars: new Set(indexes.map((item) => sourceBlocks[item].charIndex)) });
 		focusHandle(event, indexes.includes(index) ? index : indexes[0]);
 	};
-	const canClear = picked.length > 0 && !drag;
+	const hasPicks = picked.size > 0;
+	react.useEffect(() => {
+		// An undo can take the picked syllables away as well.
+		if (selection && !hasPicks) clearSelection();
+	}, [hasPicks]);
+	const canClear = hasPicks && !drag;
 	react.useEffect(() => {
 		const strip = containerRef.current;
 		const view = canClear ? strip?.ownerDocument?.defaultView : null;
@@ -1186,16 +1213,14 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		const onPointerDown = (event) => {
 			const inStrip = strip.contains(event.target);
 			if (inStrip && (event.ctrlKey || event.metaKey || event.shiftKey || event.target.closest?.('[data-picked]'))) return;
-			setSelection(null);
+			clearSelection();
 		};
 		// On the window, so it comes before the handlers that leave the preview or the editor.
 		const onKeyDown = (event) => {
 			if (event.key !== 'Escape' || isKeyboardShortcutComposition(event)) return;
 			event.preventDefault();
 			event.stopPropagation();
-			setSelection(null);
-			// The arrow keys go back to changing lines.
-			if (strip.contains(strip.ownerDocument.activeElement)) strip.ownerDocument.activeElement.blur();
+			clearSelection();
 		};
 		view.addEventListener('pointerdown', onPointerDown, true);
 		view.addEventListener('keydown', onKeyDown, true);
@@ -1222,9 +1247,9 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		const rect = containerRef.current?.getBoundingClientRect?.();
 		if (!editable || !rect || !(rect.width > 0)) return;
 		const move = getMove(kind, index);
-		const bounds = getSyncInsightDragBounds(sourceBlocks, move);
+		const { bounds } = move;
 		if (!(bounds.upper >= bounds.lower)) return;
-		let current = { ...move, base: bounds.base, delta: 0 };
+		let current = { ...move, line, targetKey, base: bounds.base, delta: 0 };
 		let held = fromBody || isPicking(event);
 		draggedRef.current = false;
 		// Shift = fine control (1/4 speed), from wherever the handle is when it is pressed.
@@ -1232,11 +1257,9 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		setDrag(current);
 		startSyncInsightDrag(event, {
 			move: ({ clientX, shiftKey }) => {
-				if (held) {
-					if (Math.abs(clientX - from.clientX) < SYNC_INSIGHT_DRAG_SLOP_PX) return;
-					held = false;
-					from = { clientX, delta: 0, fine: shiftKey };
-				}
+				// This only tells a drag from a click. The move itself counts from where the press began.
+				if (held && Math.abs(clientX - from.clientX) < SYNC_INSIGHT_DRAG_SLOP_PX) return;
+				held = false;
 				draggedRef.current = true;
 				if (shiftKey !== from.fine) from = { clientX, delta: current.delta, fine: shiftKey };
 				const raw = from.delta + (clientX - from.clientX) / rect.width * span * (shiftKey ? 0.25 : 1);
@@ -1252,16 +1275,16 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 	const handle = (key, kind, index, time) => {
 		const hint = kind === 'end' ? T('dragEnd', 'Drag to set where the last syllable ends') : T('dragStart', "Drag to move this syllable's start (Shift = fine)");
 		const move = getMove(kind, index);
-		const bounds = getSyncInsightDragBounds(sourceBlocks, move);
+		const { bounds } = move;
 		const toMs = (sec) => Math.round(sec * 1000);
 		const focused = focusedHandle === key;
-		const highlighted = focused || (kind === 'start' && picked.includes(index)) || (drag && drag.kind === kind && drag.index === index);
+		const highlighted = focused || (kind === 'start' && picked.has(index)) || (drag && drag.kind === kind && drag.index === index);
 		return react.createElement('div', {
 			key,
 			role: 'slider',
 			tabIndex: 0,
 			'data-syllable': kind === 'start' ? index : undefined,
-			'data-picked': kind === 'start' && picked.includes(index) ? '' : undefined,
+			'data-picked': kind === 'start' && picked.has(index) ? '' : undefined,
 			'aria-label': `${blocks[index].text}: ${hint}`,
 			'aria-valuemin': toMs(bounds.base + bounds.lower),
 			'aria-valuemax': toMs(Number.isFinite(bounds.upper) ? bounds.base + bounds.upper : Math.max(time, windowEnd)),
@@ -1282,7 +1305,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 				event.stopPropagation();
 				// The handles cover most of a narrow syllable, so they pick it as well.
 				if (!endedDrag() && isPicking(event)) pickBlock(event, index);
-				else if (picked.includes(index)) focusHandle(event, index);
+				else if (picked.has(index)) focusHandle(event, index);
 			},
 			style: {
 				position: 'absolute',
@@ -1369,7 +1392,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 				const end = block.end ?? block.displayEnd;
 				const name = block.reading ? `“${block.text}” (${block.reading})` : `“${block.text}”`;
 				const label = block.duration === null && block.end === null ? `${name} ${formatSyncInsightSec(block.time)} → ${T('openEndShort', 'no end set')}` : `${name} ${formatSyncInsightSec(block.time)} → ${formatSyncInsightSec(end)} (${formatSyncInsightMs(end - block.time)})`;
-				const isPicked = picked.includes(index);
+				const isPicked = picked.has(index);
 				return react.createElement('button', {
 					key: index,
 					type: 'button',
@@ -1692,6 +1715,7 @@ const renderSyncCreatorTimingPanel = ({ react, i18n, styles: s, lyricsText, view
 						editable: row.active && Boolean(edit?.editable) && row.blocks.length > 0,
 						canSetEnd: row.canSetEnd,
 						targetKey: edit?.targetKey,
+						line: edit?.line,
 						onShiftBlocks: edit?.shiftBlockStarts,
 						onSetEnd: edit?.setLineEnd,
 						fill
