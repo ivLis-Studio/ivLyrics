@@ -3,6 +3,7 @@ import test from "node:test";
 import {
 	SyncCreatorLoopBar, SyncInsightPlayhead, formatSyncLoopTime, useSyncCreatorTimingInsights,
 } from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
+import { readSyncCreatorSource } from "./fixtures/legacy-page-source.mjs";
 
 // Runs the real hook with working effects and hand-driven timers.
 const createHooks = () => {
@@ -81,23 +82,154 @@ const createEditor = (t, { durationMs = 60000 } = {}) => {
 	return editor;
 };
 
-test("turning the loop on after a preview loops the line, not the window playback scrolled to", (t) => {
+// Runs the editor's own wiring of the seek bar, loop controls and timeline on the hook's result.
+const renderEditorTools = (() => {
+	const source = readSyncCreatorSource();
+	// The properties from `start` to the end of the call that holds them.
+	const section = (start, following) => {
+		const from = source.indexOf(start);
+		const to = source.lastIndexOf("})", source.indexOf(following, from));
+		assert.ok(from >= 0 && to > from, start);
+		return source.slice(from, to);
+	};
+	const wiring = `({
+		${section("renderProgressBar: () =>", "renderSyncCreatorLrclibCandidates({")}
+		${section("windowRange:", "showRightRail &&")}
+	})`;
+	const given = {
+		SyncCreatorLoopBar, formatSyncLoopTime, s: {}, lyricsText: "abc", trackDurationMs: 60000,
+		syncInsightText: (i18n, key, fallback) => fallback,
+	};
+	const build = new Function("scope", `with (scope) return ${wiring};`);
+	const collect = (node, matches) => [
+		...(matches(node) ? [node] : []), ...(node?.props?.children || []).flatMap(child => collect(child, matches)),
+	];
+	return (timingInsights) => {
+		const { react } = createHooks();
+		// Values that do not affect the ranges read as undefined.
+		const view = build(new Proxy({ ...given, react, timingInsights }, { has: (target, key) => key in target || !(key in globalThis) }));
+		const bar = view.renderProgressBar();
+		const output = bar.type(bar.props);
+		const [area] = collect(output, node => String(node?.props?.style?.left).endsWith("%"));
+		const [start, width] = [area.props.style.left, area.props.style.width].map(value => parseFloat(value) * 60000 / 100);
+		return {
+			area: { start: Math.round(start), end: Math.round(start + width) },
+			times: collect(view.loopControls, node => node?.type === "span")[0].props.children.join(""),
+			window: view.windowRange,
+			toggle: collect(view.loopControls, node => node?.props?.["aria-pressed"] !== undefined)[0].props.onClick,
+			edges: collect(output, node => node?.props?.role === "slider"),
+			reset: collect(view.loopControls, node => node?.type === "button" && node.props.children.includes("Reset to line"))[0]?.props.onClick,
+		};
+	};
+})();
+const firstLine = { area: { start: 9000, end: 12400 }, times: "0:09.0 – 0:12.4" };
+const secondLine = { area: { start: 15000, end: 20400 }, times: "0:15.0 – 0:20.4" };
+
+test("the timeline follows a preview while the loop area and its times stay on the current line", (t) => {
 	const editor = createEditor(t);
-	const lineLoop = editor.render({ lineIndex: 1 }).loop.range;
-	assert.ok(lineLoop.start < 16000 && lineLoop.end >= 20000);
+	const check = (options, line) => {
+		editor.render(options);
+		const { area, times, window } = renderEditorTools(editor.render(options));
+		assert.deepEqual({ area, times }, line);
+		return window;
+	};
+	assert.deepEqual(check({ lineIndex: 0 }, firstLine), firstLine.area);
+	editor.playAt(100);
+	assert.equal(check({ lineIndex: 0 }, firstLine).start, 0, "during the intro");
+	// The timeline keeps its zoom when it follows the next, longer line.
+	editor.playAt(16000);
+	const next = check({ lineIndex: 1 }, secondLine);
+	assert.equal(next.end - next.start, 3400);
 	editor.playAt(30000);
-	assert.notDeepEqual(editor.render({ lineIndex: 1 }).loop.range, lineLoop, "the preview window follows playback");
-	editor.render({ lineIndex: 1, mode: "idle" }).loop.toggleLoop();
-	const { loop } = editor.render({ lineIndex: 1, mode: "idle" });
-	assert.deepEqual(loop.range, lineLoop);
-	assert.deepEqual(editor.seeks, [lineLoop.start]);
+	const after = check({ lineIndex: 1 }, secondLine);
+	assert.ok(after.start <= 30000 && after.end > 30000);
+	assert.deepEqual(check({ lineIndex: 1, mode: "idle" }, secondLine), after, "stopping leaves the timeline where it is");
 });
 
-test("a window the user set is still what the loop plays", (t) => {
+test("turning the loop on after a preview loops the line, not the window playback scrolled to", (t) => {
 	const editor = createEditor(t);
-	editor.render({ lineIndex: 1, mode: "idle" }).loop.setLoopRange(17000, 18500);
+	editor.render({ lineIndex: 1 });
+	editor.playAt(30000);
 	editor.render({ lineIndex: 1, mode: "idle" }).loop.toggleLoop();
-	assert.deepEqual(editor.render({ lineIndex: 1, mode: "idle" }).loop.range, { start: 17000, end: 18500 });
+	const looping = editor.render({ lineIndex: 1, mode: "idle" });
+	const { area, times, window } = renderEditorTools(looping);
+	assert.deepEqual({ area, times }, secondLine);
+	assert.deepEqual([looping.loop.range, window], [secondLine.area, secondLine.area]);
+	assert.deepEqual(editor.seeks, [15000]);
+});
+
+test("a pending preview scroll cannot replace the marked range when the loop button is clicked", (t) => {
+	const editor = createEditor(t);
+	const render = () => renderEditorTools(editor.render({ lineIndex: 1 }));
+	const shown = render();
+	assert.equal(shown.edges.length, 0);
+	// The timer has queued a new window, but the click reaches the button before the next render.
+	editor.playAt(30000);
+	shown.toggle();
+	const enabled = render();
+	assert.deepEqual([enabled.area, enabled.times, enabled.window], [shown.area, shown.times, shown.area]);
+	assert.deepEqual(editor.seeks, [15000]);
+	enabled.edges[0].props.onKeyDown({ key: "ArrowRight", preventDefault() {}, stopPropagation() {} });
+	const adjusted = render();
+	assert.deepEqual(adjusted.area, { start: 15100, end: 20400 });
+	assert.equal(adjusted.times, "0:15.1 – 0:20.4");
+	editor.playAt(20400);
+	assert.deepEqual(editor.seeks, [15000, 15100]);
+});
+
+test("a preview tick on either side of the click preserves a user-selected loop", (t) => {
+	for (const tickFirst of [true, false]) {
+		const editor = createEditor(t);
+		const render = () => editor.render({ lineIndex: 1 });
+		render().loop.setLoopRange(17000, 18500);
+		const chosen = renderEditorTools(render());
+		if (tickFirst) editor.playAt(18500);
+		chosen.toggle();
+		if (!tickFirst) editor.playAt(18500);
+		const enabled = renderEditorTools(render());
+		assert.deepEqual([enabled.area, enabled.times], [chosen.area, chosen.times]);
+		assert.deepEqual(editor.seeks, [17000]);
+	}
+});
+
+test("turning the loop off stops a final tick from seeking before the timer is removed", (t) => {
+	const editor = createEditor(t);
+	editor.position = 20000;
+	const render = () => renderEditorTools(editor.render({ lineIndex: 1 }));
+	render().toggle();
+	render().toggle();
+	editor.playAt(20400);
+	assert.deepEqual(editor.seeks, []);
+	const off = render();
+	assert.equal(off.edges.length, 0);
+	assert.deepEqual(off.area, secondLine.area);
+});
+
+test("a window the user set after a preview is still what the loop plays", (t) => {
+	const editor = createEditor(t);
+	editor.render({ lineIndex: 1 });
+	editor.playAt(30000);
+	editor.render({ lineIndex: 1, mode: "idle" }).loop.setLoopRange(17000, 18500);
+	const range = { start: 17000, end: 18500 };
+	const chosen = editor.render({ lineIndex: 1, mode: "idle" });
+	assert.deepEqual(renderEditorTools(chosen).area, range);
+	chosen.loop.toggleLoop();
+	assert.deepEqual(editor.render({ lineIndex: 1, mode: "idle" }).loop.range, range);
+	assert.deepEqual(editor.seeks, [17000]);
+});
+
+test("the timeline can be put back on the line after playback moved it, also when the user zoomed it first", (t) => {
+	for (const zoom of [false, true]) {
+		const editor = createEditor(t);
+		editor.render({ lineIndex: 1 });
+		if (zoom) editor.render({ lineIndex: 1 }).loop.setLoopRange(16000, 16800);
+		editor.playAt(30000);
+		const moved = renderEditorTools(editor.render({ lineIndex: 1, mode: "idle" }));
+		assert.equal(moved.window.end - moved.window.start, zoom ? 800 : 5400);
+		moved.reset();
+		const { window, reset } = renderEditorTools(editor.render({ lineIndex: 1, mode: "idle" }));
+		assert.deepEqual([window, reset], [secondLine.area, undefined]);
+	}
 });
 
 test("a loop that reaches the end of the song restarts before the editor rewinds the song", (t) => {

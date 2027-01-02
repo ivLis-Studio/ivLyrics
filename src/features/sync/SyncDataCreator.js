@@ -1728,7 +1728,7 @@ export function createSyncDataCreator({
 					lyricsLines.length > 0 && renderSyncCreatorTimingPanel({
 						react, i18n: I18n, styles: s, lyricsText, view: timingInsights.view,
 						model: timingInsights.model, readingCtx: timingInsights.readingCtx,
-						windowRange: timingInsights.loop.range, durationMs: trackDurationMs, trackUri,
+						windowRange: timingInsights.windowRange, durationMs: trackDurationMs, trackUri,
 						getPlayer: getEditorPlayer, seekTo: timingInsights.seekTo, edit: timingInsights.edit,
 						onSelectPart: selectParallelPart, onSelectLine: timingInsights.selectLine,
 						onWindowChange: timingInsights.loop.setLoopRange, resize: timingPanelResize,
