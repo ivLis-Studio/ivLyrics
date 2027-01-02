@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Lewati lirik Korea tanpa spasi",
-        "desc": "Beberapa server mengirim lirik Korea tanpa spasi antarkata. Lewati lirik tersebut, tunggu server lain hingga 5 detik, lalu coba penyedia berikutnya. Jika tidak ada lirik lain, lirik tidak ditampilkan."
+        "desc": "Beberapa server mengirim lirik Korea tanpa spasi antarkata. Open Lyrics melewatinya dan menunggu server lainnya hingga 5 detik sebelum penyedia berikutnya dicoba. Jika Anda memilih Open Lyrics untuk sebuah lagu, lirik mungkin tidak ditampilkan."
       },
       "lrclibCustomApi": {
         "label": "Alamat API kustom",

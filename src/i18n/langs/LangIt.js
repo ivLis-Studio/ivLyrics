@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Ignora i testi coreani senza spazi",
-        "desc": "Alcuni server inviano testi coreani senza spazi tra le parole. Ignorali, attendi gli altri server fino a 5 secondi, poi prova il fornitore successivo. Se non ci sono altri testi, non ne viene mostrato nessuno."
+        "desc": "Alcuni server inviano testi coreani senza spazi tra le parole. Open Lyrics li ignora e attende gli altri suoi server fino a 5 secondi prima di passare al fornitore successivo. Se scegli Open Lyrics per un brano, potrebbe non essere mostrato alcun testo."
       },
       "lrclibCustomApi": {
         "label": "Endpoint API personalizzato",

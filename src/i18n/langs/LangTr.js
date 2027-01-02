@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Boşluksuz Korece sözleri atla",
-        "desc": "Bazı sunucular Korece sözleri kelimeler arasında boşluk olmadan gönderir. Bu sözleri atla, diğer sunucuları en fazla 5 saniye bekle, ardından sonraki sağlayıcıyı dene. Başka söz yoksa hiçbir söz gösterilmez."
+        "desc": "Bazı sunucular Korece sözleri kelimeler arasında boşluk olmadan gönderir. Open Lyrics bu sözleri atlar ve sonraki sağlayıcıya geçmeden önce diğer sunucularını en fazla 5 saniye bekler. Bir parça için Open Lyrics'i seçerseniz söz gösterilmeyebilir."
       },
       "lrclibCustomApi": {
         "label": "Özel API adresi",

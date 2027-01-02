@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Hoppa över koreanska texter utan mellanslag",
-        "desc": "Vissa servrar skickar koreanska texter utan mellanslag mellan orden. Hoppa över dem, vänta upp till 5 sekunder på andra servrar och prova sedan nästa leverantör. Om det inte finns någon annan text visas ingen."
+        "desc": "Vissa servrar skickar koreanska texter utan mellanslag mellan orden. Open Lyrics hoppar över dem och väntar upp till 5 sekunder på sina andra servrar innan nästa leverantör provas. Om du väljer Open Lyrics för en låt kan det hända att ingen text visas."
       },
       "lrclibCustomApi": {
         "label": "Anpassad API-adress",

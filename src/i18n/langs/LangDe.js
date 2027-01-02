@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Koreanische Songtexte ohne Leerzeichen überspringen",
-        "desc": "Manche Server senden koreanische Songtexte ohne Leerzeichen zwischen den Wörtern. Diese überspringen, bis zu 5 Sekunden auf andere Server warten und dann den nächsten Anbieter versuchen. Gibt es keinen anderen Songtext, wird keiner angezeigt."
+        "desc": "Manche Server senden koreanische Songtexte ohne Leerzeichen zwischen den Wörtern. Open Lyrics überspringt sie und wartet bis zu 5 Sekunden auf seine anderen Server, bevor der nächste Anbieter versucht wird. Wenn du für einen Titel Open Lyrics auswählst, wird möglicherweise kein Songtext angezeigt."
       },
       "lrclibCustomApi": {
         "label": "Benutzerdefinierter API-Endpunkt",

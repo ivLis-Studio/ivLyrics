@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Přeskočit korejské texty bez mezer",
-        "desc": "Některé servery posílají korejské texty bez mezer mezi slovy. Přeskočit je, počkat na ostatní servery až 5 sekund a potom zkusit dalšího poskytovatele. Pokud jiný text neexistuje, žádný se nezobrazí."
+        "desc": "Některé servery posílají korejské texty bez mezer mezi slovy. Open Lyrics je přeskočí a počká až 5 sekund na své ostatní servery, než se zkusí další poskytovatel. Pokud pro skladbu zvolíte Open Lyrics, text se nemusí zobrazit."
       },
       "lrclibCustomApi": {
         "label": "Vlastní koncový bod API",

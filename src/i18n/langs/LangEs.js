@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Omitir letras coreanas sin espacios",
-        "desc": "Algunos servidores envían letras coreanas sin espacios entre las palabras. Omitirlas, esperar hasta 5 segundos a otros servidores y después probar el siguiente proveedor. Si no hay otra letra, no se muestra ninguna."
+        "desc": "Algunos servidores envían letras coreanas sin espacios entre las palabras. Open Lyrics las omite y espera hasta 5 segundos a sus otros servidores antes de pasar al siguiente proveedor. Si eliges Open Lyrics para una canción, es posible que no se muestre ninguna letra."
       },
       "lrclibCustomApi": {
         "label": "Punto de conexión de API personalizado",

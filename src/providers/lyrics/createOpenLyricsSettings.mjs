@@ -25,7 +25,7 @@ export function createOpenLyricsSettings({ React, title, attribution, lyricsText
                             React.createElement('label', { htmlFor: INPUT_ID },
                                 lyricsText('openLyricsSkipUnspacedKorean.label', 'Skip Korean lyrics without spaces')),
                             React.createElement('small', { id: `${INPUT_ID}-desc` },
-                                lyricsText('openLyricsSkipUnspacedKorean.desc', 'Some servers send Korean lyrics with the spaces between words missing. Skip them, wait up to 5 seconds for other servers, then try the next lyrics provider. If none has other lyrics, no lyrics are shown.'))
+                                lyricsText('openLyricsSkipUnspacedKorean.desc', 'Some servers send Korean lyrics without the spaces between words. Open Lyrics skips them and waits up to 5 seconds for its other servers before the next provider is tried. If you choose Open Lyrics for a song, it may show no lyrics.'))
                         ),
                         React.createElement('input', {
                             id: INPUT_ID,

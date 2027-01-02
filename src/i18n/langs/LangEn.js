@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Skip Korean lyrics without spaces",
-        "desc": "Some servers send Korean lyrics with the spaces between words missing. Skip them, wait up to 5 seconds for other servers, then try the next lyrics provider. If none has other lyrics, no lyrics are shown."
+        "desc": "Some servers send Korean lyrics without the spaces between words. Open Lyrics skips them and waits up to 5 seconds for its other servers before the next provider is tried. If you choose Open Lyrics for a song, it may show no lyrics."
       },
       "lrclibCustomApi": {
         "label": "Custom API endpoint",

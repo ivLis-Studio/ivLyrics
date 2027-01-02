@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "Bỏ qua lời tiếng Hàn không có dấu cách",
-        "desc": "Một số máy chủ gửi lời tiếng Hàn thiếu dấu cách giữa các từ. Bỏ qua những lời này, chờ máy chủ khác tối đa 5 giây rồi thử nhà cung cấp tiếp theo. Nếu không có lời nào khác, lời bài hát sẽ không hiển thị."
+        "desc": "Một số máy chủ gửi lời tiếng Hàn thiếu dấu cách giữa các từ. Open Lyrics bỏ qua những lời này và chờ các máy chủ khác tối đa 5 giây trước khi thử nhà cung cấp tiếp theo. Nếu bạn chọn Open Lyrics cho một bài hát, lời có thể không hiển thị."
       },
       "lrclibCustomApi": {
         "label": "Địa chỉ API tùy chỉnh",

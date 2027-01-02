@@ -720,7 +720,7 @@ export default {
       },
       "openLyricsSkipUnspacedKorean": {
         "label": "略過沒有空格的韓語歌詞",
-        "desc": "部分伺服器傳回的韓語歌詞缺少單字之間的空格。略過這些歌詞，最多等待其他伺服器 5 秒，然後嘗試下一個歌詞提供者。如果沒有其他歌詞，則不顯示歌詞。"
+        "desc": "部分伺服器傳回的韓語歌詞缺少單字之間的空格。Open Lyrics 會略過這些歌詞，最多等待其他伺服器 5 秒，然後嘗試下一個歌詞提供者。如果為某首歌曲指定了 Open Lyrics，可能不會顯示歌詞。"
       },
       "lrclibCustomApi": {
         "label": "自訂 API 位址",
