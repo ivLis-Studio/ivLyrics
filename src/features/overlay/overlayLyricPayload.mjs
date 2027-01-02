@@ -7,6 +7,19 @@ function readTimestamp(value) {
 }
 
 export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupplement }) {
+  // The effect and singer chosen for some of a line's characters. The line's
+  // and voice's own "kind" and "speaker" are sent separately.
+  const readRangeStyle = (syllable) => {
+      if (syllable?.inlineStyle !== true) return null;
+      const style = Object.entries({
+          kind: syllable.styleKind,
+          speaker: syllable.styleSpeaker,
+          speakerColor: syllable.styleSpeakerColor,
+          speakerFallback: syllable.styleSpeakerFallback,
+      }).filter(([, value]) => typeof value === 'string' && value);
+      return style.length ? Object.fromEntries(style) : null;
+  };
+
   const mapLyricsForSender = (lyrics, offset, visibility = { pronunciation: true, translation: true }) => {
       const safeOffset = Number(offset);
       const normalizedOffset = Number.isFinite(safeOffset) ? safeOffset : 0;
@@ -29,7 +42,7 @@ export function createOverlayLyricPayload({ findDistinctSupplement, readLineSupp
               const endTime = end === null
                   ? startTime + 1
                   : Math.max(startTime + 1, Math.round(end + normalizedOffset));
-              timed.push({ startTime, endTime, text });
+              timed.push({ startTime, endTime, text, ...readRangeStyle(syllable) });
           }
           return timed.reverse();
       };
