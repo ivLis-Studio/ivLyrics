@@ -344,6 +344,28 @@ test('page departure finishes translation and reversed pronunciation slots throu
 	h.window.ivLyricsOverlayService.destroy();
 });
 
+test('the overlay reads cached timing for completed pronunciation when only translation failed', async () => {
+	const h = load({ globalFallback: true, withKaraoke: true });
+	const { window } = h;
+	window.CONFIG = { visual: { 'synced-pronunciation': true, 'pronunciation-karaoke-fill': true } };
+	window.Translator.callGemini = async ({ wantSmartPhonetic }) => {
+		if (!wantSmartPhonetic) throw new Error('translation unavailable');
+		return { phonetic: ['herro', 'warudo'] };
+	};
+	window.LyricsService.getWordSupplements = async () => ({ entries: { '0:line': ['herro'], '1:line': ['warudo'] } });
+	vm.runInNewContext(bundleInitializer(new URL('../src/lyrics/PronunciationFirst.js', import.meta.url)), {
+		window, CustomEvent: window.CustomEvent, AbortController, localStorage: { getItem: () => null },
+	});
+	window.dispatchEvent({ type: 'ivLyrics:presentation-owner-released', detail: { source: 'ivlyrics-page', trackUri: uri } });
+	await h.runScheduled();
+	const snapshot = h.service.getLyricsSnapshot(uri);
+	assert.equal(snapshot.presentationComplete, false);
+	assert.equal(h.last('overlay')[0].pronText, 'herro');
+	assert.deepEqual(h.last('overlay')[0].pronUnits, [{ startTime: 1000, endTime: 2000, text: 'herro' }]);
+	assert.equal(h.last('helper')[0].pronUnits, undefined);
+	window.ivLyricsOverlayService.destroy();
+});
+
 test('ownerless overlay delivery clears manually emptied supplements even if the source already has text', async () => {
 	const h = load({ globalFallback: true });
 	h.window.LyricsAddonManager.getLyrics = async () => ({ uri, provider: 'lrclib', synced: richLyrics() });

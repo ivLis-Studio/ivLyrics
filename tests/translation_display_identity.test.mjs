@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import { readTranslationRuntimeFixture } from "./fixtures/legacy-page-source.mjs";
+import { bundleInitializer } from "./fixtures/initializer-bundle.mjs";
+import { createOverlayPronunciationTiming } from "../src/features/overlay/overlayPronunciationTiming.mjs";
+import { publishLyricsReady } from "../src/lyrics/lyricsReadyPublisher.mjs";
 import { createPageLyricsPresenter } from "../src/lyrics/pageLyricsPresenter.mjs";
 import { createPageTranslationMemoryCache } from "../src/lyrics/pageMemoryCache.mjs";
 import { createTranslationPresentation } from "../src/lyrics/translationPresentation.mjs";
@@ -278,6 +281,36 @@ test("a new presentation cannot reuse a still-streaming partial as a completed t
   assert.equal(h.presentations.at(-1).detail.presentationComplete, true);
 });
 
+test("a page with pronunciation effects off still lets the overlay use saved timing after translation fails", async () => {
+  const h = harness({ mode1: "gemini_ko", mode2: "gemini_romaji" });
+  const { window, app, lines } = h;
+  lines[0].syllables = [{ ...lines[0] }];
+  app.getCurrentMode = () => 0;
+  app.state.karaoke = lines;
+  app.getGeminiTranslation = async (_state, _lines, mode) =>
+    mode === "gemini_romaji" ? [{ text: "Reading" }] : null;
+  Object.assign(window.CONFIG.visual, {
+    "synced-pronunciation": true, "pronunciation-first": false, "pronunciation-karaoke-fill": false,
+  });
+  window.LyricsService = { getWordSupplements: async () => ({ entries: { "0:line": ["Reading"] } }) };
+  window.CustomEvent = class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } };
+  window.dispatchEvent = () => {};
+  vm.runInNewContext(bundleInitializer(new URL("../src/lyrics/PronunciationFirst.js", import.meta.url)), {
+    window, CustomEvent: window.CustomEvent, AbortController,
+  });
+  app.lyricsSource(app.state, 0);
+  await flush();
+  const detail = publishLyricsReady(h.presentations.at(-1).detail, window);
+  assert.equal(detail.presentationComplete, false);
+  const api = window.ivLyricsPronunciationFirst;
+  assert.equal(api.needsTiming(), false);
+  const overlay = createOverlayPronunciationTiming({ readApi: () => api });
+  const read = () => overlay.apply(detail.trackInfo, detail.lyrics, detail, { pronunciation: true });
+  read();
+  await flush();
+  assert.equal(read()[0].phoneticUnits?.[0].text, "Reading");
+});
+
 test("a completed pronunciation can be reused while an interrupted translation is retried", async () => {
   const h = harness({ mode1: "gemini_romaji", mode2: "gemini_ko" });
   const requests = [];
@@ -285,6 +318,10 @@ test("a completed pronunciation can be reused while an interrupted translation i
     new Promise(resolve => requests.push({ mode, onProgress, resolve }));
 
   h.app.lyricsSource(h.app.state, 1);
+  requests[0].onProgress([{ text: "Partial pronunciation" }]);
+  [...h.timers.values()][0]();
+  h.timers.clear();
+  assert.equal(h.presentations.at(-1).detail.pronunciationComplete, false);
   requests[1].onProgress([{ text: "Partial translation" }]);
   requests[0].resolve([{ text: "Final pronunciation" }]);
   await flush();
@@ -297,6 +334,7 @@ test("a completed pronunciation can be reused while an interrupted translation i
   assert.equal(h.app.state.currentLyrics[0].phoneticText, "Final pronunciation");
   assert.equal(h.app.state.currentLyrics[0].text2 ?? null, null);
   assert.equal(h.presentations.at(-1).detail.presentationComplete, false);
+  assert.equal(h.presentations.at(-1).detail.pronunciationComplete, true);
 
   h.app.lyricsSource(h.app.state, 1);
   assert.deepEqual(requests.map(({ mode }) => mode), ["gemini_romaji", "gemini_ko", "gemini_ko"]);

@@ -1,4 +1,5 @@
 import { createRuntimeEffects } from "../../core/runtimeEffects.mjs";
+import { PRONUNCIATION_UPDATED_EVENT } from "../../lyrics/pronunciationRuntime.mjs";
 import { isLyricsReadySnapshotHandled } from "../../lyrics/lyricsReadyPublisher.mjs";
 import { readLyricPresentationContext } from "../../lyrics/lyricPresentationContext.mjs";
 
@@ -53,10 +54,14 @@ export function createOverlaySenderRuntime({
                 return;
             }
 
+            const generation = this._deliveryGeneration;
             this._connectionRecoveryTimer = setTimeout(() => {
                 if (!this.isRuntimeRequestCurrent(runtimeGeneration) || !this.isConnected) return;
                 this._connectionRecoveryTimer = null;
-                if (!this.hasCurrentLyricsSend()) this.resendWithNewOffset('reconnect');
+                // A lyrics-ready event may already have delivered the latest lyrics.
+                if (this._deliveryGeneration === generation && !this.hasCurrentLyricsSend()) {
+                    this.resendWithNewOffset('reconnect');
+                }
             }, 100);
             this._connectionRecoveryBootstrapTimer = setTimeout(() => {
                 if (!this.isRuntimeRequestCurrent(runtimeGeneration) || !this.isConnected) return;
@@ -166,7 +171,17 @@ export function createOverlaySenderRuntime({
                 this.requestProbe();
             };
 
+            // Pronunciation timing arrived, or synced pronunciation was
+            // switched. Unchanged lyrics are not sent again.
+            const pronunciationListener = () => {
+                if (!this.SENDS_PRONUNCIATION_TIMING || !this._lastTrackInfo || !this._lastLyrics) return;
+                this.sendLyrics(this._lastTrackInfo, this._lastLyrics, false, 'pronunciation-timing',
+                    this._lastPresentationContext);
+            };
+
             try {
+                effects.listen(host, PRONUNCIATION_UPDATED_EVENT, pronunciationListener);
+                effects.listen(host, 'ivLyrics:pronunciation-first-changed', pronunciationListener);
                 effects.listen(host, 'storage', this._storageListener);
                 effects.listen(host, 'ivLyrics:delay-changed', this._delayChangedListener);
                 effects.listen(host, 'ivLyrics:offset-changed', this._offsetChangedListener);

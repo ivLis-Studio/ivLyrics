@@ -125,7 +125,7 @@ export function createPanelLyricsLoader({
                 trackLyricsProviderOverride: override, playbackPreferences,
                 displayMode1: null, displayMode2: null,
                 translationSourceText: null, phoneticLines: null, translationLines: null,
-                presentationComplete: false,
+                presentationComplete: false, pronunciationComplete: false,
             });
             resetTimeline();
             void loadTranslation(trackInfo, displayLyrics, result, loadRevision, lyricsType, karaokeSource, isSourceCurrent);

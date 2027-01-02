@@ -2,6 +2,7 @@ const PRESENTATION_FIELDS = [
     'provider', 'lyricsType', 'karaokeSource', 'playbackPreferences',
     'displayMode1', 'displayMode2', 'detectedLanguage', 'pronunciationNotation',
     'translationTargetLanguage', 'translationStyle', 'translationSourceText', 'presentationComplete',
+    'pronunciationComplete',
 ];
 
 export function readLyricPresentationContext(presentation) {

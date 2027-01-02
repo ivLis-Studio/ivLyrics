@@ -1,5 +1,6 @@
 import { readSettingsPersistence } from "../../core/settingsRuntime.mjs";
 import { trimTrackMetadataLabel } from "../../core/spotifyTrackMetadata.mjs";
+import { readPronunciationFirst } from "../../lyrics/pronunciationRuntime.mjs";
 import { createOverlayLyricsDelivery } from "./overlayLyricsDelivery.mjs";
 import { createOverlayProgress } from "./overlayProgress.mjs";
 import { createOverlayTransport } from "./overlayTransport.mjs";
@@ -26,6 +27,7 @@ export function createOverlaySenders({
     const RECEIPT_RESEND_GAP_MS = 5000;
 
     const resetLyricsDelivery = sender => {
+        sender.releasePronunciationTiming();
         sender.lastSentUri = null;
         sender.lastSentLyrics = null;
         sender.lastSentOffset = null;
@@ -35,6 +37,7 @@ export function createOverlaySenders({
         sender._deliveryKey = null;
         sender._terminalDeliveryFailure = null;
         sender._lastReceiptResendAt = 0;
+        sender._forcedResend = null;
         sender._pendingLyricsSend = null;
         sender._finishLyricsRetryWait?.();
     };
@@ -86,6 +89,7 @@ export function createOverlaySenders({
         _lastLegacyResendAt: 0,
         _lastReceiptResendAt: 0,
         _reqId: 0,
+        _forcedResend: null,
         _pendingLyricsSend: null,
         _finishLyricsRetryWait: null,
         _activeLyricsSend: null,
@@ -121,6 +125,8 @@ export function createOverlaySenders({
         SOURCE_ID: OVERLAY_SOURCE_ID,
         // The trim option and translated titles apply only to the overlay.
         USES_DISPLAY_METADATA: true,
+        // The overlay can light up pronunciation along the singing.
+        SENDS_PRONUNCIATION_TIMING: true,
         // Receivers that read the raw position need an anchor every tick.
         CONTINUOUS_PROGRESS: false,
 
@@ -205,6 +211,7 @@ export function createOverlaySenders({
         set isConnected(value) {
             const wasConnected = this._isConnected;
             this._isConnected = value;
+            if (!value && wasConnected) this.releasePronunciationTiming();
             this.syncProgressConnection();
             // Repeated failed probes keep the state; announce only changes.
             if (value === wasConnected) return;
@@ -239,6 +246,7 @@ export function createOverlaySenders({
         ...createOverlayTransport({ maxProbeFailures: MAX_OVERLAY_PROBE_STEPS }),
         ...createOverlayLyricsDelivery({
             playback, getSpicetify, resolveSpotifyImageUrl, debug, lyricPresentation, mapLyricsForSender,
+            readPronunciationApi: () => readPronunciationFirst(host),
             scheduleSenderBootstrap, isPresentationCurrent,
         }),
         ...createOverlayProgress({
@@ -290,6 +298,7 @@ export function createOverlaySenders({
         PROBE_ENDPOINT: { value: '/lyrics/health' },
         SOURCE_ID: { value: null },
         USES_DISPLAY_METADATA: { value: false },
+        SENDS_PRONUNCIATION_TIMING: { value: false },
         // Helper clients read the raw position, so every 250 ms anchor counts.
         CONTINUOUS_PROGRESS: { value: true },
         port: {

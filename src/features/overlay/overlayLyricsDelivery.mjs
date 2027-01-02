@@ -1,4 +1,5 @@
 import { isPlaybackLyricsTargetCurrent } from "../../core/playbackPositionService.mjs";
+import { createOverlayPronunciationTiming } from "./overlayPronunciationTiming.mjs";
 import { getLyricSupplementRetention, getLyricSupplementVisibility } from "../../lyrics/lyricSupplementPresentation.mjs";
 
 const LYRICS_SEND_RETRY_DELAYS = [250, 750];
@@ -21,8 +22,9 @@ function waitBeforeRetry(sender, delay) {
 
 export function createOverlayLyricsDelivery({
     playback, getSpicetify, resolveSpotifyImageUrl, debug, lyricPresentation, mapLyricsForSender,
-    scheduleSenderBootstrap, isPresentationCurrent,
+    scheduleSenderBootstrap, isPresentationCurrent, readPronunciationApi = () => null,
 }) {
+    const pronunciationTiming = createOverlayPronunciationTiming({ readApi: readPronunciationApi });
     const { getPresentationKey, preserveAuxiliaryLyrics } = lyricPresentation;
 
     function canSendPresentation(lyrics, context) {
@@ -63,12 +65,21 @@ export function createOverlayLyricsDelivery({
         // Missing fields describe an incomplete update; only explicit mode
         // values such as 'none' change what the user wants to display.
         const updates = Object.fromEntries(Object.entries(context).filter(([, value]) => value != null));
+        // Real word timing (e.g. local LRC) has no named source and says so with null.
+        // A missing source is unknown, so lyrics marked as estimated stay marked.
+        if (context.lyricsType != null && context.karaokeSource === null) updates.karaokeSource = null;
+        if (context.presentationComplete === false) updates.pronunciationComplete = context.pronunciationComplete === true;
         return Object.keys(previous).some(key => !(key in updates))
             ? { ...previous, ...updates }
             : context;
     };
 
     return {
+        releasePronunciationTiming() {
+            // The helper inherits these methods but does not own the timing client.
+            if (this.SENDS_PRONUNCIATION_TIMING) pronunciationTiming.release();
+        },
+
         hasCurrentLyricsSend() {
             return this._activeLyricsSend?.generation === this._deliveryGeneration
                 || this._pendingLyricsSend?.generation === this._deliveryGeneration;
@@ -272,6 +283,8 @@ export function createOverlayLyricsDelivery({
             // connects (handleConnectionRecovery resends them).
             if (!this.isConnected) return;
 
+            // The latest refresh must honor a resend even if it overtakes this offset read.
+            if (forceResend) this._forcedResend = { uri: trackInfo.uri, reason: sendReason };
             const offset = await this.getSyncOffset(trackInfo.uri);
 
             if (currentReqId !== this._reqId || !this.isRuntimeRequestCurrent(runtimeGeneration, port) || !this.isConnected) {
@@ -287,12 +300,24 @@ export function createOverlayLyricsDelivery({
 
             const isDjNarration = trackInfo.isDjNarration === true;
             const track = buildTrackMetadata(this, trackInfo, isDjNarration);
-            const mappedLines = mapLyricsForSender(lyricsToSend, offset, supplementVisibility);
+            const timedLines = this.SENDS_PRONUNCIATION_TIMING
+                ? pronunciationTiming.apply(trackInfo, lyricsToSend, effectivePresentationContext, supplementVisibility)
+                : lyricsToSend;
+            // Only the display copy carries authorized timing. Providers can also supply phoneticUnits.
+            const mappedLines = mapLyricsForSender(timedLines, offset, {
+                ...supplementVisibility, pronunciationTiming: timedLines !== lyricsToSend,
+            });
             const isSynced = lyricsToSend.some(l => l.startTime !== undefined && l.startTime !== null);
             const lyricsHash = JSON.stringify([mappedLines, isSynced]);
             const deliveryKey = JSON.stringify([trackInfo.uri, offset, track, isDjNarration]) + "\n" + lyricsHash;
 
-            if (!forceResend &&
+            const forced = this._forcedResend;
+            this._forcedResend = null;
+            const resendUnchanged = forced && forced.uri === trackInfo.uri;
+            // A slot update for another song must not restart exhausted retries.
+            if (!resendUnchanged && sendReason === 'pronunciation-timing'
+                && this._terminalDeliveryFailure?.key === deliveryKey) return;
+            if (!resendUnchanged &&
                 this.lastSentUri === trackInfo.uri &&
                 this.lastSentLyrics === lyricsHash &&
                 this.lastSentOffset === offset &&
@@ -300,7 +325,9 @@ export function createOverlayLyricsDelivery({
                 return;
             }
 
-            const isReconnectCycle = sendReason === 'reconnect';
+            // Superseding a reconnect must not grant the same payload another retry cycle.
+            const isReconnectCycle = sendReason === 'reconnect'
+                || (resendUnchanged && forced.reason === 'reconnect' && this._deliveryKey === deliveryKey);
             let deliveryGeneration = this._deliveryGeneration;
             if (!isReconnectCycle || this._deliveryKey !== deliveryKey) {
                 deliveryGeneration = ++this._deliveryGeneration;

@@ -147,6 +147,7 @@ export function createFullLyricsRequest({
                 translationTargetLanguage,
                 translationStyle,
                 translationSourceText: overlayTranslationSourceText,
+                pronunciationComplete: false,
                 presentationComplete: false
             };
 
@@ -205,6 +206,7 @@ export function createFullLyricsRequest({
                 : 'translation-pending';
             const finalPresentationContext = {
                 ...overlayPresentationContext,
+                pronunciationComplete: successfulSlots.some(slot => slot.targetField === 'phonetic'),
                 presentationComplete
             };
 
