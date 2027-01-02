@@ -718,9 +718,9 @@ export default {
         "label": "Prioritize character, word, line, then plain lyrics",
         "desc": "Try character-synced lyrics across all providers first, then word-synced, line-synced, and plain lyrics. The configured provider order is preserved within each type."
       },
-      "openLyricsKoreanSpacing": {
-        "label": "Prefer Korean lyrics with spaces",
-        "desc": "If the spaces between Korean words are missing, wait up to 5 seconds for lyrics from another server. Those lyrics may appear a little later."
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Skip Korean lyrics without spaces",
+        "desc": "Some servers send Korean lyrics with the spaces between words missing. Skip them, wait up to 5 seconds for other servers, then try the next lyrics provider. If none has other lyrics, no lyrics are shown."
       },
       "lrclibCustomApi": {
         "label": "Custom API endpoint",

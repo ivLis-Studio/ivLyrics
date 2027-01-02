@@ -718,9 +718,9 @@ export default {
         "label": "Priorizar caractere, palavra, linha e depois texto simples",
         "desc": "Tentar primeiro, em todos os provedores, letras sincronizadas por caractere, depois por palavra, por linha e por fim letras simples. A ordem configurada dos provedores é mantida em cada tipo."
       },
-      "openLyricsKoreanSpacing": {
-        "label": "Preferir letras coreanas com espaços",
-        "desc": "Se faltarem os espaços entre as palavras coreanas, aguardar até 5 segundos pela letra de outro servidor. Essas letras podem aparecer um pouco mais tarde."
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Ignorar letras coreanas sem espaços",
+        "desc": "Alguns servidores enviam letras coreanas sem espaços entre as palavras. Ignorá-las, aguardar outros servidores por até 5 segundos e depois tentar o próximo provedor. Se não houver outra letra, nenhuma será exibida."
       },
       "lrclibCustomApi": {
         "label": "Endereço de API personalizado",

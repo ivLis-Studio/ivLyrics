@@ -54,9 +54,9 @@ export default function initializeOpenLyricsLyricsAddon() {
 
     const CACHE_VERSION = 'open-lyrics-v4';
     // The manager reloads the lyrics when a setting that starts with "enable_" changes.
-    const KOREAN_SPACING_SETTING = 'enable_korean_spacing';
-    const prefersKoreanSpacing = () => readLyricsAddonManager(window)
-        ?.getAddonSetting?.('open-lyrics', KOREAN_SPACING_SETTING, true) !== false;
+    const SKIP_UNSPACED_SETTING = 'enable_skip_unspaced_korean';
+    const skipsUnspacedKorean = () => readLyricsAddonManager(window)
+        ?.getAddonSetting?.('open-lyrics', SKIP_UNSPACED_SETTING, true) !== false;
     const REQUEST_TIMEOUT_MS = 25000;
     const PROVIDER_TIMEOUT_MS = 30000;
     const ADDON_INFO = {
@@ -66,7 +66,7 @@ export default function initializeOpenLyricsLyricsAddon() {
         version: '1.1.0',
         // Lyrics stored with the setting off may lack their spaces.
         get cacheVersion() {
-            return prefersKoreanSpacing() ? CACHE_VERSION : `${CACHE_VERSION}:spacing=0`;
+            return skipsUnspacedKorean() ? CACHE_VERSION : `${CACHE_VERSION}:unspaced=1`;
         },
         description: {
             "ko": "GitHub의 여러 공개 가사 서버에 연결합니다.",
@@ -112,7 +112,7 @@ export default function initializeOpenLyricsLyricsAddon() {
     const { fetchBestLyrics } = createOpenLyricsFetch({
         endpoints: ENDPOINTS, request: (...args) => fetch(...args), timeoutMs: REQUEST_TIMEOUT_MS, parsePayload,
         readSyncDataService: () => getRuntimeService("SyncDataService", window),
-        prefersKoreanSpacing,
+        skipsUnspacedKorean,
     });
 
     const OpenLyricsAddon = {
@@ -129,9 +129,9 @@ export default function initializeOpenLyricsLyricsAddon() {
                 title: ADDON_INFO.name,
                 attribution: ATTRIBUTION,
                 lyricsText,
-                readKoreanSpacing: prefersKoreanSpacing,
-                writeKoreanSpacing: enabled => readLyricsAddonManager(window)
-                    ?.setAddonSetting?.(ADDON_INFO.id, KOREAN_SPACING_SETTING, enabled)
+                readSkipUnspaced: skipsUnspacedKorean,
+                writeSkipUnspaced: enabled => readLyricsAddonManager(window)
+                    ?.setAddonSetting?.(ADDON_INFO.id, SKIP_UNSPACED_SETTING, enabled)
             });
         },
 

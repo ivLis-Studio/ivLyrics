@@ -26,16 +26,16 @@ export function selectBestLyricsPayloadCandidate(candidates) {
 }
 
 // One service drops every space between Hangul words, and its word list cannot
-// restore them: a single word may be split into several syllables. Short lines
-// are ignored, since they are often written without a space.
-const MIN_HANGUL_IN_SPACED_LINE = 8;
+// restore them: a single word may be split into several syllables. Spaces next
+// to other scripts are kept, so only those between Hangul tell. A few words
+// without any are normal; a stretch this long is not.
+const LONG_HANGUL_STRETCH = /\p{Script=Hangul}{8}/u;
+const SPACED_HANGUL = /\p{Script=Hangul}[,.!?~]*\s+\p{Script=Hangul}/u;
 
 export function hasLostKoreanSpacing(parsed) {
     const rows = parsed?.karaoke || parsed?.synced || parsed?.unsynced || [];
-    const longLines = rows.map(row => String(row?.text || '').trim())
-        .filter(text => (text.match(/\p{Script=Hangul}/gu) || []).length >= MIN_HANGUL_IN_SPACED_LINE);
-    const unspaced = longLines.filter(text => !/\s/u.test(text));
-    return unspaced.length * 2 > longLines.length;
+    const texts = rows.map(row => String(row?.text || ''));
+    return texts.some(text => LONG_HANGUL_STRETCH.test(text)) && !texts.some(text => SPACED_HANGUL.test(text));
 }
 
 // Both JSON APIs use absolute milliseconds. Missing values must not become

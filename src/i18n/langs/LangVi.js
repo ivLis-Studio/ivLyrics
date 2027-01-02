@@ -718,9 +718,9 @@ export default {
         "label": "Ưu tiên ký tự, từ, dòng, rồi lời thường",
         "desc": "Thử lời đồng bộ theo ký tự từ tất cả nhà cung cấp trước, sau đó theo từ, theo dòng và cuối cùng là lời thường. Thứ tự nhà cung cấp đã đặt được giữ nguyên trong từng loại."
       },
-      "openLyricsKoreanSpacing": {
-        "label": "Ưu tiên lời tiếng Hàn có dấu cách",
-        "desc": "Nếu thiếu dấu cách giữa các từ tiếng Hàn, chờ tối đa 5 giây để lấy lời từ máy chủ khác. Những lời này có thể hiển thị chậm hơn một chút."
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Bỏ qua lời tiếng Hàn không có dấu cách",
+        "desc": "Một số máy chủ gửi lời tiếng Hàn thiếu dấu cách giữa các từ. Bỏ qua những lời này, chờ máy chủ khác tối đa 5 giây rồi thử nhà cung cấp tiếp theo. Nếu không có lời nào khác, lời bài hát sẽ không hiển thị."
       },
       "lrclibCustomApi": {
         "label": "Địa chỉ API tùy chỉnh",

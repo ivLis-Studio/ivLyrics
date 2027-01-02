@@ -83,7 +83,7 @@ const unspacedBody = { primary: { syncLevel: 'line', timed: [
 ] } };
 const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 
-test('Korean lyrics without spaces wait for a service that kept them', async () => {
+test('Korean lyrics without spaces are skipped for a service that kept them', async () => {
     const h = raceHarness(), result = h.addon.getLyrics(track);
     await h.started;
     h.pending.get(0)(unspacedBody);
@@ -95,14 +95,15 @@ test('Korean lyrics without spaces wait for a service that kept them', async () 
     assert.equal(loaded.synced[0].text, '문이 열려 서로의 존재를 느껴');
 });
 
-test('Korean lyrics without spaces are used when no service has better ones', async () => {
+test('Korean lyrics without spaces leave the song to the next provider when no service has others', async () => {
     const primaryFails = async (url, options) => {
         const service = endpoints.findIndex(endpoint => String(url).startsWith(endpoint + '?'));
         return service === 0 ? Response.json(unspacedBody) : Response.json(null, { status: 404 });
     };
     const loaded = await load(primaryFails).addon.getLyrics(track);
-    assert.equal(loaded.openLyrics.upstream, 'server-a');
-    assert.equal(loaded.synced[0].text, '문이열려서로의존재를느껴');
+    assert.equal(loaded.synced, null);
+    assert.equal(loaded.error, 'No lyrics');
+    assert.equal(loaded.notFound, true);
 });
 
 test('Korean lyrics without spaces stop waiting for slow services after five seconds', async () => {
@@ -120,7 +121,9 @@ test('Korean lyrics without spaces stop waiting for slow services after five sec
     await h.started;
     h.pending.get(0)(unspacedBody);
     (await waiting)();
-    assert.equal((await result).openLyrics.upstream, 'server-a');
+    const loaded = await result;
+    assert.equal(loaded.error, 'No lyrics');
+    assert.equal(loaded.notFound, false, 'a service that was cut off may have lyrics');
 });
 
 function settingsManager() {
@@ -132,9 +135,21 @@ function settingsManager() {
     };
 }
 
+test('mostly English lyrics with one Korean line without spaces are skipped too', async () => {
+    const h = raceHarness(), result = h.addon.getLyrics(track);
+    await h.started;
+    h.pending.get(0)({ primary: { syncLevel: 'line', timed: [
+        { text: 'One look give them', start: 1000, end: 2000 },
+        { text: '사건은다가와 Ah, oh, ay', start: 2000, end: 3000 },
+        { text: '문이열려서로의존재를느껴', start: 3000, end: 4000 },
+    ] } });
+    h.pending.get(1)(lineBody('문이 열려 서로의 존재를 느껴'));
+    assert.equal((await result).openLyrics.upstream, 'server-b');
+});
+
 test('the first Korean lyrics are used when the spacing setting is off', async () => {
     const manager = settingsManager();
-    manager.setAddonSetting('open-lyrics', 'enable_korean_spacing', false);
+    manager.setAddonSetting('open-lyrics', 'enable_skip_unspaced_korean', false);
     const h = raceHarness(undefined, manager), result = h.addon.getLyrics(track);
     await h.started;
     h.pending.get(0)(unspacedBody);
@@ -149,7 +164,7 @@ test('the spacing setting is on by default and lyrics are cached separately for 
     const initialVersion = addon.cacheVersion;
     assert.equal(readCheckbox().props.checked, true);
     readCheckbox().props.onChange({ target: { checked: false } });
-    assert.deepEqual([...manager.stored], [['open-lyrics:enable_korean_spacing', false]]);
+    assert.deepEqual([...manager.stored], [['open-lyrics:enable_skip_unspaced_korean', false]]);
     assert.equal(readCheckbox().props.checked, false);
     assert.notEqual(addon.cacheVersion, initialVersion);
     assert.equal((await addon.getLyrics(track)).cacheVersion, addon.cacheVersion);

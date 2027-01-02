@@ -718,9 +718,9 @@ export default {
         "label": "Utamakan aksara, perkataan, baris, kemudian lirik biasa",
         "desc": "Cuba lirik disegerakkan mengikut aksara daripada semua penyedia dahulu, kemudian mengikut perkataan, baris dan akhirnya lirik biasa. Susunan penyedia yang ditetapkan dikekalkan dalam setiap jenis."
       },
-      "openLyricsKoreanSpacing": {
-        "label": "Utamakan lirik Korea yang mempunyai ruang",
-        "desc": "Jika ruang antara perkataan Korea tiada, tunggu sehingga 5 saat untuk lirik daripada pelayan lain. Lirik tersebut mungkin muncul lewat sedikit."
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Langkau lirik Korea tanpa ruang",
+        "desc": "Sesetengah pelayan menghantar lirik Korea tanpa ruang antara perkataan. Langkau lirik itu, tunggu pelayan lain sehingga 5 saat, kemudian cuba penyedia seterusnya. Jika tiada lirik lain, lirik tidak dipaparkan."
       },
       "lrclibCustomApi": {
         "label": "Alamat API tersuai",

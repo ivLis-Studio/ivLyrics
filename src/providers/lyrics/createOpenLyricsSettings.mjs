@@ -1,14 +1,14 @@
 import { renderLyricsAttributionSettings } from "./renderLyricsAttributionSettings.mjs";
 
-const SPACING_INPUT_ID = 'ivlyrics-open-lyrics-korean-spacing';
+const INPUT_ID = 'ivlyrics-open-lyrics-skip-unspaced-korean';
 
-export function createOpenLyricsSettings({ React, title, attribution, lyricsText, readKoreanSpacing, writeKoreanSpacing }) {
+export function createOpenLyricsSettings({ React, title, attribution, lyricsText, readSkipUnspaced, writeSkipUnspaced }) {
     return function OpenLyricsSettings() {
-        const [koreanSpacing, setKoreanSpacing] = React.useState(readKoreanSpacing);
+        const [skipUnspaced, setSkipUnspaced] = React.useState(readSkipUnspaced);
         const handleChange = event => {
             const enabled = Boolean(event.target.checked);
-            setKoreanSpacing(enabled);
-            writeKoreanSpacing(enabled);
+            setSkipUnspaced(enabled);
+            writeSkipUnspaced(enabled);
         };
         return React.createElement(React.Fragment, null,
             renderLyricsAttributionSettings(React, {
@@ -22,16 +22,16 @@ export function createOpenLyricsSettings({ React, title, attribution, lyricsText
                         style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }
                     },
                         React.createElement('div', { style: { flex: '1 1 auto' } },
-                            React.createElement('label', { htmlFor: SPACING_INPUT_ID },
-                                lyricsText('openLyricsKoreanSpacing.label', 'Prefer Korean lyrics with spaces')),
-                            React.createElement('small', { id: `${SPACING_INPUT_ID}-desc` },
-                                lyricsText('openLyricsKoreanSpacing.desc', 'If the spaces between Korean words are missing, wait up to 5 seconds for lyrics from another server. Those lyrics may appear a little later.'))
+                            React.createElement('label', { htmlFor: INPUT_ID },
+                                lyricsText('openLyricsSkipUnspacedKorean.label', 'Skip Korean lyrics without spaces')),
+                            React.createElement('small', { id: `${INPUT_ID}-desc` },
+                                lyricsText('openLyricsSkipUnspacedKorean.desc', 'Some servers send Korean lyrics with the spaces between words missing. Skip them, wait up to 5 seconds for other servers, then try the next lyrics provider. If none has other lyrics, no lyrics are shown.'))
                         ),
                         React.createElement('input', {
-                            id: SPACING_INPUT_ID,
+                            id: INPUT_ID,
                             type: 'checkbox',
-                            checked: koreanSpacing,
-                            'aria-describedby': `${SPACING_INPUT_ID}-desc`,
+                            checked: skipUnspaced,
+                            'aria-describedby': `${INPUT_ID}-desc`,
                             onChange: handleChange
                         })
                     )

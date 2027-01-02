@@ -718,9 +718,9 @@ export default {
         "label": "Upřednostnit znaky, slova, řádky a potom prostý text",
         "desc": "Nejprve vyzkoušet u všech poskytovatelů texty synchronizované po znacích, potom po slovech, po řádcích a nakonec prosté texty. V rámci každého typu se zachová nastavené pořadí poskytovatelů."
       },
-      "openLyricsKoreanSpacing": {
-        "label": "Upřednostnit korejské texty s mezerami",
-        "desc": "Pokud mezi korejskými slovy chybí mezery, počkat až 5 sekund na text z jiného serveru. Takové texty se mohou zobrazit o něco později."
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Přeskočit korejské texty bez mezer",
+        "desc": "Některé servery posílají korejské texty bez mezer mezi slovy. Přeskočit je, počkat na ostatní servery až 5 sekund a potom zkusit dalšího poskytovatele. Pokud jiný text neexistuje, žádný se nezobrazí."
       },
       "lrclibCustomApi": {
         "label": "Vlastní koncový bod API",
