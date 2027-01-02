@@ -858,8 +858,8 @@ function useSyncCreatorTimingInsights({
 	const resetOnEnable = !loopEnabled && manualLoop?.followed && Boolean(autoRange);
 	const loopRange = resetOnEnable ? autoRange : windowRange;
 	const loopActive = loopEnabled && Boolean(loopRange) && mode !== 'record';
-	const rangeRef = useRef(windowRange);
-	rangeRef.current = windowRange;
+	const rangesRef = useRef(null);
+	rangesRef.current = { loopRange, windowRange, loopEnabled };
 	const lastFollowedLineRef = useRef(loopLineIndex);
 	useEffect(() => {
 		if (mode !== 'preview' || loopEnabled) {
@@ -878,15 +878,16 @@ function useSyncCreatorTimingInsights({
 			const leadIn = Math.min(SYNC_LOOP_PREROLL_MS, currentSpan * 0.2);
 			const targetStart = Math.max(0, Math.min(Number.isFinite(limit) ? Math.max(0, limit - currentSpan) : Infinity, anchorMs - leadIn));
 			const nextRange = { start: Math.round(targetStart), end: Math.round(Math.min(limit, targetStart + currentSpan)) };
-			rangeRef.current = nextRange;
+			rangesRef.current.windowRange = nextRange;
 			return { lineIndex: loopLineIndex, trackUri, range: nextRange, followed: true };
 		});
 	}, [mode, loopEnabled, loopLineIndex, model, autoRange, durationMs, trackUri]);
 	useEffect(() => {
 		if (mode !== 'preview' || loopEnabled) return undefined;
 		const timer = setInterval(() => {
+			if (rangesRef.current.loopEnabled) return;
 			const player = getPlayer();
-			const range = rangeRef.current;
+			const range = rangesRef.current.windowRange;
 			if (!player || !range || player.isPlaying?.() === false) return;
 			const position = readSyncCreatorPosition(player.getProgress?.());
 			if (position === null) return;
@@ -899,7 +900,7 @@ function useSyncCreatorTimingInsights({
 				const nextStart = Math.max(0, Math.min(maxStart, position - leadIn));
 				const nextRange = { start: Math.round(nextStart), end: Math.round(Math.min(limit, nextStart + span)) };
 				if (nextRange.start === range.start && nextRange.end === range.end) return;
-				rangeRef.current = nextRange;
+				rangesRef.current.windowRange = nextRange;
 				setManualLoop({ lineIndex: loopLineIndex, trackUri, range: nextRange, followed: true });
 			}
 		}, 100);
@@ -913,8 +914,9 @@ function useSyncCreatorTimingInsights({
 	useEffect(() => {
 		if (!loopActive) return undefined;
 		const timer = setInterval(() => {
+			if (!rangesRef.current.loopEnabled) return;
 			const player = getPlayer();
-			const range = rangeRef.current;
+			const range = rangesRef.current.loopRange;
 			if (!player || !range || player.isPlaying?.() === false) return;
 			if (performance.now() - lastSeekAtRef.current < SYNC_LOOP_SEEK_COOLDOWN_MS) return;
 			const position = readSyncCreatorPosition(player.getProgress?.());
@@ -927,27 +929,31 @@ function useSyncCreatorTimingInsights({
 	}, [loopActive, getPlayer, seekPlayer, durationMs]);
 	const toggleLoop = useCallback(() => {
 		const next = !loopEnabled;
-		const range = resetOnEnable ? autoRange : rangeRef.current;
+		const range = rangesRef.current.loopRange;
 		if (next && !range) return;
-		if (resetOnEnable) {
-			rangeRef.current = autoRange;
-			setManualLoop(null);
+		// Stop the previous timer's work before React runs its cleanup.
+		rangesRef.current.loopEnabled = next;
+		if (next) {
+			// Discard any preview scroll queued since the last render.
+			const selection = resetOnEnable ? null : manualLoop;
+			setManualLoop((pending) => pending?.followed ? selection : pending);
 		}
 		setLoopEnabled(next);
 		const player = getPlayer();
 		const position = readSyncCreatorPosition(player?.getProgress?.());
 		if (next && range && mode !== 'record' && position !== null && (position < range.start || position >= range.end)) seekPlayer(player, range.start);
-	}, [loopEnabled, resetOnEnable, autoRange, getPlayer, mode, seekPlayer]);
+	}, [loopEnabled, resetOnEnable, manualLoop, getPlayer, mode, seekPlayer]);
 	const setLoopRange = useCallback((startMs, endMs) => {
 		const limit = Number(durationMs) > 0 ? Number(durationMs) : Infinity;
 		const start = Math.max(0, Math.min(limit - SYNC_LOOP_MIN_MS, Math.round(startMs)));
 		const end = Math.min(limit, Math.max(start + SYNC_LOOP_MIN_MS, Math.round(endMs)));
 		const range = { start, end };
-		rangeRef.current = range;
+		rangesRef.current.windowRange = range;
+		rangesRef.current.loopRange = range;
 		setManualLoop({ lineIndex: loopLineIndex, trackUri, range });
 	}, [durationMs, loopLineIndex, trackUri]);
 	const changeLoopEdge = useCallback((edge, ms) => {
-		const base = rangeRef.current;
+		const base = rangesRef.current.loopRange;
 		if (!base) return;
 		if (edge === 'start') setLoopRange(Math.min(ms, base.end - SYNC_LOOP_MIN_MS), base.end);
 		else setLoopRange(base.start, Math.max(ms, base.start + SYNC_LOOP_MIN_MS));

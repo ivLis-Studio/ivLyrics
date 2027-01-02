@@ -109,12 +109,15 @@ const renderEditorTools = (() => {
 		// Values that do not affect the ranges read as undefined.
 		const view = build(new Proxy({ ...given, react, timingInsights }, { has: (target, key) => key in target || !(key in globalThis) }));
 		const bar = view.renderProgressBar();
-		const [area] = collect(bar.type(bar.props), node => String(node?.props?.style?.left).endsWith("%"));
+		const output = bar.type(bar.props);
+		const [area] = collect(output, node => String(node?.props?.style?.left).endsWith("%"));
 		const [start, width] = [area.props.style.left, area.props.style.width].map(value => parseFloat(value) * 60000 / 100);
 		return {
 			area: { start: Math.round(start), end: Math.round(start + width) },
 			times: collect(view.loopControls, node => node?.type === "span")[0].props.children.join(""),
 			window: view.windowRange,
+			toggle: collect(view.loopControls, node => node?.props?.["aria-pressed"] !== undefined)[0].props.onClick,
+			edges: collect(output, node => node?.props?.role === "slider"),
 			reset: collect(view.loopControls, node => node?.type === "button" && node.props.children.includes("Reset to line"))[0]?.props.onClick,
 		};
 	};
@@ -153,6 +156,53 @@ test("turning the loop on after a preview loops the line, not the window playbac
 	assert.deepEqual({ area, times }, secondLine);
 	assert.deepEqual([looping.loop.range, window], [secondLine.area, secondLine.area]);
 	assert.deepEqual(editor.seeks, [15000]);
+});
+
+test("a pending preview scroll cannot replace the marked range when the loop button is clicked", (t) => {
+	const editor = createEditor(t);
+	const render = () => renderEditorTools(editor.render({ lineIndex: 1 }));
+	const shown = render();
+	assert.equal(shown.edges.length, 0);
+	// The timer has queued a new window, but the click reaches the button before the next render.
+	editor.playAt(30000);
+	shown.toggle();
+	const enabled = render();
+	assert.deepEqual([enabled.area, enabled.times, enabled.window], [shown.area, shown.times, shown.area]);
+	assert.deepEqual(editor.seeks, [15000]);
+	enabled.edges[0].props.onKeyDown({ key: "ArrowRight", preventDefault() {}, stopPropagation() {} });
+	const adjusted = render();
+	assert.deepEqual(adjusted.area, { start: 15100, end: 20400 });
+	assert.equal(adjusted.times, "0:15.1 – 0:20.4");
+	editor.playAt(20400);
+	assert.deepEqual(editor.seeks, [15000, 15100]);
+});
+
+test("a preview tick on either side of the click preserves a user-selected loop", (t) => {
+	for (const tickFirst of [true, false]) {
+		const editor = createEditor(t);
+		const render = () => editor.render({ lineIndex: 1 });
+		render().loop.setLoopRange(17000, 18500);
+		const chosen = renderEditorTools(render());
+		if (tickFirst) editor.playAt(18500);
+		chosen.toggle();
+		if (!tickFirst) editor.playAt(18500);
+		const enabled = renderEditorTools(render());
+		assert.deepEqual([enabled.area, enabled.times], [chosen.area, chosen.times]);
+		assert.deepEqual(editor.seeks, [17000]);
+	}
+});
+
+test("turning the loop off stops a final tick from seeking before the timer is removed", (t) => {
+	const editor = createEditor(t);
+	editor.position = 20000;
+	const render = () => renderEditorTools(editor.render({ lineIndex: 1 }));
+	render().toggle();
+	render().toggle();
+	editor.playAt(20400);
+	assert.deepEqual(editor.seeks, []);
+	const off = render();
+	assert.equal(off.edges.length, 0);
+	assert.deepEqual(off.area, secondLine.area);
 });
 
 test("a window the user set after a preview is still what the loop plays", (t) => {
