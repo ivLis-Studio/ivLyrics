@@ -4,7 +4,7 @@ import {
 } from './timingGranularity.mjs';
 import {
 	areSyncCreatorParallelRangesEqual, getSyncCreatorConcurrentParallelParts, getSyncCreatorInheritedLastCharEnd,
-	getSyncCreatorPartEnd, hasOrderedSyncCreatorTimes, preserveSyncCreatorParallelTimingRuns,
+	getSyncCreatorPartEnd, hasOrderedSyncCreatorTimes, hasReusableSyncCreatorParallelChars, preserveSyncCreatorParallelTimingRuns,
 } from './parallelTiming.mjs';
 import { repairSyncCreatorLineCharsFromParallel, SYNC_CREATOR_MAX_PART_ID_LENGTH } from './timingValidation.mjs';
 import { SYNC_CREATOR_DEFAULT_KIND, SYNC_CREATOR_DEFAULT_SPEAKER } from './syncCreatorVocalStyles.mjs';
@@ -304,7 +304,9 @@ export function joinRemovedSyncCreatorSplits(syncData, manualParallelSplitDrafts
 		if (!(line?.parallel?.parts?.length > 1)) return false;
 		const splitPoints = Object.prototype.hasOwnProperty.call(manualParallelSplitDrafts, line.start)
 			? manualParallelSplitDrafts[line.start] : line.parallel.manualSplitPoints;
-		return Array.isArray(splitPoints) && splitPoints.length === 0;
+		// A partially recorded line has placeholder marks for the missing vocals.
+		return Array.isArray(splitPoints) && splitPoints.length === 0
+			&& line.parallel.parts.every(part => hasReusableSyncCreatorParallelChars(part, part));
 	};
 	const lineStarts = new Set(syncData.lines.filter(isJoined).map(line => line.start));
 	if (!lineStarts.size) return syncData;

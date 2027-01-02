@@ -1,12 +1,13 @@
 import { RESIZE_HANDLE_HEIGHT, renderSyncCreatorResizeHandle } from '#ivlyrics/features/sync/syncCreatorPanelResize.mjs';
 import {
-	decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity, roundSyncCreatorTime,
+	decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity, normalizeSyncCreatorTimeSequence,
+	roundSyncCreatorTime,
 } from './timingGranularity.mjs';
 import { SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC, repairSyncCreatorLineCharsFromParallel } from './timingValidation.mjs';
 import { countSyncDataRangeChars } from '../../lyrics/syncRenderVocalRanges.mjs';
 import { readSyncCreatorPosition } from './syncCreatorSeek.mjs';
 import { shiftSyncCreatorSelectedTiming } from './syncCreatorOffsetTiming.mjs';
-import { areSyncCreatorParallelRangesEqual, findSyncCreatorTailPart } from './parallelTiming.mjs';
+import { areSyncCreatorParallelRangesEqual, findSyncCreatorTailPart, hasOrderedSyncCreatorTimes } from './parallelTiming.mjs';
 import { getSyncCreatorPreviewLinePronunciation } from './syncCreatorPreviewReadings.mjs';
 import { TOSS_BLUE, TOSS_BLUE_BORDER, TOSS_BLUE_SOFT, TOSS_BORDER, TOSS_RED } from './syncCreatorStyles.mjs';
 import { findSegmentIndex } from '../player/cdAudioAnalysis.mjs';
@@ -211,15 +212,19 @@ const buildSyncInsightBlocks = (times, chars, endTime) => {
 	});
 	return blocks;
 };
-const buildSyncInsightModel = (syncData, lyricDocument) => {
+const buildSyncInsightModel = (syncData, lyricDocument, displayedSyncData = syncData) => {
 	const lineIndexByStart = lyricDocument?.lineIndexByStart;
 	const fullChars = (lyricDocument?.lineChars || []).flat();
 	const entries = [];
-	for (const line of Array.isArray(syncData?.lines) ? syncData.lines : []) {
+	const lines = Array.isArray(syncData?.lines) ? syncData.lines : [];
+	for (const [index, line] of lines.entries()) {
 		const lineIndex = lineIndexByStart?.get?.(line?.start);
 		if (lineIndex === undefined) continue;
-		const targets = getSyncInsightTargets(line);
-		entries.push({ lineIndex, targets, span: getSyncInsightLineSpan(targets) });
+		// Joining changes only the strip. A later vocal may start first or hold the longest.
+		const recorded = getSyncInsightTargets(line);
+		const displayed = displayedSyncData.lines[index];
+		const targets = displayed === line ? recorded : getSyncInsightTargets(displayed);
+		entries.push({ lineIndex, targets, span: getSyncInsightLineSpan(recorded) });
 	}
 	entries.sort((left, right) => left.lineIndex - right.lineIndex);
 	const timed = entries.filter((entry) => entry.span);
@@ -344,6 +349,15 @@ const buildSyncInsightRowBlocks = (model, target, next, readings) => {
 	}
 	return blocks;
 };
+// A row spanning a pending vocal can still show the recorded stretches on either side.
+const getSyncInsightRecordedFragments = (targets, indexes) => {
+	const visible = new Set(indexes);
+	return targets.filter(target => target.times).map(target => ({
+		indexes: target.indexes.filter(index => visible.has(index)),
+		times: target.times.filter((_, local) => visible.has(target.indexes[local])),
+		lastCharEnd: visible.has(target.indexes.at(-1)) ? target.lastCharEnd : null
+	}));
+};
 // One row per vocal part. Parts without their own saved timing borrow the line's per-character times.
 const getSyncInsightPartTargets = (entry, parallelParts) => {
 	const whole = entry?.targets?.length === 1 && entry.targets[0].times ? entry.targets[0] : null;
@@ -351,18 +365,23 @@ const getSyncInsightPartTargets = (entry, parallelParts) => {
 	return parallelParts.map((part, order) => {
 		const id = String(part?.id ?? order + 1);
 		const indexes = getSyncInsightRangeIndexes(part?.ranges);
-		const saved = entry?.targets?.find((item) => item.id === id && item.times && item.indexes.length === indexes.length) || null;
-		const borrowed = !saved && timeByIndex && indexes.length && indexes.every((index) => timeByIndex.has(index)) ? indexes.map((index) => timeByIndex.get(index)) : null;
+		// Split edits reuse IDs. Only an exact range match owns the saved end handle.
+		const saved = entry?.targets?.find((item) => item.id === id && item.indexes.length === indexes.length
+			&& item.indexes.every((value, local) => value === indexes[local]));
+		const timing = saved || decodeSyncInsightTimes(part, indexes.length);
+		const times = timing ? timing.times : timeByIndex && indexes.length && indexes.every(index => timeByIndex.has(index))
+			? indexes.map(index => timeByIndex.get(index)) : null;
 		return {
 			id,
 			order,
 			role: part?.role || '',
 			indexes,
-			times: saved?.times || borrowed,
-			granularity: saved?.granularity || whole?.granularity || 'character',
-			lastCharEnd: saved ? saved.lastCharEnd : null,
-			// A held end is stored on the part itself, so borrowed times have nowhere to keep one.
-			canSetEnd: Boolean(saved) && saved.indexes.every((value, local) => value === indexes[local])
+			times: times && !hasOrderedSyncCreatorTimes(times) ? normalizeSyncCreatorTimeSequence(times, 'word') : times,
+			granularity: timing?.granularity || whole?.granularity || 'character',
+			lastCharEnd: saved ? saved.lastCharEnd : isFiniteSyncCreatorTime(part?.lastCharEnd) ? part.lastCharEnd : null,
+			canSetEnd: Boolean(saved?.times),
+			fragments: !saved && !times && entry?.targets.some(item => !item.times)
+				? getSyncInsightRecordedFragments(entry.targets, indexes) : null
 		};
 	});
 };
@@ -371,6 +390,7 @@ const getSyncInsightCurrentView = ({ model, lineIndex, activePartId, playbackTim
 	const span = entry?.span || null;
 	const prev = entry?.span ? entry.prev : findSyncInsightNeighbour(model, lineIndex, -1);
 	const next = entry?.span ? entry.next : findSyncInsightNeighbour(model, lineIndex, 1);
+	const blocksFor = target => buildSyncInsightRowBlocks(model, target, next, readings);
 	let rows;
 	if (Array.isArray(parallelParts) && parallelParts.length > 1) {
 		rows = getSyncInsightPartTargets(entry, parallelParts).map((target) => ({
@@ -379,22 +399,27 @@ const getSyncInsightCurrentView = ({ model, lineIndex, activePartId, playbackTim
 			role: target.role,
 			active: target.id === String(activePartId),
 			canSetEnd: target.canSetEnd,
-			blocks: buildSyncInsightRowBlocks(model, target, next, readings)
+			readOnly: Boolean(target.fragments),
+			blocks: target.fragments ? target.fragments.flatMap(blocksFor) : blocksFor(target)
 		}));
+	} else if (!activePartId && entry?.targets.length > 1 && entry.targets.some(target => !target.times)) {
+		// Keep recorded stretches visible, but don't edit a placeholder as the end of the line.
+		rows = [{ id: null, label: '', role: '', active: true, canSetEnd: false, blocks: entry.targets.flatMap(blocksFor) }];
 	} else {
 		let target = null;
 		if (entry) target = activePartId && entry.targets.length > 1 ? entry.targets.find((item) => item.id === String(activePartId)) || null : entry.targets[0] || null;
-		rows = [{ id: target ? target.id : null, label: '', role: '', active: true, canSetEnd: true, blocks: buildSyncInsightRowBlocks(model, target, next, readings) }];
+		rows = [{ id: target ? target.id : null, label: '', role: '', active: true, canSetEnd: true, blocks: blocksFor(target) }];
 	}
 	const activeRow = rows.find((row) => row.active) || null;
 	const blocks = activeRow?.blocks || [];
 	let windowStart = null;
 	let windowEnd = null;
 	for (const row of rows) {
-		if (!row.blocks.length) continue;
-		const last = row.blocks[row.blocks.length - 1];
-		windowStart = Math.min(windowStart ?? Infinity, row.blocks[0].time - SYNC_INSIGHT_WINDOW_PAD_SEC);
-		windowEnd = Math.max(windowEnd ?? -Infinity, (last.end ?? last.displayEnd) + SYNC_INSIGHT_WINDOW_PAD_SEC);
+		// Recorded stretches around a missing vocal can appear in either time order.
+		for (const block of row.blocks) {
+			windowStart = Math.min(windowStart ?? Infinity, block.time - SYNC_INSIGHT_WINDOW_PAD_SEC);
+			windowEnd = Math.max(windowEnd ?? -Infinity, (block.end ?? block.displayEnd) + SYNC_INSIGHT_WINDOW_PAD_SEC);
+		}
 	}
 	if (windowStart === null) {
 		const anchor = getSyncInsightTimelineAnchor(playbackTimeline, lineIndex);
@@ -406,7 +431,7 @@ const getSyncInsightCurrentView = ({ model, lineIndex, activePartId, playbackTim
 	}
 	return {
 		lineIndex,
-		targetId: activeRow ? activeRow.id : null,
+		targetId: activeRow && !activeRow.readOnly ? activeRow.id : null,
 		span,
 		prev,
 		next,
@@ -446,11 +471,12 @@ const seekSyncLoopPlayer = (player, ms) => {
 	player.seek(value === 1 ? 2 : value);
 };
 // A line whose split was removed can still store its vocals, and then the last one keeps the held end.
-const resolveSyncInsightEditPart = (line, part) => part || findSyncCreatorTailPart(line?.parallel?.parts);
+const resolveSyncInsightEditPart = (line, part) => part || (line?.parallel?.parts?.length > 1 ? findSyncCreatorTailPart(line.parallel.parts) : null);
 const findSyncInsightEditTarget = (line, activePart) => {
 	const part = resolveSyncInsightEditPart(line, activePart);
 	if (!line || !part) return line || null;
-	return line.parallel?.parts?.find((entry) => entry.id === part.id && areSyncCreatorParallelRangesEqual(entry.ranges, part.ranges)) || null;
+	// A changed split already shows its inherited end before the first edit saves it.
+	return line.parallel?.parts?.find((entry) => entry.id === part.id && areSyncCreatorParallelRangesEqual(entry.ranges, part.ranges)) || part;
 };
 const updateSyncInsightEditTarget = (data, lineStart, activePart, update) => {
 	if (!data || !Array.isArray(data.lines)) return data;
@@ -459,6 +485,9 @@ const updateSyncInsightEditTarget = (data, lineStart, activePart, update) => {
 		const times = decodeSyncInsightTimes(target, length)?.times;
 		if (!times) return target;
 		const next = update(target, times);
+		// A joined strip can show the tail later than it was sung. Keep the shifted
+		// end if restoring the old one would exceed the recorded vocal's limit.
+		if (!activePart && target.ranges && roundSyncCreatorTime(next.lastCharEnd - times.at(-1)) > SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC) return target;
 		if (next !== target) changed = true;
 		return next;
 	};
@@ -806,6 +835,7 @@ function useSyncCreatorTimingInsights({
 	react,
 	i18n,
 	syncData,
+	displayedSyncData = syncData,
 	lyricDocument,
 	findMergedOwnerLineIndex,
 	currentLineIndex,
@@ -824,7 +854,7 @@ function useSyncCreatorTimingInsights({
 	const { useMemo, useState, useEffect, useRef, useCallback } = react;
 	const editingRef = useRef(editing);
 	editingRef.current = editing;
-	const model = useMemo(() => buildSyncInsightModel(syncData, lyricDocument), [syncData, lyricDocument]);
+	const model = useMemo(() => buildSyncInsightModel(syncData, lyricDocument, displayedSyncData), [syncData, lyricDocument, displayedSyncData]);
 	const issues = useMemo(
 		() => collectSyncHealthIssues(model, lyricDocument, findMergedOwnerLineIndex, i18n),
 		[model, lyricDocument, findMergedOwnerLineIndex, i18n]
@@ -838,7 +868,7 @@ function useSyncCreatorTimingInsights({
 	// Parts describe the line being edited; a merged-away line shows its owner as a single row.
 	const viewParts = ownerLineIndex === currentLineIndex ? parallelParts : null;
 	const view = useMemo(
-		() => getSyncInsightCurrentView({ model, lineIndex: ownerLineIndex, activePartId: activeParallelPartId === 'full' ? '' : activeParallelPartId, playbackTimeline, readings, parallelParts: viewParts }),
+		() => getSyncInsightCurrentView({ model, lineIndex: ownerLineIndex, activePartId: !viewParts && activeParallelPartId === 'full' ? '' : activeParallelPartId, playbackTimeline, readings, parallelParts: viewParts }),
 		[model, ownerLineIndex, activeParallelPartId, playbackTimeline, readings, viewParts]
 	);
 	const [loopEnabled, setLoopEnabled] = useState(false);

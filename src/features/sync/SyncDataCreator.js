@@ -1514,7 +1514,7 @@ export function createSyncDataCreator({
 			[syncData, manualParallelSplitDrafts, materializeSyncCreatorParallelDrafts]
 		);
 		const timingInsights = useSyncCreatorTimingInsights({
-			react, i18n: I18n, syncData: displayedSyncData, lyricDocument, findMergedOwnerLineIndex, currentLineIndex,
+			react, i18n: I18n, syncData, displayedSyncData, lyricDocument, findMergedOwnerLineIndex, currentLineIndex,
 			activeParallelPartId: activeParallelPart?.id || '',
 			playbackTimeline, mode, getPlayer: getEditorPlayer, trackUri, durationMs: trackDurationMs, goToLine,
 			canStartOperation: lifetime.canStartOperation,

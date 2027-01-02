@@ -120,7 +120,8 @@ export function shiftSyncCreatorSelectedTiming(prev, {
 	if (targetIndex < 0) return prev;
 	const sourceLine = prev.lines[targetIndex];
 	if (!activeParallelPart) {
-		if (sourceLine.parallel?.parts?.length) {
+		// A single stored vocal does not replace the line's own marks.
+		if (sourceLine.parallel?.parts?.length > 1) {
 			const shiftedLine = shiftJoinedLineSelection(sourceLine, selectionRange, deltaMs / 1000, refreshSyncCreatorLineCharsFromParallel);
 			return shiftedLine === sourceLine ? prev
 				: { ...prev, lines: prev.lines.map((line, index) => index === targetIndex ? shiftedLine : line) };
