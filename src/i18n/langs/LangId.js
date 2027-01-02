@@ -948,6 +948,7 @@ export default {
       "like": "Suka",
       "unlike": "Batal Suka",
       "shuffle": "Acak",
+      "smartShuffle": "Shuffle Pintar",
       "smartShuffleRecommendation": "Rekomendasi Shuffle Pintar",
       "previous": "Lagu Sebelumnya",
       "next": "Lagu Berikutnya",

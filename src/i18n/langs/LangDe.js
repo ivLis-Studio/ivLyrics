@@ -948,6 +948,7 @@ export default {
       "like": "Gefällt mir",
       "unlike": "Gefällt mir entfernen",
       "shuffle": "Zufallswiedergabe",
+      "smartShuffle": "Smart Shuffle",
       "smartShuffleRecommendation": "Smart Shuffle-Empfehlung",
       "previous": "Vorheriger Titel",
       "next": "Nächster Titel",

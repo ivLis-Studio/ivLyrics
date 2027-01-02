@@ -1,6 +1,10 @@
 import { createFullscreenProgressBar } from "./fullscreenProgressBar.mjs";
+import { SHUFFLE_OFF, SMART_SHUFFLE, createFullscreenShuffle } from "./fullscreenShuffle.mjs";
 import { createFullscreenTrackLibrary } from "./fullscreenTrackLibrary.mjs";
 import { createVolumeWheelSteps } from "./volumeWheelSteps.mjs";
+
+// Spotify's own icon. The one Spicetify carries overlaps itself and is cut off at the right.
+const SMART_SHUFFLE_ICON = "<path d='M4.502 0a.637.637 0 0 1 .634.58 4.84 4.84 0 0 0 .81 2.184c.515.739 1.297 1.356 2.487 1.486a.637.637 0 0 1 0 1.267c-1.19.13-1.972.747-2.487 1.487a4.8 4.8 0 0 0-.81 2.185.637.637 0 0 1-1.268 0 4.8 4.8 0 0 0-.81-2.185C2.543 6.265 1.76 5.648.57 5.518a.637.637 0 0 1 0-1.268c1.19-.13 1.972-.747 2.487-1.486a4.84 4.84 0 0 0 .81-2.185A.637.637 0 0 1 4.502 0m4.765 11.878c.056.065.126.15.198.236l.33.397.013.015A3 3 0 0 0 12.1 13.59h1.009l-.444.443a.75.75 0 0 0 1.061 1.06l2.254-2.253-2.254-2.254a.75.75 0 0 0-1.06 1.06l.443.444H12.1a1.5 1.5 0 0 1-1.146-.533l-.004-.005-.333-.4-.288-.343-.031-.035-.02-.021-.037-.037-.974 1.16Z'/><path d='M12.69 4.196a.75.75 0 0 1 1.06 0l2.254 2.254-2.254 2.254a.75.75 0 0 1-1.06-1.06l.443-.444h-1.008a1.5 1.5 0 0 0-1.15.536l-4.63 5.517c-.344.411-.982 1.021-1.822 1.021v-1.5c.122 0 .371-.124.674-.485l4.63-5.517A3 3 0 0 1 12.125 5.7h1.008l-.443-.443a.75.75 0 0 1 0-1.061'/>";
 
 export function createFullscreenPlaybackControls({ react, spotify, translate, getPlaybackPosition, getPlaylistPicker, getDocument, timers = globalThis }) {
     const { useState, useEffect, useMemo, useRef } = react;
@@ -18,7 +22,7 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
     const PlayerControls = ({ show, showVolume = true, buttonSize = 36, showBackground = false,
         showProgress = false, progressOnly = false }) => {
         const [isPlaying, setIsPlaying] = useState(false);
-        const [isShuffle, setIsShuffle] = useState(false);
+        const [shuffleMode, setShuffleMode] = useState(SHUFFLE_OFF);
         const [repeatMode, setRepeatMode] = useState(0);
         const [volume, setVolume] = useState(() => spotify.Player.getVolume?.() ?? 1);
         const [isMuted, setIsMuted] = useState(false);
@@ -26,6 +30,7 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
         const [isVolumeChanging, setIsVolumeChanging] = useState(false);
         const [libraryTrack, setLibraryTrack] = useState(() => ({ uri: readTrackUri(), liked: null }));
         const trackLibraryRef = useRef(null);
+        const shuffleRef = useRef(null);
         const volumeChangeTimeoutRef = useRef(null);
         const volumeWrapperRef = useRef(null);
         const volumeRef = useRef(volume);
@@ -54,13 +59,17 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
                 reportError: error => console.error("Toggle like error:", error),
             });
             trackLibraryRef.current = trackLibrary;
+            const shuffle = createFullscreenShuffle({
+                spotify, publish: setShuffleMode,
+                reportError: error => console.error("Shuffle change error:", error),
+            });
+            shuffleRef.current = shuffle;
 
             const updatePlayState = () => {
                 // spotify.Player.data.isPaused가 가장 신뢰할 수 있는 소스
                 const isPaused = spotify.Player.data?.isPaused ?? true;
                 setIsPlaying(!isPaused);
             };
-            const updateShuffle = () => setIsShuffle(spotify.Player.getShuffle?.() || false);
             const updateRepeat = () => setRepeatMode(spotify.Player.getRepeat?.() || 0);
 
             const updateTrack = () => trackLibrary.syncTrack({ refresh: true });
@@ -79,7 +88,7 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
 
             // 초기 상태 설정
             updatePlayState();
-            updateShuffle();
+            shuffle.sync();
             updateRepeat();
             trackLibrary.syncTrack();
             updateVolume();
@@ -90,7 +99,7 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
             const controlStateCheckInterval = 500;
             const controlStateIntervalId = timers.setInterval(() => {
                 updateVolume();
-                updateShuffle();
+                shuffle.sync();
                 updateRepeat();
                 trackLibrary.syncTrack();
             }, controlStateCheckInterval);
@@ -106,6 +115,8 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
                 }
                 trackLibrary.dispose();
                 trackLibraryRef.current = null;
+                shuffle.dispose();
+                shuffleRef.current = null;
                 player.removeEventListener("onplaypause", updatePlayState);
                 player.removeEventListener("songchange", updateTrack);
             };
@@ -186,18 +197,17 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
                 ),
                 // Shuffle
                 react.createElement("button", {
-                    className: `fullscreen-control-btn ${isShuffle ? 'active' : ''}`,
+                    className: `fullscreen-control-btn ${shuffleMode !== SHUFFLE_OFF ? 'active' : ''}`,
                     style: smallButtonStyle,
-                    onClick: () => {
-                        spotify.Player.setShuffle(!isShuffle);
-                        setIsShuffle(!isShuffle);
-                    },
-                    title: translate("fullscreen.controls.shuffle")
+                    onClick: () => shuffleRef.current?.cycle(),
+                    title: translate(shuffleMode === SMART_SHUFFLE ? "fullscreen.controls.smartShuffle" : "fullscreen.controls.shuffle")
                 },
                     react.createElement("svg", {
                         viewBox: "0 0 16 16",
                         fill: "currentColor",
-                        dangerouslySetInnerHTML: { __html: spotify.SVGIcons.shuffle }
+                        dangerouslySetInnerHTML: {
+                            __html: shuffleMode === SMART_SHUFFLE ? SMART_SHUFFLE_ICON : spotify.SVGIcons.shuffle
+                        }
                     })
                 ),
                 // Previous

@@ -948,6 +948,7 @@ export default {
       "like": "喜欢",
       "unlike": "取消喜欢",
       "shuffle": "随机播放",
+      "smartShuffle": "智能随机播放",
       "smartShuffleRecommendation": "智能随机播放精选推荐",
       "previous": "上一首",
       "next": "下一首",

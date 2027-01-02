@@ -948,6 +948,7 @@ export default {
       "like": "Curtir",
       "unlike": "Descurtir",
       "shuffle": "Aleatório",
+      "smartShuffle": "Ordem aleatória inteligente",
       "smartShuffleRecommendation": "Recomendação da Ordem aleatória inteligente",
       "previous": "Anterior",
       "next": "Próxima",

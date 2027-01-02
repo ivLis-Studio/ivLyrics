@@ -948,6 +948,7 @@ export default {
       "like": "Thích",
       "unlike": "Bỏ thích",
       "shuffle": "Trộn bài",
+      "smartShuffle": "Trộn bài thông minh",
       "smartShuffleRecommendation": "Nội dung đề xuất của chế độ Trộn bài thông minh",
       "previous": "Bài trước",
       "next": "Bài tiếp",

@@ -948,6 +948,7 @@ export default {
       "like": "پسندیدن",
       "unlike": "حذف از پسندیده‌ها",
       "shuffle": "بُر زدن",
+      "smartShuffle": "پخش درهم هوشمند",
       "smartShuffleRecommendation": "توصیه «پخش درهم هوشمند»",
       "previous": "آهنگ قبلی",
       "next": "آهنگ بعدی",

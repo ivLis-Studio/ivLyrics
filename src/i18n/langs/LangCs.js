@@ -948,6 +948,7 @@ export default {
       "like": "To se mi líbí",
       "unlike": "Odebrat To se mi líbí",
       "shuffle": "Zamíchat",
+      "smartShuffle": "Chytré náhodné přehrávání",
       "smartShuffleRecommendation": "Doporučení chytrého náhodného přehrávání",
       "previous": "Předchozí",
       "next": "Další",

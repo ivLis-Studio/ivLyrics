@@ -948,6 +948,7 @@ export default {
       "like": "いいね",
       "unlike": "いいね解除",
       "shuffle": "シャッフル",
+      "smartShuffle": "スマートシャッフル",
       "smartShuffleRecommendation": "スマートシャッフルのおすすめ",
       "previous": "前の曲",
       "next": "次の曲",

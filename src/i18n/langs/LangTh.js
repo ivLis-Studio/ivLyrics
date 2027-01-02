@@ -948,6 +948,7 @@ export default {
       "like": "ถูกใจ",
       "unlike": "เลิกถูกใจ",
       "shuffle": "สุ่มเพลง",
+      "smartShuffle": "การสุ่มอัจฉริยะ",
       "smartShuffleRecommendation": "รายการแนะนำการสุ่มอัจฉริยะ",
       "previous": "เพลงก่อนหน้า",
       "next": "เพลงถัดไป",

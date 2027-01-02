@@ -948,6 +948,7 @@ export default {
       "like": "Нравится",
       "unlike": "Убрать лайк",
       "shuffle": "Перемешать",
+      "smartShuffle": "Умное перемешивание",
       "smartShuffleRecommendation": "Рекомендация Умного перемешивания",
       "previous": "Предыдущий трек",
       "next": "Следующий трек",

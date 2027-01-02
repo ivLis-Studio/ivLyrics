@@ -948,6 +948,7 @@ export default {
       "like": "إعجاب",
       "unlike": "إلغاء الإعجاب",
       "shuffle": "خلط",
+      "smartShuffle": "التشغيل العشوائي الذكي",
       "smartShuffleRecommendation": "اقتراح التشغيل العشوائي الذكي",
       "previous": "السابق",
       "next": "التالي",

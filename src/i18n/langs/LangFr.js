@@ -948,6 +948,7 @@ export default {
       "like": "J'aime",
       "unlike": "Je n'aime plus",
       "shuffle": "Aléatoire",
+      "smartShuffle": "Lecture aléatoire intelligente",
       "smartShuffleRecommendation": "Recommandation de la Lecture aléatoire intelligente",
       "previous": "Précédent",
       "next": "Suivant",
