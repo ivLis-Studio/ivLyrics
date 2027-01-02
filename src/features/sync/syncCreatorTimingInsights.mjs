@@ -656,6 +656,7 @@ const startSyncInsightDrag = (event, { move, finish }) => {
 	page?.addEventListener('pointerup', () => {
 		if (!target.isConnected) cancel();
 	}, { signal, capture: true });
+	return cancel;
 };
 const startSyncInsightScrub = (event, seekTo, getTimeAt) => {
 	if (!seekTo || event.button !== 0) return;
@@ -1148,7 +1149,9 @@ const applySyncInsightDragPreview = (blocks, drag) => {
 const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks = null, windowStart, windowEnd, markers, getPlayer, seekTo, onSelectLine, editable, canSetEnd, targetKey, line, onShiftBlocks, onSetEnd, fill }) => {
 	const containerRef = react.useRef(null);
 	const [heldDrag, setDrag] = react.useState(null);
-	// Once its target is replaced, a drag can no longer be applied.
+	// Redo can restore the same line and part before pointerup. End the drag on the first change.
+	const cancelDragRef = react.useRef(null);
+	react.useLayoutEffect(() => () => cancelDragRef.current?.(), [line, targetKey]);
 	const drag = heldDrag && heldDrag.line === line && heldDrag.targetKey === targetKey ? heldDrag : null;
 	const [focusedHandle, setFocusedHandle] = react.useState(null);
 	// Kept by character, because an edit can regroup the syllables.
@@ -1248,13 +1251,14 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 		const move = getMove(kind, index);
 		const { bounds } = move;
 		if (!(bounds.upper >= bounds.lower)) return;
+		cancelDragRef.current?.();
 		let current = { ...move, line, targetKey, base: bounds.base, delta: 0 };
 		let held = fromBody || isPicking(event);
 		draggedRef.current = false;
 		// Shift = fine control (1/4 speed), from wherever the handle is when it is pressed.
 		let from = { clientX: event.clientX, delta: 0, fine: Boolean(event.shiftKey) };
 		setDrag(current);
-		startSyncInsightDrag(event, {
+		cancelDragRef.current = startSyncInsightDrag(event, {
 			move: ({ clientX, shiftKey }) => {
 				// This only tells a drag from a click. The move itself counts from where the press began.
 				if (held && Math.abs(clientX - from.clientX) < SYNC_INSIGHT_DRAG_SLOP_PX) return;
@@ -1266,8 +1270,10 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 				setDrag(current);
 			},
 			finish: (completed) => {
+				cancelDragRef.current = null;
 				setDrag(null);
 				if (completed) commitMove(move, current.base, current.delta);
+				else draggedRef.current = true;
 			}
 		});
 	};
@@ -1403,7 +1409,7 @@ const SyncInsightTimingStrip = ({ react, i18n, blocks: sourceBlocks, otherBlocks
 					onMouseDown: (event) => { if (isPicking(event)) event.preventDefault(); },
 					onClick: (event) => {
 						event.stopPropagation();
-						if (endedDrag()) return focusHandle(event, index);
+						if (endedDrag()) return isPicked && focusHandle(event, index);
 						if (isPicking(event)) return pickBlock(event, index);
 						if (isPicked) focusHandle(event, index);
 						else setSelection(null);

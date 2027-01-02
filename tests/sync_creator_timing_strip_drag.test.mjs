@@ -6,6 +6,7 @@ import {
 import { bindSyncCreatorRecordingShortcuts } from "#ivlyrics/features/sync/syncCreatorRecordingShortcuts.mjs";
 import { createSyncCreatorShortcutSettings } from "#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs";
 import { createSyncCreatorParallelEditing } from "#ivlyrics/features/sync/parallelTiming.mjs";
+import { createSyncCreatorEditHistory } from "#ivlyrics/features/sync/syncCreatorEditHistory.mjs";
 import { sanitizeSyncCreatorLastCharEnds } from "#ivlyrics/features/sync/timingValidation.mjs";
 import syncDataCodec from "#ivlyrics/features/sync/SyncDataCodec.mjs";
 
@@ -21,6 +22,10 @@ const createHooks = ({ effects = null } = {}) => {
 		if (changed(slot, deps)) Object.assign(slot, { deps, value: build() });
 		return slot.value;
 	};
+	const useEffect = (setup, deps) => {
+		const slot = slots[cursor++] ??= {};
+		if (changed(slot, deps)) effects?.push(() => { slot.leave?.(); slot.deps = deps; slot.leave = setup(); });
+	};
 	return {
 		begin: () => { cursor = 0; },
 		react: {
@@ -34,10 +39,7 @@ const createHooks = ({ effects = null } = {}) => {
 			},
 			useMemo,
 			useCallback: (callback, deps) => useMemo(() => callback, deps),
-			useEffect: (setup, deps) => {
-				const slot = slots[cursor++] ??= {};
-				if (changed(slot, deps)) effects?.push(() => { slot.leave?.(); slot.deps = deps; slot.leave = setup(); });
-			},
+			useEffect, useLayoutEffect: useEffect,
 		},
 	};
 };
@@ -124,7 +126,13 @@ const startDrag = (handle, element = {}, modifiers = {}) => {
 	handle.props.onPointerDown({
 		preventDefault() {}, stopPropagation() {}, clientX: 500, pointerId: 1, ...modifiers,
 		button: 0,
-		currentTarget: { setPointerCapture() {}, addEventListener: (type, listener) => { listeners[type] = listener; }, removeEventListener() {}, ...element },
+		currentTarget: {
+			setPointerCapture() {}, removeEventListener() {},
+			addEventListener(type, listener, { signal } = {}) {
+				listeners[type] = event => { if (!signal?.aborted) listener(event); };
+			},
+			...element,
+		},
 	});
 	return listeners;
 };
@@ -483,6 +491,33 @@ test("a drag is dropped when an undo replaces the line under it", () => {
 	}
 });
 
+test("redoing an edit while still holding the pointer cannot revive a drag", () => {
+	for (const key of ["start-0", "end"]) {
+		const editor = createSixEditor();
+		const before = editor.data;
+		const history = createSyncCreatorEditHistory();
+		const previous = structuredClone(before);
+		previous.lines[0].chars[0] = 0.9;
+		previous.lines[0].lastCharEnd = 4.5;
+		history.track("draft", [previous], [0, ""]);
+		history.track("draft", [before], [0, ""]);
+		pick(editor, 0, { ctrlKey: true });
+		const drag = startDrag(handleByKey(editor.render(), key));
+		drag.pointermove({ buttons: 1, clientX: 525, shiftKey: false });
+		for (const direction of [-1, 1]) {
+			assert.ok(history.step(direction, ({ work }) => {
+				editor.data = work[0];
+				editor.render();
+			}));
+		}
+		drag.pointermove({ buttons: 1, clientX: 535, shiftKey: false });
+		const shown = handleByKey(editor.render(), key).props["aria-valuenow"];
+		drag.pointerup({});
+		assert.equal(editor.data, before, key);
+		assert.equal(shown, key === "end" ? 4000 : 1000, key);
+	}
+});
+
 // Ids of vocal parts are positions, and a split that is not recorded yet is not in the sync data.
 test("a drag and its selection are dropped when undoing a split leaves the part's id on other characters", () => {
 	const chars = [1, 1.5, 2, 2.5, 3, 3.5];
@@ -494,7 +529,7 @@ test("a drag and its selection are dropped when undoing a split leaves the part'
 	const before = editor.data;
 	pick(editor, 0, { ctrlKey: true });
 	pick(editor, 1, { ctrlKey: true });
-	const drag = startDrag(handleByKey(editor.render(), "start-0"));
+	const drag = startDrag(editor.render().syllables[0]);
 	drag.pointermove({ buttons: 1, clientX: 800, shiftKey: false });
 	editor.parts = split(0, 4);
 	const stamps = () => editor.render().handles.map(handle => handle.props["aria-valuenow"]);
@@ -502,7 +537,19 @@ test("a drag and its selection are dropped when undoing a split leaves the part'
 	assert.deepEqual([selected(editor), focused(editor)], [[], null]);
 	drag.pointerup({});
 	pick(editor, 0);
-	assert.deepEqual([editor.data, editor.seeks], [before, []], "the click that ends the drag does nothing either");
+	assert.deepEqual([editor.data, editor.seeks, focused(editor)], [before, [], null], "the click that ends the drag does nothing either");
+
+	// Redo can also restore the exact same range before the pointer is released.
+	pick(editor, 0, { ctrlKey: true });
+	const pending = startDrag(editor.render().syllables[0]);
+	editor.parts = split(0, 2, 4);
+	editor.render();
+	editor.parts = split(0, 4);
+	editor.render();
+	pending.pointermove({ buttons: 1, clientX: 525, shiftKey: false });
+	pending.pointerup({});
+	pick(editor, 0);
+	assert.deepEqual([editor.data, editor.seeks, focused(editor)], [before, [], null]);
 
 	// The first edit writes the split into the line, and the selection stays on the same characters.
 	pick(editor, 1, { ctrlKey: true });
