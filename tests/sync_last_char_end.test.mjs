@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createSyncDataRenderer } from "#ivlyrics/lyrics/createSyncDataRenderer.mjs";
 import { sanitizeSyncCreatorLastCharEnds } from "#ivlyrics/features/sync/timingValidation.mjs";
 import { useSyncCreatorSessionEditor } from "#ivlyrics/features/sync/syncCreatorSessionEditor.mjs";
+import syncDataCodec from '#ivlyrics/features/sync/SyncDataCodec.mjs';
 import test from 'node:test';
 import vm from 'node:vm';
 
@@ -60,6 +61,18 @@ test('the editor validates held ends exactly like the server', () => {
     assert.match(validate(part), /parallel part a: lastCharEnd/);
     part.lines[0].parallel.parts[0].lastCharEnd = 5;
     assert.match(validate(part), /parallel part b: lastCharEnd needs character timing/);
+});
+
+test('the limits of a held end are counted in milliseconds, as in the saved format', () => {
+    const isSaved = data => {
+        try { syncDataCodec.encode(data); return true; } catch { return false; }
+    };
+    for (let last = 1000; last < 100000; last += 37) {
+        for (const [hold, isValid] of [[0, false], [1, true], [60000, true], [60001, false]]) {
+            const data = { version: 5, lines: [{ start: 0, end: 0, granularity: 'character', chars: [last / 1000], lastCharEnd: (last + hold) / 1000 }] };
+            assert.deepEqual([validate(data) === null, sanitize(data) === data, isSaved(data)], [isValid, isValid, isValid], `${last} + ${hold}`);
+        }
+    }
 });
 
 test('stale held ends are dropped, valid ones and untouched data stay as they are', () => {

@@ -6,6 +6,7 @@ import {
 import { bindSyncCreatorRecordingShortcuts } from "#ivlyrics/features/sync/syncCreatorRecordingShortcuts.mjs";
 import { createSyncCreatorShortcutSettings } from "#ivlyrics/features/sync/syncCreatorShortcutSettings.mjs";
 import { createSyncCreatorParallelEditing } from "#ivlyrics/features/sync/parallelTiming.mjs";
+import { sanitizeSyncCreatorLastCharEnds } from "#ivlyrics/features/sync/timingValidation.mjs";
 import syncDataCodec from "#ivlyrics/features/sync/SyncDataCodec.mjs";
 
 // Drives the real hook and strip: preview keeps moving the current line while
@@ -760,4 +761,20 @@ test("moving the penultimate syllable respects the next note's maximum hold", ()
 	pressKey(handleByKey(editor.render(), "start-4"), "PageDown");
 	assert.deepEqual(times(editor), [1, 1.5, 2, 2.5, 2.95, 3.45]);
 	assert.equal(editor.data.lines[0].lastCharEnd, 63.45);
+});
+
+// 20.016 + 60 is less than 80.016, and 1.105 + 60 is less than 4.105 + 57.
+test("a hold of exactly the maximum length survives saving", () => {
+	const editor = createLongEditor({ chars: [17, 18, 19, 20.05], lastCharEnd: 80.016 });
+	pick(editor, 1, { ctrlKey: true });
+	pick(editor, 2, { ctrlKey: true });
+	pressKey(handleByKey(editor.render(), "start-2"), "PageDown");
+	assert.deepEqual(times(editor), [17, 17.966, 18.966, 20.016]);
+	assert.equal(sanitizeSyncCreatorLastCharEnds(editor.data).lines[0].lastCharEnd, 80.016);
+
+	const held = createLongEditor({ chars: [0.1, 0.4, 0.7, 1.105], lastCharEnd: 4.105 });
+	const drag = startDrag(handleByKey(held.render(), "end"));
+	drag.pointermove({ buttons: 1, clientX: 100000, shiftKey: false });
+	drag.pointerup({});
+	assert.equal(sanitizeSyncCreatorLastCharEnds(held.data).lines[0].lastCharEnd, 61.105);
 });

@@ -2,7 +2,7 @@ import { RESIZE_HANDLE_HEIGHT, renderSyncCreatorResizeHandle } from '#ivlyrics/f
 import {
 	decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity, roundSyncCreatorTime,
 } from './timingGranularity.mjs';
-import { SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC, repairSyncCreatorLineCharsFromParallel } from './timingValidation.mjs';
+import { SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC, isSyncCreatorHeldEnd, repairSyncCreatorLineCharsFromParallel } from './timingValidation.mjs';
 import { countSyncDataRangeChars } from '../../lyrics/syncRenderVocalRanges.mjs';
 import { readSyncCreatorPosition } from './syncCreatorSeek.mjs';
 import { shiftSyncCreatorSelectedTiming } from './syncCreatorOffsetTiming.mjs';
@@ -1013,8 +1013,7 @@ function useSyncCreatorTimingInsights({
 		const { setSyncData, claimSessionForLocalEditing, currentLineStart, activeParallelPart } = edit;
 		claimSessionForLocalEditing();
 		setSyncData((prev) => !prev?.lines?.includes(editLine) ? prev : updateSyncInsightEditTarget(prev, currentLineStart, activeParallelPart, (target, times) => {
-			const last = times[times.length - 1];
-			if (!(endSec > last + 0.001) || endSec > last + SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC) return target;
+			if (!isSyncCreatorHeldEnd(endSec, times[times.length - 1])) return target;
 			return { ...target, lastCharEnd: roundSyncCreatorTime(endSec) };
 		}));
 	}, [canStartOperation, editLine]);
