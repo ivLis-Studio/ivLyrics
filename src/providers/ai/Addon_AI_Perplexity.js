@@ -124,7 +124,8 @@ export default function initializePerplexityAddon(services = createBuiltinAiProv
                 method: 'GET',
                 headers: {
                     'Authorization': 'Bearer ' + apiKey,
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    'X-Pplx-Integration': 'ivlyrics'
                 }
             });
 
@@ -327,7 +328,8 @@ export default function initializePerplexityAddon(services = createBuiltinAiProv
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': 'Bearer ' + apiKey
+                    'Authorization': 'Bearer ' + apiKey,
+                    'X-Pplx-Integration': 'ivlyrics'
                 },
                 ...(signal ? { signal } : {}),
                 body: JSON.stringify(requestBody)
