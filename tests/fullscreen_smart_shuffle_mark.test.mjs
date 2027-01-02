@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import korean from "../src/i18n/langs/LangKo.js";
 import { createFullscreenMetadataViews } from "../src/features/fullscreen/fullscreenMetadataViews.mjs";
 import { createSmartShuffleMark } from "../src/features/fullscreen/fullscreenSmartShuffleMark.mjs";
 import { createFullscreenTrackMetadata } from "../src/features/fullscreen/fullscreenTrackMetadata.mjs";
@@ -11,6 +12,13 @@ const track = (title, metadata = {}, provider = "context") => ({
     contextTrack: { uri: `spotify:track:${title}`, uid: title, metadata: { title, context_uri: PLAYLIST, ...metadata } },
 });
 const RECOMMENDED = { provider: "enhanced_recommendation" };
+
+test("the Korean controls and setting use Spotify's Smart Shuffle name", () => {
+    const { smartShuffle, smartShuffleRecommendation } = korean.fullscreen.controls;
+    const { desc, info } = korean.settingsAdvanced.fullscreenUI.showSmartShuffleBadge;
+    assert.equal(smartShuffle, "스마트셔플");
+    for (const label of [smartShuffleRecommendation, desc, info]) assert.ok(label.includes(smartShuffle));
+});
 
 test("the queue marks songs Smart Shuffle added, except the ones the user queued", () => {
     const tracks = getNextQueueTracks({ nextTracks: [

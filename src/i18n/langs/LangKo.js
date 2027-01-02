@@ -948,8 +948,8 @@ export default {
       "like": "좋아요",
       "unlike": "좋아요 취소",
       "shuffle": "셔플",
-      "smartShuffle": "스마트 셔플",
-      "smartShuffleRecommendation": "스마트 셔플 추천",
+      "smartShuffle": "스마트셔플",
+      "smartShuffleRecommendation": "스마트셔플 추천",
       "previous": "이전 곡",
       "next": "다음 곡",
       "nextTrackLabel": "다음 곡",
@@ -2062,8 +2062,8 @@ export default {
         "info": "화면 오른쪽에 마우스를 가져가면 재생 대기열을 표시합니다"
       },
       "showSmartShuffleBadge": {
-        "desc": "스마트 셔플 추천곡 표시",
-        "info": "스마트 셔플이 추가한 추천곡에 아이콘을 붙입니다 (현재 곡, 다음 곡, 대기열)"
+        "desc": "스마트셔플 추천곡 표시",
+        "info": "스마트셔플이 추가한 추천곡에 아이콘을 붙입니다 (현재 곡, 다음 곡, 대기열)"
       }
     },
     "controllerStyle": {
