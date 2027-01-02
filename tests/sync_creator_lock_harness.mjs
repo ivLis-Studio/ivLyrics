@@ -149,12 +149,18 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 		}
 	};
 	refreshKeyboard();
+	// Read the same gesture context as the stage, including its dialog guard.
+	const getPointerContext = vm.runInContext(`(react, recordingTarget) => {
+		const useSyncCreatorPointerSelection = ({ context }) => context;
+		${section('\tconst handleContainerMouseDown =', '\n\t});')}
+		});
+		return handleContainerMouseDown;
+	}`, context);
 	const gestures = createSyncCreatorPointerGestures({
 		document: context.document,
 		gestureRef: context.pointerGestureRef,
 		suppressContextMenuRef: context.suppressNextLockContextMenuRef,
-		getContext: () => ({ ...context, hasLine: context.currentLineIndex < context.lyricsLines.length,
-			isEditorOpen: context.isRecordingInputOpen }),
+		getContext: getPointerContext,
 	});
 	context.handleContainerMouseDown = gestures.start;
 	const disposePointer = gestures.bind();
@@ -205,11 +211,12 @@ export function createLockedEditor({ text = 'ABCDEF', saved = [10, 11, 12, 13, 1
 export function renderLockedEditorDialogs(context) {
 	return vm.runInContext(`(() => {
 		${section('\tconst { start: handleDragStart,', '\tconst resetCurrentSyncInput =')}
+		globalThis.exitConfirm = exitConfirm;
 		${section('\tisDialogOpenRef.current =', '\t// Refresh the recording target')}
 		${section('\tconst { goToPrevLine,', '\n\t});')}
 		});
 		${section('\tuseSyncCreatorHistoryNavigation({', '\tconst clearLyricsCachesAfterSyncSubmit =')}
-		${section('\tconst closeBulkSpeakerDialog =', '\tconst { showLivePreview,')}
+		${section('\tconst closeBulkSpeakerDialog =', '\tconst { changeGranularity:')}
 		return ${section('\trenderSyncCreatorDialogs({', '\n\t);\n\n};')};
 	})()`, context);
 }

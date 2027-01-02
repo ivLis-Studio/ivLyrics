@@ -2,13 +2,16 @@ import { cycleDialogTabFocus } from '../../app/modal/dialogTabFocus.mjs';
 import { isKeyboardShortcutComposition } from '../../core/keyboardShortcut.mjs';
 import { SYNC_CREATOR_CUSTOM_FALLBACK_OPTIONS } from './syncCreatorVocalStyles.mjs';
 
+export const isSyncCreatorEscape = event => (event.key === 'Escape' || event.key === 'Esc')
+	&& !event.defaultPrevented && !isKeyboardShortcutComposition(event);
+
 // Escape closes the open dialog. The overlay asks to close the editor for an
 // Escape that nobody claimed.
 export function useSyncCreatorDialogEscape({ react: { useEffect }, document, closeDialog }) {
 	useEffect(() => {
 		if (!closeDialog) return undefined;
 		const handleEscape = (event) => {
-			if (event.key !== 'Escape' || isKeyboardShortcutComposition(event)) return;
+			if (!isSyncCreatorEscape(event)) return;
 			event.preventDefault();
 			// A held key would close the dialog that its first press opened.
 			if (!event.repeat) closeDialog();
@@ -32,16 +35,21 @@ export function useSyncCreatorExitConfirm({
 		previousFocusRef.current = document.activeElement;
 		setOpen(true);
 	}, [open, document, canStartOperation, stopRecordingInput]);
-	const restoreFocus = useCallback(() => previousFocusRef.current?.focus?.({ preventScroll: true }), []);
+	const restoreFocus = useCallback(() => {
+		previousFocusRef.current?.focus?.({ preventScroll: true });
+		previousFocusRef.current = null;
+	}, []);
 	const onCancel = useCallback(() => {
 		setOpen(false);
 		restoreFocus();
 	}, [restoreFocus]);
 	const onConfirm = useCallback(async () => {
+		if (!canStartOperation()) return;
 		setOpen(false);
 		await closeEditor();
 		// Work that could not be saved can keep the editor open.
 		if (canStartOperation() && document.activeElement === document.body) restoreFocus();
+		else previousFocusRef.current = null;
 	}, [document, canStartOperation, closeEditor, restoreFocus]);
 	return { open, request, onCancel, onConfirm };
 }

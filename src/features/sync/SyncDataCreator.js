@@ -838,6 +838,8 @@ export function createSyncDataCreator({
 
 		const stopRecordingInput = useCallback(() => {
 			stopSyncCreatorKeyboardDrag(keyboardDragRef, clearInterval);
+			// On some platforms the context menu follows the right button release.
+			if (pointerGestureRef.current?.button === 2) suppressNextLockContextMenuRef.current = true;
 			if (pointerRecordingRef.current) handleDragCancel();
 			else clearPointerRecording();
 		}, [handleDragCancel, clearPointerRecording]);
@@ -894,7 +896,7 @@ export function createSyncDataCreator({
 		const lastCharEndShortcutRef = useRef(null);
 		const toggleLoopShortcutRef = useRef(null);
 		const keyboardShortcutContextRef = useRef(null);
-		// Recording keys belong to the stage. They rest while a dialog covers it.
+		// Recording and preview shortcuts rest while a dialog covers the stage.
 		const isDialogOpenRef = useRef(false);
 		isDialogOpenRef.current = Boolean(exitConfirm.open || pendingMultiVocalDecision || pendingParentheticalLayoutDecision
 			|| showBulkCustomSpeakerDialog || showCharacterPronunciationConsent);
@@ -955,7 +957,7 @@ export function createSyncDataCreator({
 		const handleContainerMouseDown = useSyncCreatorPointerSelection({
 			react, document, target: recordingTarget, gestureRef: pointerGestureRef, suppressContextMenuRef: suppressNextLockContextMenuRef,
 			context: {
-				mode, hasLine: currentLineIndex < lyricsLines.length, isEditorOpen: isRecordingInputOpen,
+				mode, hasLine: currentLineIndex < lyricsLines.length, isEditorOpen: isRecordingInputOpen, isDialogOpenRef,
 				isCurrentSyncTargetMetaComplete, showMissingMetaToast, getCharIndexFromPoint,
 				handleDragStart, handleDragMove, handleDragEnd, handleDragCancel, applyRecordingLockRange, applyOffsetSelectionRange,
 			},
@@ -1157,7 +1159,8 @@ export function createSyncDataCreator({
 			layout: sessionReplacementLayout,
 			editor: {
 				setCurrentLineIndex, setSyncData, setMode, resetCurrentSyncInput, setHasUnsubmittedSync,
-				onClose: closeEditor,
+				// Escape may have opened the question while the submission was in flight.
+				onClose: exitConfirm.onConfirm,
 			},
 			timing: {
 				materialize: materializeSyncCreatorParallelDrafts, attachSource: attachSelectedLrclibSource,
@@ -1568,13 +1571,14 @@ export function createSyncDataCreator({
 		useSyncCreatorDialogEscape({
 			react, document,
 			closeDialog: exitConfirm.open ? exitConfirm.onCancel
-				: showBulkCustomSpeakerDialog ? closeBulkSpeakerDialog
-				: showCharacterPronunciationConsent ? cancelCharacterPronunciationConsent : null,
+				: showCharacterPronunciationConsent ? cancelCharacterPronunciationConsent
+				: showBulkCustomSpeakerDialog ? closeBulkSpeakerDialog : null,
 		});
 
 		const { showLivePreview, renderLivePreviewOverlay } = useSyncCreatorLivePreview({
 			react,
 			mode,
+			isDialogOpenRef,
 			setMode,
 			syncData,
 			lyricsLines,

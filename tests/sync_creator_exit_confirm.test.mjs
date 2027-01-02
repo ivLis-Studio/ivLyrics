@@ -65,8 +65,10 @@ async function mountEditor(t) {
 	const cleanup = () => cleanups.splice(0).forEach(dispose => dispose?.());
 	t.after(() => { cleanup(); h.dispose(); });
 	let open = false, saves = 0, unmounts = 0;
-	const focus = { current: null };
+	const refs = [];
+	let cursor;
 	const react = {
+		Component: class {},
 		Fragment: "fragment",
 		createElement(type, props, ...children) {
 			if (typeof type === "function") return { props };
@@ -77,14 +79,19 @@ async function mountEditor(t) {
 			return node;
 		},
 		useState: () => [open, next => { open = next; }],
-		useRef: () => focus,
+		useRef: current => refs[cursor++] ??= { current },
+		useMemo: build => build(),
 		useCallback: fn => fn,
 		useEffect: effect => cleanups.push(effect()),
 	};
 	window.confirm = message => { warnings.push(message); return false; };
+	window.SyncDataService = h.context.window.SyncDataService;
 	const noop = () => {};
 	Object.assign(h.context, {
 		react, document, window, useLayoutEffect: react.useEffect, s: {},
+		playbackTimeline: [], positionStore: {}, SyncCreatorLivePreviewClock: noop, readLyricRenderer: () => ({}),
+		currentParallelPartReadingMaps: [], currentLineCharacterPronunciationMap: null, currentLineRenderedPronunciationUnits: [],
+		showCharacterPronunciations: false, characterPronunciations: null, getSyncCreatorFuriganaMap: noop, furiganaRevision: 0,
 		flushDraftBeforeClose: async () => { saves++; return true; },
 		previousNavigableLineIndex: 0, nextNavigableLineIndex: 2,
 		manualPreviewExitRef: {}, pendingParallelNavigationRef: {}, historyListRef: {},
@@ -93,6 +100,7 @@ async function mountEditor(t) {
 		pendingParentheticalLayoutDecision: null, resolveParentheticalLayoutDecision: noop,
 		showBulkCustomSpeakerDialog: false, bulkCustomSpeakerColor: "", bulkCustomSpeakerFallback: "",
 		setBulkCustomSpeakerColor: noop, setBulkCustomSpeakerFallback: noop, applyBulkCustomSpeaker: noop,
+		setShowBulkCustomSpeakerDialog: value => { h.context.showBulkCustomSpeakerDialog = value; },
 		showCharacterPronunciationConsent: false, confirmCharacterPronunciationConsent: noop,
 		cancelCharacterPronunciationConsent: () => { h.context.showCharacterPronunciationConsent = false; },
 	});
@@ -110,6 +118,7 @@ async function mountEditor(t) {
 	const input = overlay.appendChild(document.createElement("input"));
 	let tree;
 	function render() {
+		cursor = 0;
 		cleanup();
 		if (tree?.contains(document.activeElement)) document.body.focus();
 		tree?.remove();
@@ -142,6 +151,8 @@ test("Escape opens the mounted editor's question and restores the previous focus
 		input.focus();
 		assert.equal(editor.escape().length, 2);
 		editor.press("Escape", { repeat: true });
+		editor.press("Escape", { isComposing: true });
+		editor.press("Escape", { defaultPrevented: true });
 		const [stay, leave] = editor.render();
 		assert.ok(stay && leave);
 		assert.equal(document.activeElement, stay);
@@ -196,13 +207,16 @@ test("a question blocks recording and seeking even after focus leaves its button
 	Object.assign(h.context.Spicetify.Player, { seek: () => calls.push("seek"), togglePlay: () => calls.push("play") });
 	h.press("ArrowRight", 5);
 	const before = h.input();
+	h.context.localStorage.getItem = key => key.endsWith("char-forward-alt-key") ? "ctrl+v" : null;
 	editor.escape();
 	document.body.focus();
 	for (const key of ["ArrowRight", " ", "z", "x", "Backspace", "Enter"]) editor.press(key);
+	editor.press("v", { ctrlKey: true });
 	assert.deepEqual(h.input(), before);
 	assert.deepEqual(calls, []);
 	assert.equal(h.advances, 0);
 	editor.escape();
+	assert.ok(editor.press("v", { ctrlKey: true }).defaultPrevented, "the configured key works again");
 	editor.press("Enter");
 	assert.equal(h.advances, 1);
 });
@@ -299,6 +313,25 @@ test("another Escape cannot reopen the question while a draft is saving", async 
 	assert.equal(editor.escape().length, 2);
 });
 
+test("holding Enter on Cancel cannot finish a line or activate the button that regains focus", async t => {
+	const editor = await mountEditor(t);
+	const { h } = editor;
+	h.press("ArrowRight", 18);
+	const marks = h.input();
+	const button = editor.input.parentNode.appendChild(editor.document.createElement("button"));
+	button.focus();
+	const [stay] = editor.escape();
+	if (!editor.press("Enter").defaultPrevented) stay.props.onClick();
+	assert.equal(editor.render().length, 0);
+	assert.ok(editor.document.activeElement === button);
+	const repeated = editor.press("Enter", { repeat: true });
+	assert.deepEqual(h.input(), marks);
+	assert.equal(h.advances, 0);
+	assert.ok(repeated.defaultPrevented);
+	editor.press("Enter");
+	assert.equal(h.advances, 1);
+});
+
 test("the exit question keeps pending vocal choices in the tree", async t => {
 	const editor = await mountEditor(t);
 	editor.h.context.pendingMultiVocalDecision = { preview: "A (B)" };
@@ -316,4 +349,97 @@ test("a late pronunciation prompt waits for the exit question", async t => {
 	assert.equal(editor.escape().length, 2);
 	assert.equal(editor.document.querySelector('[aria-modal="true"]'), null);
 	assert.equal(editor.escape().length, 0);
+});
+
+test("Escape dismisses only the top prompt before leaving the preview", async t => {
+	const editor = await mountEditor(t);
+	const { context } = editor.h;
+	context.mode = "preview";
+	context.showBulkCustomSpeakerDialog = true;
+	context.showCharacterPronunciationConsent = true;
+	assert.equal(editor.render().length, 4);
+	assert.equal(editor.escape().length, 2);
+	assert.equal(context.showCharacterPronunciationConsent, false);
+	assert.equal(context.showBulkCustomSpeakerDialog, true);
+	assert.equal(context.mode, "preview");
+	assert.equal(editor.escape().length, 0);
+	assert.equal(context.mode, "preview");
+	assert.equal(editor.escape().length, 0);
+	assert.equal(context.mode, "idle");
+	assert.equal(editor.escape().length, 2);
+	assert.equal(editor.saves, 0);
+});
+
+test("preview leaves held, composed and already consumed Escape alone", async t => {
+	const editor = await mountEditor(t);
+	editor.h.context.mode = "preview";
+	editor.render();
+	for (const options of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }]) {
+		editor.press("Escape", options);
+		assert.equal(editor.h.context.mode, "preview", JSON.stringify(options));
+		assert.equal(editor.render().length, 0);
+	}
+});
+
+test("Escape asks above a required parenthetical choice without answering it", async t => {
+	const editor = await mountEditor(t);
+	const { context } = editor.h;
+	context.mode = "preview";
+	context.pendingParentheticalLayoutDecision = { original: "A (B) (C)" };
+	context.resolveParentheticalLayoutDecision = assert.fail;
+	assert.equal(editor.render().length, 2);
+	assert.equal(editor.escape().length, 4);
+	assert.equal(editor.escape().length, 2);
+	assert.equal(context.mode, "preview");
+	assert.equal(editor.saves, 0);
+});
+
+test("a new mouse or touch press behind the question cannot start a recording", async t => {
+	const editor = await mountEditor(t);
+	const { h } = editor;
+	h.press("ArrowRight", 18);
+	const marks = h.input();
+	editor.escape();
+	const point = { clientX: 2, clientY: 0 };
+	for (const press of [{ button: 0, ...point }, { changedTouches: [{ identifier: 3, ...point }] }]) {
+		h.pointerStart(20, press);
+		assert.equal(h.context.isDragging, false);
+		assert.deepEqual(h.input(), marks);
+	}
+});
+
+test("a cancelled right drag cannot lock a character when the context menu arrives on release", async t => {
+	const editor = await mountEditor(t);
+	const { h } = editor;
+	h.press("ArrowRight", 18);
+	const marks = h.input();
+	h.pointerStart(20, { button: 2, clientX: 1, clientY: 0 });
+	editor.escape();
+	editor.escape();
+	h.pointerEvent("mouseup", 21, { button: 2, clientX: 4, clientY: 0 });
+	h.contextMenu(4);
+	assert.deepEqual(h.input(), marks);
+	assert.equal(h.context.getActiveRecordingLockRange(), null);
+});
+
+test("an automatic close after submit retires a question opened during submission", async t => {
+	const editor = await mountEditor(t);
+	const { context, api } = editor.h;
+	const save = Promise.withResolvers(), saving = Promise.withResolvers();
+	context.mode = "idle";
+	context.provider = context.providerRef.current = "spotify";
+	context.trackIsrc = "USFIX1234567";
+	context.flushDraftBeforeClose = () => { saving.resolve(); return save.promise; };
+	editor.input.focus();
+	editor.render();
+	const submitted = api.handleSubmit();
+	assert.equal(editor.escape().length, 2);
+	await saving.promise;
+	assert.equal(editor.render().length, 0);
+	assert.equal(editor.escape().length, 0);
+	save.resolve(false);
+	await submitted;
+	assert.equal(editor.unmounts, 0);
+	assert.equal(editor.warnings.length, 1);
+	assert.ok(editor.document.activeElement === editor.input);
 });

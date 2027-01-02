@@ -93,7 +93,7 @@ function createEditor({ rows = ['PRE', 'ABCD', 'TAIL'], data = null } = {}) {
         trackId: 'fixture', trackUri: 'spotify:track:fixture', trackIsrc: '',
         trackName: 'Fixture', artistName: 'Fixture', albumName: '', trackDurationMs: 120000,
         provider: 'lrclib', addonId: 'lrclib', sessionTrackKey: 'fixture', lyrics: {},
-        trackInfo: {}, onClose: null, closeEditor: async () => {}, ensureScoreTracker: () => null, isLoading: false, isLoadingLrclibId: false,
+        trackInfo: {}, onClose: null, exitConfirm: { onConfirm: async () => {} }, ensureScoreTracker: () => null, isLoading: false, isLoadingLrclibId: false,
         hasUnsubmittedSync: false, resetCurrentSyncInput() {}, discardKeyboardInput() { context.charTimesRef.current = []; },
         runPublication: (operation, canContinue) => operation(canContinue), isEditorOpen: () => true,
         captureEditorDraftOwnership: () => () => true,

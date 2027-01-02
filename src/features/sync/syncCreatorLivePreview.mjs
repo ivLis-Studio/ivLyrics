@@ -1,4 +1,5 @@
 import { getLyricsTypographyStyleVariables } from "#ivlyrics/lyrics/lyricsTypography.mjs";
+import { isSyncCreatorEscape } from "./syncCreatorDialogs.mjs";
 import { foldLyricRadicals } from "#ivlyrics/lyrics/lyricRadicals.mjs";
 import { getSyncedLinePlaybackState } from "#ivlyrics/lyrics/lyricPlaybackTimeline.mjs";
 import { getSyncCreatorPlaybackLineIndex } from "./syncCreatorPlaybackTimeline.mjs";
@@ -103,6 +104,7 @@ export function getSyncCreatorPreviewVariables({
 export function useSyncCreatorLivePreview({
 	react,
 	mode,
+	isDialogOpenRef,
 	setMode,
 	syncData,
 	lyricsLines,
@@ -169,15 +171,15 @@ export function useSyncCreatorLivePreview({
 	useEffect(() => {
 		if (!showLivePreview) return undefined;
 		const handlePreviewEscape = (event) => {
-			if (event?.key !== 'Escape' && event?.key !== 'Esc') return;
-			// The overlay asks to close the editor for an Escape that nobody claimed.
+			// Preview may have registered its listener before the dialog above it.
+			if (isDialogOpenRef?.current || event.repeat || !isSyncCreatorEscape(event)) return;
 			event.preventDefault();
 			setMode('idle');
 		};
 		const document = getDocument();
 		document.addEventListener('keydown', handlePreviewEscape, true);
 		return () => document.removeEventListener('keydown', handlePreviewEscape, true);
-	}, [showLivePreview]);
+	}, [showLivePreview, isDialogOpenRef, setMode]);
 	const previewFuriganaCacheRef = useRef({ maps: new Map() });
 	const editorGlyphSize = Number.parseInt(glyphFontSize, 10) || 32;
 	const previewSettingsRevisionRef = useRef(0);

@@ -1,4 +1,4 @@
-import { isKeyboardShortcutComposition } from "../../core/keyboardShortcut.mjs";
+import { isSyncCreatorEscape } from "./syncCreatorDialogs.mjs";
 import { canMountReactDom, createReactDomMount, createReactMountBoundary } from "../../spicetify/routeReactDom.mjs";
 
 export function createSyncCreatorOverlay({ react, host, document, readReactDom, readUtils, getEditor, translate, notifyError }) {
@@ -67,7 +67,7 @@ export function createSyncCreatorOverlay({ react, host, document, readReactDom, 
 
     // Recording shortcuts may claim Escape before it reaches the overlay.
     const handleEscape = (e) => {
-      if (e.key !== "Escape" || e.repeat || e.defaultPrevented || isKeyboardShortcutComposition(e)) return;
+      if (e.repeat || !isSyncCreatorEscape(e)) return;
       if (closeRequest) {
         closeRequest().catch(error => console.error("[ivLyrics] Failed to close the sync creator:", error));
       } else {

@@ -10,7 +10,7 @@ function findTouch(touches, identifier) {
 export function createSyncCreatorPointerGestures({ document, gestureRef, suppressContextMenuRef, getContext }) {
 	function start(event) {
 		const context = getContext();
-		if (gestureRef.current || !context?.hasLine || !context.isEditorOpen()) return;
+		if (gestureRef.current || !context?.hasLine || context.isDialogOpenRef?.current || !context.isEditorOpen()) return;
 		const touch = event.changedTouches?.[0] ?? event.touches?.[0];
 		if (!touch && event.button !== 0 && event.button !== 2) return;
 		const selection = !touch && event.button === 2;
