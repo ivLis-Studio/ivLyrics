@@ -75,7 +75,7 @@ const collect = (node, matches, found = []) => {
 	return found;
 };
 
-const openEditor = async (t, lyricsLines, lines, { compact = false } = {}) => {
+const openEditor = async (t, lyricsLines, lines, { compact = false, progress = 0 } = {}) => {
 	const storage = { getItem: () => null, setItem() {}, removeItem() {} };
 	const document = { ...createNode(), body: createNode(), documentElement: createNode(), visibilityState: "visible", createElement: createNode };
 	const IntersectionObserver = class { observe() {} disconnect() {} };
@@ -96,7 +96,7 @@ const openEditor = async (t, lyricsLines, lines, { compact = false } = {}) => {
 	let file;
 	const uri = "spotify:track:0000000000000000000001";
 	const player = {
-		data: { item: { uri } }, getProgress: () => 0, getDuration: () => 60000, isPlaying: () => false,
+		data: { item: { uri } }, getProgress: () => progress, getDuration: () => 60000, isPlaying: () => false,
 		addEventListener() {}, removeEventListener() {}, play() {}, seek(ms) { seeks.push(ms); },
 	};
 	const { SyncDataCreator } = createSyncDataCreator({
@@ -123,7 +123,7 @@ const openEditor = async (t, lyricsLines, lines, { compact = false } = {}) => {
 	const strips = () => find(node => typeof node.type === "function" && Array.isArray(node.props.blocks));
 	const button = label => find(node => node.type === "button" && node.props.children[0] === label)[0].props;
 	const editor = {
-		seeks,
+		seeks, button,
 		rows: () => strips().map(({ props }) => props.blocks.map(block => `${block.text}@${block.time}`).join(" ")),
 		active: () => strips().find(strip => strip.props.editable)?.props,
 		loop: () => find(node => "onRangeMove" in node.props)[0].props.range,
@@ -199,6 +199,27 @@ test("joining a vocal that is not recorded yet does not make it look timed", asy
 	assert.match(editor.health(), /\[b\] Vocal part not synced/);
 	assert.deepEqual(editor.rows(), ["A@11 B@11.25"]);
 	assert.equal(editor.active(), undefined, "an end set here would land on B");
+});
+
+test("End now waits for the last vocal of a joined line to be recorded", async (t) => {
+	const editor = await openEditor(t, ["ABCD"], [splitLine(0, [11, 11.25, 11.25, 11.25], [2], [vocal("a", 0, 1, [11, 11.25]), vocal("b", 2, 3)])], { progress: 15000 });
+	assert.equal(editor.button("syncCreator.lastCharEnd.markNow").disabled, false, "A B can be held while it is its own row");
+	await editor.clickSplit(2);
+	assert.equal(editor.button("syncCreator.lastCharEnd.markNow").disabled, true);
+	const before = await editor.export();
+	// The keyboard shortcut runs the same action without a disabled button in the way.
+	await editor.click("syncCreator.lastCharEnd.markNow");
+	assert.deepEqual(await editor.export(), before);
+});
+
+test("End now still holds a recorded last vocal when an earlier one is empty", async (t) => {
+	const editor = await openEditor(t, ["ABCD"], [splitLine(0, [11, 11, 11, 11.25], [2], [vocal("a", 0, 1), vocal("b", 2, 3, [11, 11.25])])], { progress: 15000 });
+	await editor.clickSplit(2);
+	await editor.click("syncCreator.lastCharEnd.markNow");
+	await editor.clickSplit(2);
+	await editor.selectRow("2");
+	assert.equal(editor.active().blocks.at(-1).text, "D");
+	assert.equal(editor.active().blocks.at(-1).end, 15);
 });
 
 test("removing or adding one of several splits keeps every vocal's marks in the panel", async (t) => {

@@ -1,4 +1,4 @@
-import { areSyncCreatorParallelRangesEqual, findSyncCreatorTailPart } from './parallelTiming.mjs';
+import { areSyncCreatorParallelRangesEqual, findSyncCreatorTailPart, getSyncCreatorPartEnd } from './parallelTiming.mjs';
 import {
 	countSyncCreatorRangeChars, decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, roundSyncCreatorTime,
 } from './timingGranularity.mjs';
@@ -26,6 +26,8 @@ export function createSyncCreatorLastCharEnd({
 		const line = currentExistingLineData;
 		if (!line) return null;
 		const targetPart = getTargetPart(line);
+		// The line's last character is not recorded yet, so a held end would land on an earlier vocal.
+		if (!activeParallelPart && line.parallel?.parts?.some(part => getSyncCreatorPartEnd(part) > getSyncCreatorPartEnd(targetPart))) return null;
 		const target = targetPart
 			? line.parallel?.parts?.find(part => matchesPart(part, targetPart))
 			: line;
