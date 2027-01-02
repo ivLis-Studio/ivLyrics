@@ -39,6 +39,8 @@ export function createSyncedLyricsPages({
         const { isScrolling, handleContainerClick, beginBrowsing, renderItems, compactOffset } = useSyncedLyricsEngine({
             lyrics,
             position: karaokePosition,
+            // A seek can end browsing before React updates position. Keep the same karaoke advance.
+            readPosition: liveClock?.getPosition ?? getFrameAlignedLyricsPlaybackPosition,
             compact,
             isKara,
             containerRef: pageRef,

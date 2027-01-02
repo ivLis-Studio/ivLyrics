@@ -3,95 +3,108 @@ const LYRIC_ROW_CLASS = "lyrics-lyricsContainer-LyricsLine";
 const INTERACTIVE_TARGET = 'button, a[href], input, select, textarea, [role="button"], [contenteditable="true"]';
 const ROW_ACTIVATION_KEYS = new Set(["Enter", " ", "Spacebar"]);
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Spacebar"]);
-const MANUAL_BLUR_LIMIT = 3;
+const BROWSING_BLUR_FADE = { duration: 320, easing: "ease-out" };
 const MANUAL_SCROLL_IDLE_MS = 3000;
+
+const isOnScreen = (rect, screenTop, screenHeight) =>
+	rect.top < screenTop + screenHeight && rect.top + rect.height > screenTop;
 
 // Manual scrolling moves the existing transformed lyric surface. A translated
 // origin plus a spacer gives native scrolling room above and below the playhead
 // without changing row widths, wrapping, gaps, or the fullscreen layout.
 export function createSyncedLyricsScroller({
 	container, onActiveChange, returnPositions, getAnchorRatio,
-	hostEvents, player, createSpacer, scheduleFrame, cancelFrame, scheduleTimer, cancelTimer, now,
+	hostEvents, player, createSpacer, scheduleTimer, cancelTimer, now,
+	readFilter, prefersReducedMotion, readPosition, isPlaybackLine,
 }) {
+	const blurFades = new Map();
 	let session = null;
 	let idleTimer = null;
-	let paintFrame = null;
 	let touchY = null;
 	let disposed = false;
 	const clearIdle = () => {
 		if (idleTimer !== null) cancelTimer(idleTimer);
 		idleTimer = null;
 	};
+	const cancelFades = () => {
+		blurFades.forEach(fade => fade.cancel());
+		blurFades.clear();
+	};
+	// The stylesheet removes the fade blur while browsing. Ease each line from the
+	// blur it shows now to whatever the stylesheet gives it next: a keyframe
+	// without an end value follows the line even when its blur index changes.
+	// A CSS transition would also run on every line change during playback.
+	const fadeBlur = (elements) => {
+		if (prefersReducedMotion() || !container.closest(".blur-enabled")) return cancelFades();
+		const contents = elements.flatMap(element => Array.from(element.children));
+		const filters = contents.map(readFilter);
+		// Sample interrupted fades first, then retire even the ones now off screen.
+		cancelFades();
+		contents.forEach((content, index) => {
+			const from = filters[index] === "none" ? "blur(0px)" : filters[index];
+			try {
+				const fade = content.animate([{ filter: from, offset: 0 }], BROWSING_BLUR_FADE);
+				fade.addEventListener("finish", () => {
+					if (blurFades.get(content) === fade) blurFades.delete(content);
+				}, { once: true });
+				blurFades.set(content, fade);
+			} catch {
+				// The stylesheet still switches the blur, and scrolling must go on.
+			}
+		});
+	};
 	const finish = (animate = true, seekTime = null) => {
 		clearIdle();
-		if (!animate) returnPositions.delete(container);
+		if (!animate) {
+			returnPositions.delete(container);
+			cancelFades();
+		}
 		if (!session) return;
 		const { root, spacer, rows } = session;
 		if (animate) {
 			// Save screen coordinates before releasing native scrolling. The normal
 			// row animator consumes these after the new anchor/offset commit.
+			const screenTop = container.getBoundingClientRect().top;
+			const screenHeight = container.clientHeight;
+			const elements = rows.map(({ element }) => element);
+			const rects = elements.map(element => element.getBoundingClientRect());
 			returnPositions.set(container, {
-				positions: new Map(rows.map(({ element }) => [element, element.getBoundingClientRect().top])),
+				positions: new Map(elements.map((element, index) => [element, rects[index].top])),
 				seekTime, expiresAt: now() + 800, pending: true,
 			});
+			// Hidden lines pack closer on return. Measure the gap between the nearest
+			// edges: either line can be taller than the viewport or have a vocal anchor.
+			const time = seekTime ?? Math.round(readPosition());
+			const target = Math.max(0, elements.findLastIndex(element => Number(element.dataset.lyricsSeekTime) <= time));
+			let stacked = 0;
+			const bottoms = rects.map(rect => stacked += rect.height);
+			const start = bottoms[target] - rects[target].height - screenHeight;
+			const end = bottoms[target] + screenHeight;
+			fadeBlur(elements.filter((_, index) => {
+				const rect = rects[index];
+				if (!rect.height) return false;
+				if (isOnScreen(rect, screenTop, screenHeight)) return true;
+				if (bottoms[index] > start && bottoms[index] - rect.height < end) return true;
+				// Playback rows can cross the screen or shift in with karaoke pre-centering.
+				return isPlaybackLine?.(index - target);
+			}));
 		}
 		session = null;
-		if (paintFrame !== null) cancelFrame(paintFrame);
-		paintFrame = null;
 		root.style.removeProperty("translate");
 		spacer.remove();
 		container.classList.remove("scrolling-active");
 		container.scrollTop = 0;
-		rows.forEach(({ element }) => element.style.removeProperty("--manual-blur-index"));
 		if (!disposed) onActiveChange(false);
 	};
 	const extend = () => {
 		clearIdle();
 		if (touchY === null) idleTimer = scheduleTimer(() => finish(), MANUAL_SCROLL_IDLE_MS);
 	};
-	const paint = () => {
-		paintFrame = null;
-		if (!session) return;
-		const { rows, origin, anchor, lastPaintedRow } = session;
-		const displacement = origin - container.scrollTop;
-		let closest = 0;
-		let distance = Math.abs(rows[0].center + displacement - anchor);
-		for (let index = 1; index < rows.length; index++) {
-			const candidate = Math.abs(rows[index].center + displacement - anchor);
-			if (candidate < distance) {
-				distance = candidate;
-				closest = index;
-			}
-		}
-		if (closest === lastPaintedRow) return;
-
-		const writeBlur = (index) => {
-			const nextBlur = Math.min(Math.abs(index - closest), MANUAL_BLUR_LIMIT);
-			if (lastPaintedRow === null || nextBlur !== Math.min(Math.abs(index - lastPaintedRow), MANUAL_BLUR_LIMIT)) {
-				rows[index].element.style.setProperty("--manual-blur-index", nextBlur);
-			}
-		};
-		if (lastPaintedRow === null) {
-			for (let index = 0; index < rows.length; index++) writeBlur(index);
-		} else {
-			// Only rows within the previous or current focus band's range can
-			// change. The rest keep the same capped blur.
-			const radius = MANUAL_BLUR_LIMIT - 1;
-			const oldStart = Math.max(0, lastPaintedRow - radius);
-			const oldEnd = Math.min(rows.length - 1, lastPaintedRow + radius);
-			const newStart = Math.max(0, closest - radius);
-			const newEnd = Math.min(rows.length - 1, closest + radius);
-			for (let index = oldStart; index <= oldEnd; index++) writeBlur(index);
-			for (let index = newStart; index <= newEnd; index++) {
-				if (index < oldStart || index > oldEnd) writeBlur(index);
-			}
-		}
-		session.lastPaintedRow = closest;
-	};
 	const begin = () => {
 		if (session) return true;
 		const root = container.querySelector(SYNCED_ROOT_SELECTOR);
-		if (!root || container.clientHeight === 0) return false;
+		const screenHeight = container.clientHeight;
+		if (!root || screenHeight === 0) return false;
 		returnPositions.delete(container);
 		// Freeze in-flight row motion before measuring; browsing starts exactly
 		// where the user caught the surface, even during a line handoff.
@@ -101,20 +114,25 @@ export function createSyncedLyricsScroller({
 			.filter(element => element.classList.contains(LYRIC_ROW_CLASS) && element.textContent.trim())
 			.map(element => {
 				const rect = element.getBoundingClientRect();
-				return { element, center: rect.top - bounds.top + rect.height / 2 };
+				return {
+					element, center: rect.top - bounds.top + rect.height / 2,
+					onScreen: rect.height > 0 && isOnScreen(rect, bounds.top, screenHeight),
+				};
 			});
 		if (!rows.length) return false;
-		const anchor = container.clientHeight * getAnchorRatio(container);
+		const anchor = screenHeight * getAnchorRatio(container);
 		const origin = Math.max(0, anchor - rows[0].center);
 		const maxScroll = origin + Math.max(0, rows.at(-1).center - anchor);
 		const spacer = createSpacer();
 		spacer.className = "lyrics-native-scroll-spacer";
 		spacer.setAttribute("aria-hidden", "true");
-		spacer.style.height = `${container.clientHeight + maxScroll}px`;
+		spacer.style.height = `${screenHeight + maxScroll}px`;
+		// Read the blur before the writes below, so styles are not computed twice.
+		fadeBlur(rows.flatMap(({ element, onScreen }) => onScreen ? [element] : []));
 		root.style.translate = `0 ${origin}px`;
 		container.appendChild(spacer);
 		container.classList.add("scrolling-active");
-		session = { root, spacer, origin, maxScroll, rows, anchor, lastPaintedRow: null };
+		session = { root, spacer, origin, maxScroll, rows };
 		container.scrollTop = origin;
 		onActiveChange(true);
 		return true;
@@ -134,7 +152,6 @@ export function createSyncedLyricsScroller({
 		if (!session) return;
 		const clamped = Math.max(0, Math.min(session.maxScroll, container.scrollTop));
 		if (container.scrollTop !== clamped) container.scrollTop = clamped;
-		if (paintFrame === null) paintFrame = scheduleFrame(paint);
 		extend();
 	};
 	const keydown = (event) => {
@@ -173,6 +190,7 @@ export function createSyncedLyricsScroller({
 	};
 	const touchend = () => { touchY = null; if (session) extend(); };
 	const reset = () => { touchY = null; finish(false); };
+	const motionQuery = hostEvents.matchMedia?.("(prefers-reduced-motion: reduce)");
 	const seek = () => finish();
 	const selectLine = (event) => {
 		if (event.type === "keydown" && !ROW_ACTIVATION_KEYS.has(event.key)) return;
@@ -186,6 +204,7 @@ export function createSyncedLyricsScroller({
 		container.addEventListener(type, listener, { passive: type !== "wheel" && type !== "touchmove" && type !== "keydown" });
 	}
 	hostEvents.addEventListener("resize", reset);
+	motionQuery?.addEventListener?.("change", cancelFades);
 	player?.addEventListener?.("onseek", seek);
 	player?.addEventListener?.("songchange", reset);
 	return {
@@ -197,6 +216,7 @@ export function createSyncedLyricsScroller({
 			container.removeEventListener("keydown", selectLine, true);
 			for (const [type, listener] of Object.entries(listeners)) container.removeEventListener(type, listener);
 			hostEvents.removeEventListener("resize", reset);
+			motionQuery?.removeEventListener?.("change", cancelFades);
 			player?.removeEventListener?.("onseek", seek);
 			player?.removeEventListener?.("songchange", reset);
 		},
@@ -298,8 +318,10 @@ function trackExpandedLyricsScrolling({
 export function createLyricsScrollActivityHook({ react, getPlayer, getReturnPositions, ...environment }) {
 	const { useCallback, useEffect, useRef, useState } = react;
 	const useLayoutEffect = react.useLayoutEffect || useEffect;
-	return function useScrollActivity({ container, lyricsId, preserveLayout, settingsRevision }) {
+	return function useScrollActivity({ container, lyricsId, preserveLayout, settingsRevision, readPosition }) {
 		const controllerRef = useRef(null);
+		const positionReader = useRef(readPosition);
+		positionReader.current = readPosition;
 		const [isScrolling, setIsScrolling] = useState(false);
 
 		useLayoutEffect(() => {
@@ -307,7 +329,9 @@ export function createLyricsScrollActivityHook({ react, getPlayer, getReturnPosi
 			if (!container) return;
 			const shared = { ...environment, container, player: getPlayer(), onActiveChange: setIsScrolling };
 			const controller = preserveLayout
-				? createSyncedLyricsScroller({ ...shared, returnPositions: getReturnPositions() })
+				? createSyncedLyricsScroller({
+					...shared, readPosition: () => positionReader.current(), returnPositions: getReturnPositions(),
+				})
 				: trackExpandedLyricsScrolling(shared);
 			controllerRef.current = controller;
 			return () => {

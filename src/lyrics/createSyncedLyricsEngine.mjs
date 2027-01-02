@@ -27,6 +27,7 @@ export function createSyncedLyricsEngine({
     return function useSyncedLyricsEngine({
         lyrics,
         position,
+        readPosition,
         compact = false,
         isKara = false,
         containerRef,
@@ -38,7 +39,7 @@ export function createSyncedLyricsEngine({
     }) {
         const leadingEmptyLines = getSyncedLeadingEmptyLineCount(compact);
         const { isScrolling, handleContainerClick, beginBrowsing } = useScrollActivity({
-            container, lyricsId, preserveLayout: compact,
+            container, lyricsId, preserveLayout: compact, readPosition,
             settingsRevision: compact ? settingsRevision : undefined,
         });
 
