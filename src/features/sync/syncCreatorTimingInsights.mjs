@@ -853,10 +853,13 @@ function useSyncCreatorTimingInsights({
 		() => getSyncLoopAutoRange(model, loopLineIndex, playbackTimeline, durationMs),
 		[model, loopLineIndex, playbackTimeline, durationMs]
 	);
-	const loopRange = manualRange || autoRange;
+	// Preview scrolls the timeline independently of the range the loop button will play.
+	const windowRange = manualRange || autoRange;
+	const resetOnEnable = !loopEnabled && manualLoop?.followed && Boolean(autoRange);
+	const loopRange = resetOnEnable ? autoRange : windowRange;
 	const loopActive = loopEnabled && Boolean(loopRange) && mode !== 'record';
-	const rangeRef = useRef(loopRange);
-	rangeRef.current = loopRange;
+	const rangeRef = useRef(windowRange);
+	rangeRef.current = windowRange;
 	const lastFollowedLineRef = useRef(loopLineIndex);
 	useEffect(() => {
 		if (mode !== 'preview' || loopEnabled) {
@@ -924,10 +927,9 @@ function useSyncCreatorTimingInsights({
 	}, [loopActive, getPlayer, seekPlayer, durationMs]);
 	const toggleLoop = useCallback(() => {
 		const next = !loopEnabled;
-		const followed = next && manualLoop?.followed && Boolean(autoRange);
-		const range = followed ? autoRange : rangeRef.current;
+		const range = resetOnEnable ? autoRange : rangeRef.current;
 		if (next && !range) return;
-		if (followed) {
+		if (resetOnEnable) {
 			rangeRef.current = autoRange;
 			setManualLoop(null);
 		}
@@ -935,7 +937,7 @@ function useSyncCreatorTimingInsights({
 		const player = getPlayer();
 		const position = readSyncCreatorPosition(player?.getProgress?.());
 		if (next && range && mode !== 'record' && position !== null && (position < range.start || position >= range.end)) seekPlayer(player, range.start);
-	}, [loopEnabled, manualLoop, autoRange, getPlayer, mode, seekPlayer]);
+	}, [loopEnabled, resetOnEnable, autoRange, getPlayer, mode, seekPlayer]);
 	const setLoopRange = useCallback((startMs, endMs) => {
 		const limit = Number(durationMs) > 0 ? Number(durationMs) : Infinity;
 		const start = Math.max(0, Math.min(limit - SYNC_LOOP_MIN_MS, Math.round(startMs)));
@@ -1019,6 +1021,8 @@ function useSyncCreatorTimingInsights({
 		issues,
 		view,
 		readingCtx,
+		windowRange,
+		// isManual counts a window that preview moved, because resetting is how the timeline gets back to the line.
 		loop: { enabled: loopEnabled, active: loopActive, range: loopRange, isManual: Boolean(manualRange), toggleLoop, changeLoopEdge, setLoopRange, resetLoopRange },
 		seekTo,
 		selectLine,
