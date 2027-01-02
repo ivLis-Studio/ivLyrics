@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createSyncedLyricsScroller } from '../src/lyrics/lyricsScrollActivity.mjs';
+import { createSpotifyPlaybackClock } from '../src/core/PlaybackClock.js';
+import { createLyricsViewClock } from '../src/lyrics/lyricsPlaybackView.mjs';
+import { createLyricsScrollActivityHook, createSyncedLyricsScroller } from '../src/lyrics/lyricsScrollActivity.mjs';
 
-function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980], blurEnabled = true, reducedMotion = false } = {}) {
+function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980], blurEnabled = true, reducedMotion = false, position = 15000, connect } = {}) {
   const listeners = new Map(), windowListeners = new Map(), playerListeners = new Map();
-  const timers = new Map(), changes = [], fades = [];
-  let nextId = 0, reads = 0;
+  const timers = new Map(), changes = [], fades = [], spacers = new Set();
+  const state = { position, reducedMotion };
+  let nextId = 0, reads = 0, heightReads = 0;
   const style = () => ({
     setProperty(key, value) { this[key] = String(value); },
     removeProperty(key) { delete this[key]; },
@@ -15,16 +18,16 @@ function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980
   const content = (row) => ({
     filter: 'blur(4.5px)',
     animate(keyframes, options) {
-      const fade = Object.assign(new EventTarget(), { row, keyframes, options, browsing: classes.has('scrolling-active'), cancel() { this.cancelled = true; } });
+      const fade = Object.assign(new EventTarget(), { row, keyframes, options, moved: 'translate' in root.style, browsing: classes.has('scrolling-active'), cancel() { this.cancelled = true; } });
       fades.push(fade); return fade;
     },
   });
   const root = { style: style(), children: [] };
   const container = {
-    scrollTop: 0, clientHeight: 600,
+    scrollTop: 0, get clientHeight() { heightReads++; return 600; },
     classList: { add: key => classes.add(key), remove: key => classes.delete(key), contains: key => classes.has(key) },
     closest: selector => blurEnabled && selector === '.blur-enabled' ? {} : null, querySelector: () => root, getBoundingClientRect: () => ({ top: 100 }),
-    appendChild(node) { this.spacer = node; }, contains: element => root.children.includes(element),
+    appendChild(node) { this.spacer = node; spacers.add(node); }, contains: element => root.children.includes(element),
     addEventListener(type, listener, options) { listeners.set(`${type}:${options === true}`, listener); },
     removeEventListener(type, listener, options) { listeners.delete(`${type}:${options === true}`); },
   };
@@ -39,15 +42,17 @@ function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980
     },
   }));
   const returns = new WeakMap();
-  const scroller = createSyncedLyricsScroller({
-    container, onActiveChange: active => changes.push(active),
-    createSpacer: () => ({ style: style(), setAttribute() {}, remove() { container.spacer = null; } }),
+  const environment = {
+    createSpacer: () => ({ style: style(), setAttribute() {}, remove() { container.spacer = null; spacers.delete(this); } }),
     hostEvents: { addEventListener: (key, cb) => windowListeners.set(key, cb), removeEventListener: key => windowListeners.delete(key) },
-    player: { addEventListener: (key, cb) => playerListeners.set(key, cb), removeEventListener: key => playerListeners.delete(key) },
-    returnPositions: returns, getAnchorRatio: () => anchorRatio,
+    getAnchorRatio: () => anchorRatio,
     scheduleTimer: cb => { timers.set(++nextId, cb); return nextId; }, cancelTimer: id => timers.delete(id),
-    readFilter: element => element.filter, prefersReducedMotion: () => reducedMotion,
-    now: () => 9000,
+    readFilter: element => element.filter, prefersReducedMotion: () => state.reducedMotion,
+    readPosition: () => state.position, now: () => 9000,
+  };
+  const player = { addEventListener: (key, cb) => playerListeners.set(key, cb), removeEventListener: key => playerListeners.delete(key) };
+  const scroller = connect ? connect({ container, environment, player, returns }) : createSyncedLyricsScroller({
+    ...environment, container, player, returnPositions: returns, onActiveChange: active => changes.push(active),
   });
   const emit = (type, data = {}, capture = false) => {
     const event = { type, deltaX: 0, deltaY: 0, deltaMode: 0, target: container,
@@ -55,7 +60,8 @@ function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980
     listeners.get(`${type}:${capture}`)?.(event); return event;
   };
   return { container, root, changes, timers, returns, scroller, listeners, windowListeners, playerListeners, emit,
-    readCount: () => reads, fades,
+    readCount: () => reads, heightReads: () => heightReads, fades, state, spacers,
+    fadedRows: (from = 0) => [...new Set(fades.slice(from).map(fade => fade.row))],
     flush() { emit('scroll'); },
     idle() { const pending = [...timers.values()]; timers.clear(); pending.forEach(cb => cb()); },
   };
@@ -88,7 +94,9 @@ test('the blur of the lines on screen eases out when browsing starts and back in
   assert.deepEqual(h.fades.map(fade => fade.row), [3, 3]);
   for (const fade of h.fades) {
     assert.deepEqual(fade.keyframes, [{ filter: 'blur(4.5px)', offset: 0 }], 'the end follows the stylesheet');
-    assert.ok(fade.options.duration > 0);
+    assert.deepEqual(fade.options, { duration: 320, easing: 'ease-out' });
+    assert.equal(fade.browsing, false, 'the blur is read before the stylesheet removes it');
+    assert.equal(fade.moved, false, 'the blur is read before the layout changes');
   }
   h.emit('wheel', { deltaY: 200 }); h.flush();
   assert.equal(h.fades.length, 2, 'scrolling on does not start the fade again');
@@ -99,8 +107,9 @@ test('the blur of the lines on screen eases out when browsing starts and back in
   h.root.children[3].children[0].filter = 'blur(2px)';
   h.idle();
   const back = h.fades.slice(2);
-  assert.equal(back.length, 12, 'every row fades, since rows off screen travel back in');
+  assert.equal(back.length, 12, 'rows off screen fade too, since they travel back in');
   assert.ok(back.every(fade => fade.browsing), 'the blur is read before the page leaves browsing');
+  assert.ok(back.every(fade => fade.options.duration === 320 && fade.options.easing === 'ease-out'));
   assert.equal(back[6].keyframes[0].filter, 'blur(2px)', 'an interrupted fade goes on from what it shows');
   assert.equal(interrupted.cancelled, true);
   assert.equal(h.fades[1].cancelled, undefined);
@@ -117,6 +126,165 @@ test('no blur fades without the fade blur setting, with reduced motion, or on a 
   h.emit('wheel', { deltaY: 1 });
   h.windowListeners.get('resize')();
   assert.equal(h.fades.length, 2);
+});
+
+// Rows of 80px, 100px apart in a 600px screen, with the sung row at the middle when
+// it starts. Without the gaps, seven rows on each side fit in one screen.
+const longSong = (length, sung) => Array.from({ length }, (_, index) => 300 + 100 * (index - sung));
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+
+test('returning fades the lines on screen and around the sung line, however long the song is', () => {
+  for (const length of [60, 1000]) {
+    const h = harness({ centers: longSong(length, 20), position: 20 * 5000 });
+    h.emit('wheel', { deltaY: 2000 });
+    assert.ok(h.heightReads() <= 3, 'the screen is not measured again for every row');
+    const started = h.fades.length;
+    // The song went on while browsing: row 23 is sung now and far off screen.
+    h.state.position = 23 * 5000 + 1200;
+    h.idle();
+    assert.deepEqual(h.fadedRows(started), [...range(16, 30), ...range(37, 43)]);
+    assert.ok(range(0, length - 1).every(index => h.returns.get(h.container).positions.has(h.root.children[index])),
+      'every row still hands its position to the row animator');
+  }
+});
+
+test('selecting a line fades the lines around it, not around the sung line', () => {
+  const h = harness({ centers: longSong(200, 20), position: 20 * 5000 });
+  h.emit('wheel', { deltaY: 10000 });
+  const started = h.fades.length;
+  h.emit('click', { target: { closest: () => h.root.children[118] } }, true);
+  assert.deepEqual(h.fadedRows(started), range(111, 125));
+});
+
+test('before the first line the lyrics return to the first row', () => {
+  const h = harness({ centers: longSong(100, 0), position: -1 });
+  h.emit('keydown', { key: 'End' });
+  const started = h.fades.length;
+  h.emit('keydown', { key: 'Escape' });
+  assert.deepEqual(h.fadedRows(started), [...range(0, 7), ...range(96, 99)]);
+});
+
+test('a page that cannot animate the blur still scrolls and returns', () => {
+  const failures = [undefined, () => null, () => { throw new Error('NotSupportedError'); }];
+  for (const animate of failures) for (const failing of ['begin', 'return']) {
+    const h = harness();
+    const breakFades = () => h.root.children.forEach(row => row.children.forEach(child => { child.animate = animate; }));
+    if (failing === 'begin') breakFades();
+    const top = h.root.children[3].getBoundingClientRect().top;
+    h.emit('wheel', { deltaY: 20 }); h.emit('wheel', { deltaY: 20 });
+    assert.equal(h.root.children[3].getBoundingClientRect().top, top - 40);
+    assert.equal(h.spacers.size, 1);
+    breakFades();
+    h.idle();
+    assert.deepEqual(h.changes, [true, false]);
+    assert.equal(h.container.classList.contains('scrolling-active'), false);
+    assert.equal(h.container.scrollTop, 0);
+    assert.equal(h.root.style.translate, undefined);
+    assert.equal(h.spacers.size, 0);
+    assert.equal(h.returns.get(h.container).pending, true);
+    assert.ok(h.fades.slice(0, 2).every(fade => fade.cancelled), 'a fade that cannot be replaced does not stay');
+  }
+});
+
+test('a reset, unmount, or switch to reduced motion stops the fades that still run', () => {
+  const stops = {
+    resize: h => h.windowListeners.get('resize')(),
+    songchange: h => h.playerListeners.get('songchange')(),
+    destroy: h => h.scroller.destroy(),
+  };
+  const leave = h => h.emit('keydown', { key: 'Escape' });
+  for (const stop of Object.values(stops)) for (const returning of [false, true]) {
+    const h = harness();
+    h.emit('wheel', { deltaY: 1 });
+    if (returning) leave(h);
+    const finished = h.fades.at(-1);
+    finished.dispatchEvent(new Event('finish'));
+    stop(h);
+    assert.ok(h.fades.length > 1);
+    assert.ok(h.fades.every(fade => fade === finished || fade.cancelled));
+    assert.equal(finished.cancelled, undefined);
+  }
+  const h = harness();
+  h.emit('wheel', { deltaY: 1 });
+  h.state.reducedMotion = true;
+  leave(h);
+  assert.equal(h.fades.length, 2);
+  assert.ok(h.fades.every(fade => fade.cancelled));
+});
+
+test('a quick return goes on from the blur of lines that already left the screen', () => {
+  const h = harness({ centers: longSong(200, 20), position: 20 * 5000 });
+  h.emit('wheel', { deltaY: 1 });
+  h.root.children.forEach(row => row.children.forEach(child => { child.filter = 'none'; }));
+  h.root.children[20].children[0].filter = 'blur(2px)';
+  const entry = h.fades.find(fade => fade.row === 20);
+  h.emit('wheel', { deltaY: 10000 });
+  const started = h.fades.length;
+  h.emit('keydown', { key: 'Escape' });
+  const back = h.fades.slice(started).filter(fade => fade.row === 20);
+  assert.deepEqual(back.map(fade => fade.keyframes[0].filter), ['blur(2px)', 'blur(0px)']);
+  assert.equal(entry.cancelled, true);
+});
+
+test('a seek while browsing fades the lines around the new position', () => {
+  // The real clock listens to the same player before the scroller does.
+  const at = (ms, timestamp) => ({ item: { uri: 'song' }, isPaused: true, duration: 3_600_000, positionAsOfTimestamp: ms, timestamp });
+  const listeners = new Map();
+  const player = {
+    data: at(20 * 5000, 1),
+    addEventListener: (type, callback) => listeners.set(type, [...listeners.get(type) ?? [], callback]), removeEventListener() {},
+  };
+  const api = { _state: player.data };
+  const clock = createSpotifyPlaybackClock({ Player: player, Platform: { PlayerAPI: api } }, { autoStart: false });
+  const view = createLyricsViewClock({
+    getSnapshot: clock.getSnapshot, getDelay: () => 0, getPronunciationLead: () => 0, readGlobalOffset: () => 0,
+  });
+  const h = harness({
+    centers: longSong(200, 20),
+    connect: ({ container, environment, returns }) => createSyncedLyricsScroller({
+      ...environment, container, player, returnPositions: returns, onActiveChange() {},
+      readPosition: () => view.getFrameAlignedLyricsPlaybackPosition(),
+    }),
+  });
+  assert.equal(view.getFrameAlignedLyricsPlaybackPosition(), 20 * 5000);
+  h.emit('wheel', { deltaY: 10000 });
+  const started = h.fades.length;
+  api._state = player.data = at(60 * 5000, 2);
+  listeners.get('onseek').forEach(callback => callback());
+  assert.deepEqual(h.fadedRows(started), [...range(53, 67), ...range(117, 123)]);
+});
+
+test('a changed setting stops the fades that still run', () => {
+  const slots = [];
+  let index = 0, render;
+  const react = {
+    useState(initial) { const slot = slots[index++] ??= { value: initial }; return [slot.value, value => { slot.value = value; }]; },
+    useRef(initial) { return slots[index++] ??= { current: initial }; },
+    useCallback: callback => callback,
+    useLayoutEffect(callback, deps) {
+      const previous = slots[index];
+      if (!previous || deps.some((value, i) => !Object.is(value, previous.deps[i]))) {
+        previous?.cleanup();
+        slots[index] = { deps, cleanup: callback() };
+      }
+      index++;
+    },
+  };
+  const h = harness({
+    connect({ container, environment, player, returns }) {
+      const useScrollActivity = createLyricsScrollActivityHook({
+        ...environment, react, getPlayer: () => player, getReturnPositions: () => returns,
+      });
+      render = settingsRevision => { index = 0; return useScrollActivity({ container, lyricsId: 'song', preserveLayout: true, settingsRevision }); };
+      render(1);
+    },
+  });
+  h.emit('wheel', { deltaY: 1 });
+  h.emit('keydown', { key: 'Escape' });
+  render(1);
+  assert.ok(h.fades.slice(2).every(fade => !fade.cancelled));
+  render(2);
+  assert.ok(h.fades.every(fade => fade.cancelled));
 });
 
 test('Home/End bound the first and last row at the same configured anchor', () => {
