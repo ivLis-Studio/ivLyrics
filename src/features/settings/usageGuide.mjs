@@ -823,6 +823,7 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
       "Drag a provider by its handle (or focus the handle and press ↑/↓); the top provider is tried first.",
       "[[settings.lyricsProviders.allowedTypes]] sets which lyric types (character, word, synced, plain) each provider may supply.",
       "[[settingsUi.sections.lyricsLookup.title]] has two switches that can put community sync data or the best lyric type ahead of this order.",
+      "Korean lyrics without spaces: keep [[settings.lyricsProviders.openLyricsKoreanSpacing.label]] on in the settings of Open Lyrics.",
     ],
     limits: [
       "To change the provider for one song only, use [[menu.currentTrack]] › [[menu.lyricsProviderSelect]].",

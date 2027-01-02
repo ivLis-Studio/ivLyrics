@@ -718,6 +718,10 @@ export default {
         "label": "Önce karakter, kelime, satır ve ardından düz sözler",
         "desc": "Önce tüm sağlayıcılarda karakter zamanlı sözleri, ardından kelime zamanlı, satır zamanlı ve son olarak düz sözleri dene. Her tür içinde ayarlanan sağlayıcı sırası korunur."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Boşluk içeren Korece sözleri tercih et",
+        "desc": "Korece kelimeler arasındaki boşluklar eksikse başka bir sunucudan gelecek sözler için en fazla 5 saniye bekle. Bu sözler biraz daha geç görünebilir."
+      },
       "lrclibCustomApi": {
         "label": "Özel API adresi",
         "placeholder": "https://your-lrclib-server.example/api",

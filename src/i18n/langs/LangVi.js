@@ -718,6 +718,10 @@ export default {
         "label": "Ưu tiên ký tự, từ, dòng, rồi lời thường",
         "desc": "Thử lời đồng bộ theo ký tự từ tất cả nhà cung cấp trước, sau đó theo từ, theo dòng và cuối cùng là lời thường. Thứ tự nhà cung cấp đã đặt được giữ nguyên trong từng loại."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Ưu tiên lời tiếng Hàn có dấu cách",
+        "desc": "Nếu thiếu dấu cách giữa các từ tiếng Hàn, chờ tối đa 5 giây để lấy lời từ máy chủ khác. Những lời này có thể hiển thị chậm hơn một chút."
+      },
       "lrclibCustomApi": {
         "label": "Địa chỉ API tùy chỉnh",
         "placeholder": "https://your-lrclib-server.example/api",

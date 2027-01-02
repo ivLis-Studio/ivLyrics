@@ -718,6 +718,10 @@ export default {
         "label": "Prioriser caractère, mot, ligne, puis texte simple",
         "desc": "Essayer d’abord chez tous les fournisseurs les paroles synchronisées caractère par caractère, puis mot par mot, ligne par ligne et enfin les paroles simples. L’ordre configuré des fournisseurs est conservé dans chaque type."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Préférer les paroles coréennes avec espaces",
+        "desc": "Si les espaces entre les mots coréens sont absents, attendre jusqu’à 5 secondes les paroles d’un autre serveur. Ces paroles peuvent s’afficher un peu plus tard."
+      },
       "lrclibCustomApi": {
         "label": "Point d’accès API personnalisé",
         "placeholder": "https://your-lrclib-server.example/api",

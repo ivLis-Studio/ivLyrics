@@ -718,6 +718,10 @@ export default {
         "label": "Zeichen, Wörter, Zeilen und dann Klartext priorisieren",
         "desc": "Zuerst bei allen Anbietern nach zeichenweise synchronisierten Songtexten suchen, danach nach wortweise und zeilenweise synchronisierten und zuletzt nach unformatierten Texten. Innerhalb jedes Typs bleibt die festgelegte Anbieterreihenfolge erhalten."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Koreanische Songtexte mit Leerzeichen bevorzugen",
+        "desc": "Wenn die Leerzeichen zwischen koreanischen Wörtern fehlen, bis zu 5 Sekunden auf den Songtext eines anderen Servers warten. Diese Songtexte erscheinen eventuell etwas später."
+      },
       "lrclibCustomApi": {
         "label": "Benutzerdefinierter API-Endpunkt",
         "placeholder": "https://your-lrclib-server.example/api",

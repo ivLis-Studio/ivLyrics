@@ -718,6 +718,10 @@ export default {
         "label": "글자 → 단어 → 줄 → 일반 우선 조회",
         "desc": "모든 제공자의 글자 단위 가사를 먼저 찾은 뒤 단어 단위, 줄 단위, 일반 가사 순서로 조회합니다. 같은 유형 안에서는 설정한 제공자 순서를 따릅니다."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "띄어쓰기가 있는 한국어 가사 우선",
+        "desc": "한국어 가사의 띄어쓰기가 빠져 있으면 다른 서버의 가사를 최대 5초 기다립니다. 이런 가사는 조금 늦게 표시될 수 있습니다."
+      },
       "lrclibCustomApi": {
         "label": "커스텀 API 주소",
         "placeholder": "https://your-lrclib-server.example/api",

@@ -14,9 +14,9 @@
 import { writeRuntimeDebug } from "#ivlyrics/spicetify/runtimeDebug.mjs";
 import { getRuntimeService } from "../../spicetify/runtimeServices.mjs";
 import { createAttributedLyricsResult } from "./createAttributedLyricsResult.mjs";
-import { renderLyricsAttributionSettings } from "./renderLyricsAttributionSettings.mjs";
+import { createOpenLyricsSettings } from "./createOpenLyricsSettings.mjs";
 import { createProviderText } from "../providerText.mjs";
-import { registerLyricsAddon } from "./lyricsAddonRegistration.mjs";
+import { readLyricsAddonManager, registerLyricsAddon } from "./lyricsAddonRegistration.mjs";
 import { readLyricsTextParser } from "./lyricsParserRuntime.mjs";
 import { normalizeDurationMilliseconds, normalizeComparable, normalizeTitleCore, scoreCandidate, selectBestCandidate } from "./openLyricsTrackMatch.mjs";
 import {
@@ -52,7 +52,11 @@ export default function initializeOpenLyricsLyricsAddon() {
 
     const lyricsText = createProviderText(() => getRuntimeService("I18n", window), 'settings.lyricsProviders.');
 
-    const CACHE_VERSION = 'open-lyrics-v3';
+    const CACHE_VERSION = 'open-lyrics-v4';
+    // The manager reloads the lyrics when a setting that starts with "enable_" changes.
+    const KOREAN_SPACING_SETTING = 'enable_korean_spacing';
+    const prefersKoreanSpacing = () => readLyricsAddonManager(window)
+        ?.getAddonSetting?.('open-lyrics', KOREAN_SPACING_SETTING, true) !== false;
     const REQUEST_TIMEOUT_MS = 25000;
     const PROVIDER_TIMEOUT_MS = 30000;
     const ADDON_INFO = {
@@ -60,7 +64,10 @@ export default function initializeOpenLyricsLyricsAddon() {
         name: 'Open Lyrics',
         author: 'default',
         version: '1.1.0',
-        cacheVersion: CACHE_VERSION,
+        // Lyrics stored with the setting off may lack their spaces.
+        get cacheVersion() {
+            return prefersKoreanSpacing() ? CACHE_VERSION : `${CACHE_VERSION}:spacing=0`;
+        },
         description: {
             "ko": "GitHub의 여러 공개 가사 서버에 연결합니다.",
             "en": "Connects to public lyrics servers on GitHub.",
@@ -105,24 +112,27 @@ export default function initializeOpenLyricsLyricsAddon() {
     const { fetchBestLyrics } = createOpenLyricsFetch({
         endpoints: ENDPOINTS, request: (...args) => fetch(...args), timeoutMs: REQUEST_TIMEOUT_MS, parsePayload,
         readSyncDataService: () => getRuntimeService("SyncDataService", window),
+        prefersKoreanSpacing,
     });
 
     const OpenLyricsAddon = {
         ...ADDON_INFO,
+        get cacheVersion() { return ADDON_INFO.cacheVersion; },
 
         async init() {
             writeRuntimeDebug(window, `[Open Lyrics] Initialized (v${ADDON_INFO.version})`);
         },
 
         getSettingsUI() {
-            const React = Spicetify.React;
-            return function OpenLyricsSettings() {
-                return renderLyricsAttributionSettings(React, {
-                    className: 'open-lyrics-settings',
-                    title: ADDON_INFO.name,
-                    attribution: lyricsText('attribution', ATTRIBUTION, { source: 'Open Lyrics' })
-                });
-            };
+            return createOpenLyricsSettings({
+                React: Spicetify.React,
+                title: ADDON_INFO.name,
+                attribution: ATTRIBUTION,
+                lyricsText,
+                readKoreanSpacing: prefersKoreanSpacing,
+                writeKoreanSpacing: enabled => readLyricsAddonManager(window)
+                    ?.setAddonSetting?.(ADDON_INFO.id, KOREAN_SPACING_SETTING, enabled)
+            });
         },
 
         async getLyrics(info, { signal } = {}) {

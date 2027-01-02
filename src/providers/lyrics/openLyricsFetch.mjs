@@ -1,6 +1,9 @@
 import { normalizeDurationMilliseconds, selectBestCandidate } from "./openLyricsTrackMatch.mjs";
-import { parseOpenResponse, selectBestLyricsPayloadCandidate } from "./openLyricsRemoteResponse.mjs";
+import { hasLostKoreanSpacing, parseOpenResponse, selectBestLyricsPayloadCandidate } from "./openLyricsRemoteResponse.mjs";
 import { isNothingFoundStatus } from "./lyricsProviderTypes.mjs";
+
+// How long Korean lyrics without spaces wait for another service to answer.
+const SPACING_WAIT_MS = 5000;
 
 export function parseJinaReaderBody(text) {
     const raw = String(text || '');
@@ -20,7 +23,7 @@ export function parseJinaReaderBody(text) {
     }
 }
 
-export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayload, readSyncDataService }) {
+export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayload, readSyncDataService, prefersKoreanSpacing = () => true }) {
     const catalogSearchHost = new URL(endpoints.catalogSearch).hostname;
 
     async function fetchJson(url, parentSignal = null) {
@@ -186,18 +189,28 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         const abort = () => controller.abort();
         if (parentSignal?.aborted) abort();
         else parentSignal?.addEventListener('abort', abort, { once: true });
+        const waitsForSpacing = prefersKoreanSpacing();
         const isrc = resolveIsrc(info).catch(() => '');
         try {
             return await new Promise(resolve => {
-                let remaining = 3, settled = false;
+                let remaining = 3, settled = false, unspaced = null, spacingTimer = null;
+                const settle = candidate => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(spacingTimer);
+                    resolve(candidate);
+                    controller.abort();
+                };
                 const finish = candidate => {
                     remaining--;
                     if (settled) return;
-                    if (candidate || remaining === 0 || controller.signal.aborted) {
-                        settled = true;
-                        resolve(candidate || null);
-                        controller.abort();
+                    const isUnspaced = Boolean(candidate) && waitsForSpacing && hasLostKoreanSpacing(candidate.parsed);
+                    if (isUnspaced && !unspaced) {
+                        unspaced = candidate;
+                        spacingTimer = setTimeout(() => settle(unspaced), SPACING_WAIT_MS);
                     }
+                    if (candidate && !isUnspaced) settle(candidate);
+                    else if (remaining === 0 || controller.signal.aborted) settle(unspaced);
                 };
                 // Resolve even when an ISRC lookup or a transport ignores cancellation.
                 controller.signal.addEventListener('abort', () => finish(null), { once: true });

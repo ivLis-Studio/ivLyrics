@@ -718,6 +718,10 @@ export default {
         "label": "优先逐字、逐词、逐行、纯文本歌词",
         "desc": "先在所有提供商中查找逐字同步歌词，然后依次查找逐词同步、逐行同步和纯文本歌词。同一类型内保持已设置的提供商顺序。"
       },
+      "openLyricsKoreanSpacing": {
+        "label": "优先使用带空格的韩语歌词",
+        "desc": "如果韩语歌词缺少单词之间的空格，最多等待 5 秒以获取其他服务器的歌词。此类歌词可能会稍晚显示。"
+      },
       "lrclibCustomApi": {
         "label": "自定义 API 地址",
         "placeholder": "https://your-lrclib-server.example/api",

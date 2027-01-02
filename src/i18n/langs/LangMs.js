@@ -718,6 +718,10 @@ export default {
         "label": "Utamakan aksara, perkataan, baris, kemudian lirik biasa",
         "desc": "Cuba lirik disegerakkan mengikut aksara daripada semua penyedia dahulu, kemudian mengikut perkataan, baris dan akhirnya lirik biasa. Susunan penyedia yang ditetapkan dikekalkan dalam setiap jenis."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Utamakan lirik Korea yang mempunyai ruang",
+        "desc": "Jika ruang antara perkataan Korea tiada, tunggu sehingga 5 saat untuk lirik daripada pelayan lain. Lirik tersebut mungkin muncul lewat sedikit."
+      },
       "lrclibCustomApi": {
         "label": "Alamat API tersuai",
         "placeholder": "https://your-lrclib-server.example/api",

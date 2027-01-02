@@ -70,7 +70,7 @@ function setup(t, {
 }
 
 for (const [id, filename, oldVersion] of [
-    ['open-lyrics', 'Addon_Lyrics_OpenLyrics.js', 'open-lyrics-v2'],
+    ['open-lyrics', 'Addon_Lyrics_OpenLyrics.js', 'open-lyrics-v3'],
     ['lrcred', 'Addon_Lyrics_LrcRed.js', '2026-11-11-lrcred-auto-sync-2'],
 ]) {
     test(`${id} replaces cached zero-time TTML once and reuses the corrected plain lyrics`, async t => {

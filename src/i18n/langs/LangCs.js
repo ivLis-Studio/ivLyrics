@@ -718,6 +718,10 @@ export default {
         "label": "Upřednostnit znaky, slova, řádky a potom prostý text",
         "desc": "Nejprve vyzkoušet u všech poskytovatelů texty synchronizované po znacích, potom po slovech, po řádcích a nakonec prosté texty. V rámci každého typu se zachová nastavené pořadí poskytovatelů."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Upřednostnit korejské texty s mezerami",
+        "desc": "Pokud mezi korejskými slovy chybí mezery, počkat až 5 sekund na text z jiného serveru. Takové texty se mohou zobrazit o něco později."
+      },
       "lrclibCustomApi": {
         "label": "Vlastní koncový bod API",
         "placeholder": "https://your-lrclib-server.example/api",

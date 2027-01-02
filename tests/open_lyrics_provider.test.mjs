@@ -11,9 +11,13 @@ const fixtures = JSON.parse(readFileSync(new URL('./fixtures/open-lyrics.json', 
 const encoded = ['aHR0cHM6Ly9hcGkubGlyaXFvLWFsZmFycml6aS5teS5pZC92MS9seXJpY3M=', 'aHR0cHM6Ly9hcGkubHJjbXV4LmRldi9nZXQ='];
 const endpoints = encoded.map(value => Buffer.from(value, 'base64').toString());
 const track = { uri: 'spotify:track:0123456789012345678901', isrc: 'USAT21703595', title: 'Fixture Song', artist: 'Fixture Artist', durationMs: 10000 };
-function load(fetch = async () => Response.json(null, { status: 404 })) {
-    const window = { LyricsAddonManager: { register() {} } };
-    vm.runInNewContext(bundledSource, { window, fetch, URL, AbortController, setTimeout, clearTimeout, atob, console: { warn() {} } });
+function load(fetch = async () => Response.json(null, { status: 404 }), timers = { setTimeout, clearTimeout }, manager = {}) {
+    const window = { LyricsAddonManager: { register() {}, ...manager } };
+    const React = {
+        Fragment: 'fragment', useState: initial => [initial(), () => {}],
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+    };
+    vm.runInNewContext(bundledSource, { window, Spicetify: { React }, fetch, URL, AbortController, ...timers, atob, console: { warn() {} } });
     return { addon: window.OpenLyricsAddon, debug: window.__ivLyricsOpenLyricsDebug };
 }
 
@@ -31,7 +35,7 @@ for (const fixture of fixtures) test(`Open Lyrics parses ${fixture.name}`, () =>
     }
 });
 
-function raceHarness() {
+function raceHarness(timers, manager) {
     const requests = [], pending = new Map(), aborted = [];
     let ready;
     const started = new Promise(resolve => { ready = resolve; });
@@ -45,7 +49,7 @@ function raceHarness() {
         if (service >= 0) pending.set(service, value => resolve(Response.json(value)));
         if (pending.size === 2) ready();
     });
-    return { ...load(fetch), requests, pending, started, aborted };
+    return { ...load(fetch, timers, manager), requests, pending, started, aborted };
 }
 const lineBody = text => ({ meta: { level: 'line' }, lines: [{ text, start: 1000, end: 3000 }] });
 
@@ -70,6 +74,96 @@ test('an empty first response does not win; another service can supply native wo
     const loaded = await result;
     assert.equal(loaded.openLyrics.upstream, 'server-a');
     assert.equal(loaded.karaoke[0].text, '안녕 세상');
+});
+
+const unspacedBody = { primary: { syncLevel: 'line', timed: [
+    { text: '문이열려서로의존재를느껴', start: 1000, end: 3000 },
+    { text: '날닮은너너누구야 Drop', start: 3000, end: 5000 },
+    { text: '감히건드리지못할걸누구도말이야', start: 5000, end: 7000 },
+] } };
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+
+test('Korean lyrics without spaces wait for a service that kept them', async () => {
+    const h = raceHarness(), result = h.addon.getLyrics(track);
+    await h.started;
+    h.pending.get(0)(unspacedBody);
+    await nextTurn();
+    assert.deepEqual(h.aborted, [], 'the other services are still asked');
+    h.pending.get(1)(lineBody('문이 열려 서로의 존재를 느껴'));
+    const loaded = await result;
+    assert.equal(loaded.openLyrics.upstream, 'server-b');
+    assert.equal(loaded.synced[0].text, '문이 열려 서로의 존재를 느껴');
+});
+
+test('Korean lyrics without spaces are used when no service has better ones', async () => {
+    const primaryFails = async (url, options) => {
+        const service = endpoints.findIndex(endpoint => String(url).startsWith(endpoint + '?'));
+        return service === 0 ? Response.json(unspacedBody) : Response.json(null, { status: 404 });
+    };
+    const loaded = await load(primaryFails).addon.getLyrics(track);
+    assert.equal(loaded.openLyrics.upstream, 'server-a');
+    assert.equal(loaded.synced[0].text, '문이열려서로의존재를느껴');
+});
+
+test('Korean lyrics without spaces stop waiting for slow services after five seconds', async () => {
+    let endWait;
+    const waiting = new Promise(resolve => { endWait = resolve; });
+    const timers = {
+        clearTimeout,
+        setTimeout(callback, delay) {
+            if (delay !== 5000) return setTimeout(callback, delay);
+            endWait(callback);
+            return null;
+        },
+    };
+    const h = raceHarness(timers), result = h.addon.getLyrics(track);
+    await h.started;
+    h.pending.get(0)(unspacedBody);
+    (await waiting)();
+    assert.equal((await result).openLyrics.upstream, 'server-a');
+});
+
+function settingsManager() {
+    const stored = new Map();
+    return {
+        stored,
+        getAddonSetting: (id, key, fallback) => stored.get(`${id}:${key}`) ?? fallback,
+        setAddonSetting: (id, key, value) => stored.set(`${id}:${key}`, value),
+    };
+}
+
+test('the first Korean lyrics are used when the spacing setting is off', async () => {
+    const manager = settingsManager();
+    manager.setAddonSetting('open-lyrics', 'enable_korean_spacing', false);
+    const h = raceHarness(undefined, manager), result = h.addon.getLyrics(track);
+    await h.started;
+    h.pending.get(0)(unspacedBody);
+    assert.equal((await result).synced[0].text, '문이열려서로의존재를느껴');
+});
+
+test('the spacing setting is on by default and lyrics are cached separately for each choice', async () => {
+    const manager = settingsManager(), { addon } = load(undefined, undefined, manager);
+    const find = (node, type) => node?.type === type ? node
+        : (node?.children || []).flat().map(child => find(child, type)).find(Boolean);
+    const readCheckbox = () => find(addon.getSettingsUI()(), 'input');
+    const initialVersion = addon.cacheVersion;
+    assert.equal(readCheckbox().props.checked, true);
+    readCheckbox().props.onChange({ target: { checked: false } });
+    assert.deepEqual([...manager.stored], [['open-lyrics:enable_korean_spacing', false]]);
+    assert.equal(readCheckbox().props.checked, false);
+    assert.notEqual(addon.cacheVersion, initialVersion);
+    assert.equal((await addon.getLyrics(track)).cacheVersion, addon.cacheVersion);
+    readCheckbox().props.onChange({ target: { checked: true } });
+    assert.equal(addon.cacheVersion, initialVersion);
+});
+
+test('spaced Korean, short Korean and other languages do not wait', async () => {
+    for (const text of ['문이 열려 서로의 존재를 느껴', '사랑해요', '夜に駆けるように手を伸ばした', 'Supercalifragilistic']) {
+        const h = raceHarness(), result = h.addon.getLyrics(track);
+        await h.started;
+        h.pending.get(0)({ primary: { syncLevel: 'line', timed: [{ text, start: 1000, end: 3000 }] } });
+        assert.equal((await result).synced[0].text, text);
+    }
 });
 
 test('mismatched returned ISRC is ignored', async () => {

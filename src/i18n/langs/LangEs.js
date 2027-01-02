@@ -718,6 +718,10 @@ export default {
         "label": "Priorizar carácter, palabra, línea y después texto simple",
         "desc": "Probar primero en todos los proveedores las letras sincronizadas por carácter, después por palabra, por línea y finalmente las letras sin sincronizar. Dentro de cada tipo se conserva el orden configurado."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Preferir letras coreanas con espacios",
+        "desc": "Si faltan los espacios entre las palabras coreanas, esperar hasta 5 segundos la letra de otro servidor. Esas letras pueden aparecer un poco más tarde."
+      },
       "lrclibCustomApi": {
         "label": "Punto de conexión de API personalizado",
         "placeholder": "https://your-lrclib-server.example/api",

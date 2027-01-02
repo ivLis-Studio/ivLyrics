@@ -25,6 +25,19 @@ export function selectBestLyricsPayloadCandidate(candidates) {
     return best;
 }
 
+// One service drops every space between Hangul words, and its word list cannot
+// restore them: a single word may be split into several syllables. Short lines
+// are ignored, since they are often written without a space.
+const MIN_HANGUL_IN_SPACED_LINE = 8;
+
+export function hasLostKoreanSpacing(parsed) {
+    const rows = parsed?.karaoke || parsed?.synced || parsed?.unsynced || [];
+    const longLines = rows.map(row => String(row?.text || '').trim())
+        .filter(text => (text.match(/\p{Script=Hangul}/gu) || []).length >= MIN_HANGUL_IN_SPACED_LINE);
+    const unspaced = longLines.filter(text => !/\s/u.test(text));
+    return unspaced.length * 2 > longLines.length;
+}
+
 // Both JSON APIs use absolute milliseconds. Missing values must not become
 // zero: that would turn plain lyrics into a stack of synchronized lines.
 function openTime(value) {

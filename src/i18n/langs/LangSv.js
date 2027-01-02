@@ -718,6 +718,10 @@ export default {
         "label": "Prioritera tecken, ord, rader och sedan vanlig text",
         "desc": "Prova först teckensynkroniserade texter hos alla leverantörer, sedan ordsynkroniserade, radsynkroniserade och sist vanliga texter. Den inställda leverantörsordningen behålls inom varje typ."
       },
+      "openLyricsKoreanSpacing": {
+        "label": "Föredra koreanska texter med mellanslag",
+        "desc": "Om mellanslagen mellan koreanska ord saknas, vänta upp till 5 sekunder på text från en annan server. Sådana texter kan visas lite senare."
+      },
       "lrclibCustomApi": {
         "label": "Anpassad API-adress",
         "placeholder": "https://your-lrclib-server.example/api",
