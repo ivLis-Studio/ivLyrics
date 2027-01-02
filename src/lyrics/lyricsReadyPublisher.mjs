@@ -24,6 +24,7 @@ const buildLyricsReadyDetail = (options = {}) => {
     translationTargetLanguage: options.translationTargetLanguage ?? null,
     pronunciationNotation: options.pronunciationNotation ?? null,
     presentationComplete: options.presentationComplete !== false,
+    pronunciationComplete: options.pronunciationComplete ?? (options.presentationComplete !== false),
   };
 
   if (options.playbackPreferences) detail.playbackPreferences = options.playbackPreferences;

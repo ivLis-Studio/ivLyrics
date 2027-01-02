@@ -98,6 +98,7 @@ test("a failed panel slot does not discard a successful pronunciation slot or ma
     assert.equal(h.shown[0][1].vocals.background[1].phonetic, "haigo");
     assert.equal(h.shown[0][1].text2, "");
     assert.equal(h.snapshots[0].presentationComplete, false);
+    assert.equal(h.snapshots[0].pronunciationComplete, true);
     assert.deepEqual(h.snapshots[0].translationLines, []);
     assert.equal(h.warnings.length, 1);
 });

@@ -27,6 +27,7 @@ export function createOverlaySenders({
     const RECEIPT_RESEND_GAP_MS = 5000;
 
     const resetLyricsDelivery = sender => {
+        sender.releasePronunciationTiming();
         sender.lastSentUri = null;
         sender.lastSentLyrics = null;
         sender.lastSentOffset = null;
@@ -210,6 +211,7 @@ export function createOverlaySenders({
         set isConnected(value) {
             const wasConnected = this._isConnected;
             this._isConnected = value;
+            if (!value && wasConnected) this.releasePronunciationTiming();
             this.syncProgressConnection();
             // Repeated failed probes keep the state; announce only changes.
             if (value === wasConnected) return;

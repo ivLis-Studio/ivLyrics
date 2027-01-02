@@ -142,7 +142,7 @@ export function createPronunciationTiming({
 	function cancelPending() {
 		for (const [uri, track] of tracks) {
 			for (const [consumer, entry] of track.consumers) {
-				if (entry.status === "pending" && !needsTiming(consumer)) assign(uri, track, consumer, null);
+				if (entry.status === "pending") assign(uri, track, consumer, null);
 			}
 		}
 	}
@@ -176,8 +176,12 @@ export function createPronunciationTiming({
 		return parts;
 	}
 
-	function ensureTimed({ trackUri, lines, karaokeSource = null, targetLang = "", sourceLang = "auto", notation = "", consumer = "page" } = {}) {
-		if (!trackUri || !needsTiming(consumer) || isEstimatedPronunciationTiming(karaokeSource) || !Array.isArray(lines)) return null;
+	function ensureTimed({
+		trackUri, lines, karaokeSource = null, targetLang = "", sourceLang = "auto", notation = "",
+		consumer = "page", allowCacheOnly = false,
+	} = {}) {
+		const canGenerate = needsTiming();
+		if (!trackUri || (!canGenerate && !allowCacheOnly) || isEstimatedPronunciationTiming(karaokeSource) || !Array.isArray(lines)) return null;
 		const layout = getLayout(lines);
 		const context = { sourceLang, targetLang, notation };
 		const contextKey = getPronunciationTimingContextKey(context);
@@ -193,6 +197,7 @@ export function createPronunciationTiming({
 		tracks.set(trackUri, track);
 		if (tracks.size > MAX_REMEMBERED_TRACKS) clearTrack(tracks.keys().next().value);
 		const existing = entriesOf(track).find(entry => entry.itemsHash === layout.hash && entry.contextKey === contextKey
+			&& (entry.status !== "uncached" || !canGenerate)
 			&& items.every(item => entry.requestedKeys.has(item.key)));
 		if (existing) {
 			assign(trackUri, track, consumer, existing);
@@ -225,6 +230,11 @@ export function createPronunciationTiming({
 			if (cached && typeof cached === "object") {
 				const parts = selectValidParts(items, item => cached[item.key]);
 				if (parts.size) return finish(parts, "complete");
+			}
+			// Remember a miss until a page display option enables AI alignment.
+			if (!needsTiming()) {
+				entry.status = "uncached";
+				return;
 			}
 			// Unit timing comes from an AI provider. Pronunciation written without one (the keyless
 			// Pronunciation Lab) keeps its proportional timing quietly instead of announcing a

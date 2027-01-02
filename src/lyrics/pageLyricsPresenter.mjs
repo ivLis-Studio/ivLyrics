@@ -2,6 +2,7 @@ import {
   getLyricDisplayModes, getLyricLanguageMode, matchesLyricPlaybackPreferences, matchesLyricPresentation, getSharedLyricPresentationKey, readLyricPlaybackPreferences,
 } from "./lyricPresentationIdentity.mjs";
 import { getLyricsModeTypeKey } from "./lyricsRenderModes.mjs";
+import { isPronunciationMode } from "./lyricTranslationModes.mjs";
 import { getCommittedLyricsTimingUpgrade } from "./pageLyricsTimingUpgrade.mjs";
 import { createPageLyricsDisplay } from "./pageLyricsDisplay.mjs";
 import {
@@ -63,6 +64,7 @@ export function createPageLyricsPresenter({
       pronunciationNotation,
       translationStyle,
       presentationComplete,
+      pronunciationComplete: context.pronunciationComplete ?? presentationComplete,
     };
 
     if (translationSourceText !== undefined) {
@@ -88,6 +90,7 @@ export function createPageLyricsPresenter({
           detectedLanguage: page.provideLanguageCode(payload.lyrics),
           translationSourceLyrics: payload.lyrics,
           presentationComplete: false,
+          pronunciationComplete: payload.pronunciationComplete,
         })
       );
     },
@@ -189,7 +192,7 @@ export function createPageLyricsPresenter({
     const commitPresentation = (lyrics, complete) => display.commit({
       lyrics, uri, provider, isCurrent: isActivePresentation,
     }, displayed => publishCurrentPresentation(displayed, complete));
-    const publishCurrentPresentation = (displayLyrics, presentationComplete) => {
+    const publishCurrentPresentation = (displayLyrics, presentationComplete, pronunciationComplete) => {
       const timingUpgrade = getCommittedLyricsTimingUpgrade(page.state);
       return publish(displayLyrics, {
         uri,
@@ -202,6 +205,7 @@ export function createPageLyricsPresenter({
         translationStyle,
         translationSourceLyrics: lyrics,
         presentationComplete,
+        pronunciationComplete,
       });
     };
 
@@ -325,6 +329,9 @@ export function createPageLyricsPresenter({
     });
     page._dmResults[uri] = results;
     const canApply = () => isActivePresentation() && page._dmResults?.[uri] === results;
+    // The last pronunciation slot wins. Only committed results can be timed.
+    const pronunciationComplete = () => isPronunciationMode(displayMode2)
+      ? !!results.mode2 : isPronunciationMode(displayMode1) && !!results.mode1;
 
     runProgressiveLyricSupplements({
       modes,
@@ -333,12 +340,14 @@ export function createPageLyricsPresenter({
       request: (mode, onProgress) => processMode(mode, lyrics, onProgress),
       onProgress: (lyricsMode1, lyricsMode2) => enqueueStreamingTranslation({
         uri, presentationSeq, lyrics, lyricsMode1, lyricsMode2, displayMode1, displayMode2, canApply,
+        pronunciationComplete: pronunciationComplete(),
       }),
       onCombined: (lyricsMode1, lyricsMode2, complete) => {
         stream.clearForPresentation(presentationSeq);
+        const ready = pronunciationComplete();
         applySupplements({
           uri, lyrics, lyricsMode1, lyricsMode2, displayMode1, displayMode2,
-        }, provider, canApply, finalLyrics => publishCurrentPresentation(finalLyrics, complete));
+        }, provider, canApply, finalLyrics => publishCurrentPresentation(finalLyrics, complete, ready));
       },
       reportError: (slot, error) => console.error(`[Mode${slot}] Error:`, error),
     });

@@ -24,7 +24,7 @@ export function createOverlayLyricsDelivery({
     playback, getSpicetify, resolveSpotifyImageUrl, debug, lyricPresentation, mapLyricsForSender,
     scheduleSenderBootstrap, isPresentationCurrent, readPronunciationApi = () => null,
 }) {
-    const addPronunciationTiming = createOverlayPronunciationTiming({ readApi: readPronunciationApi });
+    const pronunciationTiming = createOverlayPronunciationTiming({ readApi: readPronunciationApi });
     const { getPresentationKey, preserveAuxiliaryLyrics } = lyricPresentation;
 
     function canSendPresentation(lyrics, context) {
@@ -65,12 +65,20 @@ export function createOverlayLyricsDelivery({
         // Missing fields describe an incomplete update; only explicit mode
         // values such as 'none' change what the user wants to display.
         const updates = Object.fromEntries(Object.entries(context).filter(([, value]) => value != null));
+        // Real word timing (e.g. local LRC) can have no named source.
+        if (context.lyricsType != null) updates.karaokeSource = context.karaokeSource ?? null;
+        if (context.presentationComplete === false) updates.pronunciationComplete = context.pronunciationComplete === true;
         return Object.keys(previous).some(key => !(key in updates))
             ? { ...previous, ...updates }
             : context;
     };
 
     return {
+        releasePronunciationTiming() {
+            // The helper inherits these methods but does not own the timing client.
+            if (this.SENDS_PRONUNCIATION_TIMING) pronunciationTiming.release();
+        },
+
         hasCurrentLyricsSend() {
             return this._activeLyricsSend?.generation === this._deliveryGeneration
                 || this._pendingLyricsSend?.generation === this._deliveryGeneration;
@@ -292,7 +300,7 @@ export function createOverlayLyricsDelivery({
             const isDjNarration = trackInfo.isDjNarration === true;
             const track = buildTrackMetadata(this, trackInfo, isDjNarration);
             const timedLines = this.SENDS_PRONUNCIATION_TIMING
-                ? addPronunciationTiming(trackInfo, lyricsToSend, effectivePresentationContext, supplementVisibility)
+                ? pronunciationTiming.apply(trackInfo, lyricsToSend, effectivePresentationContext, supplementVisibility)
                 : lyricsToSend;
             // Only the display copy carries authorized timing. Providers can also supply phoneticUnits.
             const mappedLines = mapLyricsForSender(timedLines, offset, {

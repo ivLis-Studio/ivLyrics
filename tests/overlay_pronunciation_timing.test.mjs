@@ -47,7 +47,7 @@ const load = ({ synced = true, first = true, fill = false } = {}) => {
 		setTimeout,
 	}));
 	const api = window.ivLyricsPronunciationFirst;
-	return { add: createOverlayPronunciationTiming({ readApi: () => api }), requests };
+	return { add: createOverlayPronunciationTiming({ readApi: () => api }).apply, requests };
 };
 
 test("the overlay gets AI pronunciation timing with the lyric offset applied", async () => {
@@ -134,4 +134,15 @@ test("only the voice missing a start falls back, even when a real syllable start
 	]);
 	assert.equal(sent.vocals.background[0].pronUnits, undefined);
 	assert.deepEqual(plain(sent.vocals.background[0].syllables).map(unit => unit.text), ["A", "C"]);
+});
+
+test("a new track or notation releases obsolete alignment even while the new lyrics are streaming", async () => {
+	for (const [next, changes] of [[{ uri: "spotify:track:next" }, {}], [trackInfo, { pronunciationNotation: "ipa" }]]) {
+		const { add, requests } = load();
+		const lyrics = lines();
+		add(trackInfo, lyrics, context, visibility);
+		add(next, lyrics, { ...context, ...changes, presentationComplete: false }, visibility);
+		await tick();
+		assert.equal(requests.length, 0);
+	}
 });

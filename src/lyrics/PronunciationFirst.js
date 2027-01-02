@@ -71,11 +71,7 @@ export default function initializePronunciationFirst() {
 	/** Pronunciation fill along karaoke timing while pronunciation-first is off. */
 	const isFillEnabled = () => isSyncedEnabled() && !readSetting(SETTING) && readSetting(FILL_SETTING);
 
-	/**
-	 * Whether a display needs AI unit timing for the pronunciation. Like the
-	 * translation request, only the lyrics page's own display options ask for it;
-	 * the overlay shows estimated timing while they are off.
-	 */
+	// The overlay can reuse saved timing, but only the page's display options request AI alignment.
 	const needsTiming = () => isSyncedEnabled() && (readSetting(SETTING) || readSetting(FILL_SETTING));
 
 	const setEnabled = (enabled) => {

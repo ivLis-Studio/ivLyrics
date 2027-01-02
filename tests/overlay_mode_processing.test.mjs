@@ -263,6 +263,10 @@ test('continues an independent slot after one mode fails and keeps presentation 
     assert.equal(h.sent.at(-1).sendReason, 'translation-pending');
     assert.equal(h.sent.at(-1).presentationContext.presentationComplete, false);
     assert.equal(h.snapshots.get(track.uri).presentationComplete, false);
+    // The overlay can time the pronunciation without the translation.
+    assert.equal(h.sent[0].presentationContext.pronunciationComplete, false);
+    assert.equal(h.sent.at(-1).presentationContext.pronunciationComplete, true);
+    assert.equal(h.snapshots.get(track.uri).pronunciationComplete, true);
 });
 
 test('maps each semantic result onto overlapping vocal parts and retains syllable timing', async () => {

@@ -1,17 +1,17 @@
 import { resolveLyricSourceLanguage } from "../../lyrics/lyricPresentationIdentity.mjs";
 import { createPronunciationTimingClient } from "../../lyrics/createPronunciationTimingClient.mjs";
-import { isEstimatedPronunciationTiming } from "../../lyrics/pronunciationTimingSource.mjs";
+import { getPronunciationTimingContextKey, isEstimatedPronunciationTiming } from "../../lyrics/pronunciationTimingSource.mjs";
 
 /**
  * Puts the pronunciation's karaoke timing on the lines sent to the overlay
  * ("phoneticUnits"), while synced pronunciation is on. The lyrics page does
- * not have to be open: missing timing is requested here, and the sender
- * resends the lyrics when it arrives.
+ * not have to be open. With both page display options off, only saved
+ * timing is used.
  */
 export function createOverlayPronunciationTiming({ readApi }) {
     const client = createPronunciationTimingClient(readApi, "overlay");
 
-    return (trackInfo, lyrics, context, visibility) => {
+    const apply = (trackInfo, lyrics, context, visibility) => {
         const api = readApi();
         if (!api?.isSyncedEnabled?.() || !visibility.pronunciation || !context || !lyrics.length
             || isEstimatedPronunciationTiming(context.karaokeSource)) {
@@ -28,13 +28,18 @@ export function createOverlayPronunciationTiming({ readApi }) {
             targetLang: context.translationTargetLanguage || "",
             notation: context.pronunciationNotation || "",
         };
-        // Pronunciation that is still streaming would be timed again once done.
-        if (context.presentationComplete !== false) {
+        // Release old timing even while the new pronunciation is streaming.
+        client.releaseUnless(trackInfo.uri, getPronunciationTimingContextKey(timingContext));
+        // A failed translation does not hold back finished pronunciation.
+        if (context.presentationComplete !== false || context.pronunciationComplete === true) {
             client.ensure({
-                trackUri: trackInfo.uri, lines: lyrics, karaokeSource: context.karaokeSource, ...timingContext,
+                trackUri: trackInfo.uri, lines: lyrics, karaokeSource: context.karaokeSource,
+                allowCacheOnly: true, ...timingContext,
             });
         }
         const timed = client.read(trackInfo.uri, lyrics, timingContext);
         return timed ? api.applyFillToLines(lyrics, { timed }) : lyrics;
     };
+
+    return { apply, release: client.release };
 }

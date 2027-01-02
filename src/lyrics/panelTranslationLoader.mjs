@@ -100,6 +100,7 @@ export function createPanelTranslationLoader({
                 translationStyle,
                 translationSourceText: translationRequests.map(request => request.text).join("\n"),
                 presentationComplete: results.length === activeSlots.length,
+                pronunciationComplete: !!phoneticResult,
                 phoneticLines,
                 translationLines,
             });

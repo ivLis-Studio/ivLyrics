@@ -1,4 +1,5 @@
 import { readOverlaySendersFixture } from "./fixtures/legacy-page-source.mjs";
+import { bundleInitializer } from "./fixtures/initializer-bundle.mjs";
 import { getTranslationSourceCacheHash } from "#ivlyrics/lyrics/translationPresentation.mjs";
 import { getMountedLyricsPage } from "#ivlyrics/spicetify/lyricsPageEffects.mjs";
 import { getRuntimeService } from "#ivlyrics/spicetify/runtimeServices.mjs";
@@ -8,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createOverlayOffsetResolver } from '../src/features/overlay/overlayOffsets.mjs';
+import { createPronunciationTimingClient } from '../src/lyrics/createPronunciationTimingClient.mjs';
 import { resolveSpotifyImageUrl } from '../src/features/overlay/overlayPresentationHost.mjs';
 import { trimFullscreenTitle } from '../src/features/fullscreen/fullscreenTrackMetadata.mjs';
 
@@ -596,6 +598,9 @@ test('changing the option while disabled persists it without starting workers or
 
 test('lyrics are sent again with pronunciation timing once it arrives', async () => {
 	const h = load();
+	const id = 'A234567890123456789012';
+	const current = { ...track(), uri: 'spotify:track:' + id };
+	h.player.data.item = { ...h.player.data.item, uri: current.uri };
 	let timed = null;
 	const units = [{ startTime: 1000, endTime: 2000, text: 'Pronunciation' }];
 	h.window.ivLyricsPronunciationFirst = {
@@ -604,21 +609,26 @@ test('lyrics are sent again with pronunciation timing once it arrives', async ()
 		getTimed: () => timed,
 		applyFillToLines: lines => lines.map(line => ({ ...line, phoneticUnits: units })),
 	};
-	await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+	await h.overlay.sendLyrics(current, lyrics(), false, 'normal', presentation);
 	assert.equal(h.packets().length, 1);
 	assert.equal(h.packets()[0].payload.lyrics[0].pronUnits, undefined);
 
-	const updated = () => h.window.dispatchEvent({ type: 'ivLyrics:pronunciation-first-updated', detail: {} });
+	const updated = detail => h.window.dispatchEvent({ type: 'ivLyrics:pronunciation-first-updated', detail });
 	timed = new Map([['0:line', ['Pronunciation']]]);
-	updated();
+	updated({ trackUri: 'https://open.spotify.com/track/' + id });
 	await flush();
 	const overlayPackets = () => h.packets().filter(packet => packet.port === '15000');
 	assert.equal(overlayPackets().length, 2);
 	assert.deepEqual(clone(overlayPackets()[1].payload.lyrics[0].pronUnits), units);
 
-	updated();
+	updated({ trackId: 'other' });
 	await flush();
 	assert.equal(overlayPackets().length, 2, 'unchanged lyrics are not sent again');
+	timed = null;
+	updated();
+	await flush();
+	assert.equal(overlayPackets().length, 3, 'an update without a URI also refreshes timing');
+	assert.equal(overlayPackets()[2].payload.lyrics[0].pronUnits, undefined);
 	h.dispose();
 });
 
@@ -721,5 +731,192 @@ test('a fresh delivery before the reconnect timer runs needs no second copy', as
 	h.runTimer(100);
 	await flush();
 	assert.deepEqual(h.packets().map(packet => packet.payload.lyrics[0].text), ['Original lyric', 'changed']);
+	h.dispose();
+});
+
+const pronunciationSource = bundleInitializer(new URL('../src/lyrics/PronunciationFirst.js', import.meta.url));
+function loadWithTiming({ cached = null, first = true, synced = true } = {}) {
+	const h = load();
+	const alignments = [], reads = [];
+	const result = deferred();
+	Object.assign(h.window.CONFIG.visual, {
+		'synced-pronunciation': synced, 'pronunciation-first': first, 'pronunciation-karaoke-fill': false,
+	});
+	h.context.AbortController = AbortController;
+	h.window.LyricsService = {
+		extractTrackId: value => value.split(':').at(-1),
+		getWordSupplements: async (...args) => { reads.push(args); return cached; },
+	};
+	h.window.AIAddonManager = {
+		generateTimedPronunciation: request => { alignments.push(request); return result.promise; },
+	};
+	vm.runInContext(pronunciationSource, h.context);
+	return { ...h, alignments, reads, result, api: h.window.ivLyricsPronunciationFirst };
+}
+
+test('with page effects off, a saved alignment still reaches the overlay without AI', async () => {
+	const h = loadWithTiming({ first: false, cached: { entries: { '0:line': ['Pronunciation'] } } });
+	await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+	await flush();
+	assert.equal(h.reads.length, 1);
+	assert.equal(h.alignments.length, 0);
+	assert.deepEqual(h.packets().at(-1).payload.lyrics[0].pronUnits, [
+		{ startTime: 1000, endTime: 2000, text: 'Pronunciation' },
+	]);
+	h.dispose();
+});
+
+test('a cache miss only starts alignment once a page display option is turned on', async () => {
+	const h = loadWithTiming({ first: false });
+	await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+	await flush();
+	h.window.dispatchEvent({ type: h.api.UPDATED_EVENT, detail: { trackId: 'other' } });
+	await flush();
+	assert.equal(h.reads.length, 1);
+	assert.equal(h.alignments.length, 0);
+	h.api.setEnabled(true);
+	await flush();
+	assert.equal(h.alignments.length, 1);
+	h.api.setEnabled(false);
+	await flush();
+	assert.equal(h.alignments[0].signal.aborted, true);
+	assert.equal(h.alignments.length, 1);
+	h.dispose();
+});
+
+test('both page options off still allow existing slots without requesting AI alignment', async () => {
+	const h = loadWithTiming({ first: false });
+	vm.runInContext(bundleInitializer(new URL('../src/lyrics/PronunciationSlots.js', import.meta.url)), h.context);
+	const slots = h.window.ivLyricsPronunciationSlots;
+	const lines = [{ text: '歌詞', phoneticText: '가사', startTime: 1000, endTime: 2000,
+		syllables: [{ text: '歌', startTime: 1000 }, { text: '詞', startTime: 1500 }] }];
+	await h.overlay.sendLyrics(track(), lines, false, 'normal', presentation);
+	assert.equal(h.packets()[0].payload.lyrics[0].pronUnits, undefined);
+	slots.remember('current', '歌詞', { slots: slots.buildRecordSlots(1, [['가', '사']]) });
+	await flush();
+	assert.equal(h.alignments.length, 0);
+	assert.deepEqual(h.packets()[1].payload.lyrics[0].pronUnits, [
+		{ text: '가', startTime: 1000, endTime: 1500 }, { text: '사', startTime: 1500, endTime: 2000 },
+	]);
+	h.dispose();
+});
+
+test('switching from estimated to unlabelled real karaoke enables timing on the same track', async () => {
+	const h = loadWithTiming();
+	const publish = fields => h.window.dispatchEvent({ type: 'ivLyrics:lyrics-ready', detail: {
+		trackInfo: track(), lyrics: lyrics(), ...presentation, ...fields,
+	} });
+	publish({ lyricsType: 'karaoke', karaokeSource: 'line-timing-pseudo' });
+	await flush();
+	publish({ karaokeSource: null }); // Partial updates keep the source.
+	await flush();
+	assert.equal(h.alignments.length, 0);
+	publish({ lyricsType: 'karaoke', karaokeSource: null });
+	await flush();
+	assert.equal(h.alignments.length, 1);
+	h.result.resolve(new Map([[0, ['Pronunciation']]]));
+	await flush();
+	assert.equal(h.packets().at(-1).payload.lyrics[0].pronUnits[0].text, 'Pronunciation');
+	assert.equal(h.packets('/lyrics/sender').at(-1).payload.lyrics[0].pronUnits, undefined);
+	h.dispose();
+});
+
+for (const [action, leave] of [
+	['song change', playNext],
+	['disconnect', h => { h.overlay.isConnected = false; }],
+	['disable', h => { h.overlay.enabled = false; }],
+	['destroy', h => h.overlay.destroy()],
+]) {
+	test(`an overlay ${action} aborts a running alignment`, async () => {
+		const h = loadWithTiming();
+		await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+		await flush();
+		assert.equal(h.alignments.length, 1);
+		assert.equal(h.alignments[0].signal.aborted, false);
+		leave(h);
+		assert.equal(h.alignments[0].signal.aborted, true);
+		h.dispose();
+	});
+
+	test(`an overlay ${action} during a cache read prevents a late AI request`, async () => {
+		const cache = deferred();
+		const h = loadWithTiming({ cached: cache.promise });
+		await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+		leave(h);
+		cache.resolve(null);
+		await flush();
+		assert.equal(h.alignments.length, 0);
+		h.dispose();
+	});
+}
+
+test('only the last consumer leaving cancels a shared pronunciation request', async () => {
+	const h = loadWithTiming();
+	const lines = lyrics();
+	const page = createPronunciationTimingClient(() => h.api, 'page');
+	page.ensure({ trackUri: uri, lines });
+	await h.overlay.sendLyrics(track(), lines, false, 'normal', presentation);
+	await flush();
+	assert.equal(h.alignments.length, 1);
+	const { signal } = h.alignments[0];
+	h.overlay.isConnected = false;
+	assert.equal(signal.aborted, false, 'the page is still waiting');
+	h.overlay.isConnected = true;
+	h.runTimer(100);
+	await flush();
+	h.helper.destroy();
+	page.release();
+	assert.equal(signal.aborted, false);
+	h.overlay.enabled = false;
+	assert.equal(signal.aborted, true);
+	h.dispose();
+});
+
+test('streaming keeps timing in the same language but releases the previous target language', async () => {
+	const h = loadWithTiming();
+	const send = (translationTargetLanguage, presentationComplete, pronunciationComplete) => h.overlay.sendLyrics(track(), lyrics(), false,
+		'lyrics-ready', { ...presentation, translationTargetLanguage, presentationComplete, pronunciationComplete });
+	await send('ko', true, true);
+	await flush();
+	await send('ko', false);
+	assert.equal(h.alignments[0].signal.aborted, false);
+	await send('en', false);
+	assert.equal(h.alignments[0].signal.aborted, true);
+	assert.equal(h.alignments.length, 1);
+	await send('en', false, true);
+	await flush();
+	assert.equal(h.alignments.length, 2, 'finished pronunciation can be timed even when translation fails');
+	h.dispose();
+});
+
+test('a pronunciation refresh cannot swallow a forced resend while the offset is loading', async () => {
+	const h = await missingLyrics(loadWithTiming({ first: false, synced: false }));
+	h.window.CONFIG.visual['synced-pronunciation'] = true;
+	h.window.dispatchEvent({ type: 'ivLyrics', detail: { type: 'config', name: 'synced-pronunciation', value: true } });
+	h.offset.resolve(0);
+	await flush();
+	assert.equal(h.packets().length, 2);
+	assert.equal(h.overlay.lastDeliveredUri, uri);
+	assert.equal(h.alignments.length, 0);
+	h.dispose();
+});
+
+test('pre-filled provider units do not bypass the sender and synced pronunciation settings', async () => {
+	const h = loadWithTiming({ synced: false });
+	const line = lyrics()[0];
+	line.phoneticUnits = line.syllables;
+	line.vocals = { lead: { ...line }, background: [{ ...line }] };
+	ready(h, uri, [line]);
+	await flush();
+	for (const endpoint of ['/lyrics', '/lyrics/sender']) {
+		const sent = h.packets(endpoint)[0].payload.lyrics[0];
+		for (const row of [sent, sent.vocals.lead, sent.vocals.background[0]]) assert.equal(row.pronUnits, undefined);
+	}
+	h.window.CONFIG.visual['synced-pronunciation'] = true;
+	h.result.resolve(new Map([[0, ['Pronunciation']]]));
+	ready(h, uri, [{ ...line, vocals: undefined }]);
+	await flush();
+	assert.equal(h.packets().at(-1).payload.lyrics[0].pronUnits[0].text, 'Pronunciation');
+	assert.equal(h.packets('/lyrics/sender').at(-1).payload.lyrics[0].pronUnits, undefined);
 	h.dispose();
 });
