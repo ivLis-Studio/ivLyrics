@@ -57,8 +57,8 @@ test("a background that moves keeps its picture on the moving layer", () => {
 });
 
 test("fade blur is painted by each row's children, not by the moving row", () => {
-    const uses = [...css.matchAll(/blur\(calc\(var\(--(?:manual-blur-index|blur-index)/g)];
-    assert.equal(uses.length, 2);
+    const uses = [...css.matchAll(/blur\(calc\(var\(--blur-index/g)];
+    assert.equal(uses.length, 1);
     const childOfInactiveRow = / > \.lyrics-lyricsContainer-LyricsLine:not\(\.lyrics-lyricsContainer-LyricsLine-active\) > \*$/;
     for (const use of uses) assert.match(selectorAt(use.index), childOfInactiveRow);
     // Only the direct children read the row index; it still does not reach glyphs.
@@ -66,6 +66,10 @@ test("fade blur is painted by each row's children, not by the moving row", () =>
     assert.ok(rule);
     assert.match(rule[1], /--blur-index: inherit;/);
     assert.match(css, /@property --blur-index \{\s*syntax: "\*";\s*inherits: false;/);
-    // Browsing keeps its own index and still wins over the playback rule.
-    assert.match(selectorAt(uses.find(use => use[0].includes("manual")).index), /\.scrolling-active /);
+});
+
+test("browsing removes the fade blur from every line", () => {
+    const rule = /\.blur-enabled \.lyrics-lyricsContainer-SyncedLyricsPage\.scrolling-active \.lyrics-lyricsContainer-SyncedLyrics\s+> \.lyrics-lyricsContainer-LyricsLine:not\(\.lyrics-lyricsContainer-LyricsLine-active\) > \* \{([^}]*)\}/.exec(css);
+    assert.ok(rule);
+    assert.equal(rule[1].trim(), "filter: none;");
 });

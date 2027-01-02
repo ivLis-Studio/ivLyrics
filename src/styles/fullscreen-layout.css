@@ -38,11 +38,11 @@
   pointer-events: none;
 }
 
-/* Browsing blur follows the row children too (see the fade-blur rule in
-   lyrics-layout.css); the scroll position supplies the index here. */
+/* Every line is readable while browsing. The scroller eases the fade blur of
+   lyrics-layout.css out when browsing starts and back in when it ends. */
 .lyrics-lyricsContainer-LyricsContainer.blur-enabled .lyrics-lyricsContainer-SyncedLyricsPage.scrolling-active .lyrics-lyricsContainer-SyncedLyrics
   > .lyrics-lyricsContainer-LyricsLine:not(.lyrics-lyricsContainer-LyricsLine-active) > * {
-  filter: blur(calc(var(--manual-blur-index, var(--blur-index)) * 1.5px));
+  filter: none;
 }
 
 /* Fullscreen Mode Styles */

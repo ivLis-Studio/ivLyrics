@@ -3,26 +3,34 @@ import test from 'node:test';
 
 import { createSyncedLyricsScroller } from '../src/lyrics/lyricsScrollActivity.mjs';
 
-function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980] } = {}) {
+function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980], blurEnabled = true, reducedMotion = false } = {}) {
   const listeners = new Map(), windowListeners = new Map(), playerListeners = new Map();
-  const timers = new Map(), frames = new Map(), changes = [];
-  let nextId = 0, reads = 0, blurWrites = 0;
+  const timers = new Map(), changes = [], fades = [];
+  let nextId = 0, reads = 0;
   const style = () => ({
-    setProperty(key, value) { this[key] = String(value); if (key === '--manual-blur-index') blurWrites++; },
+    setProperty(key, value) { this[key] = String(value); },
     removeProperty(key) { delete this[key]; },
   });
   const classes = new Set();
+  const content = (row) => ({
+    filter: 'blur(4.5px)',
+    animate(keyframes, options) {
+      const fade = Object.assign(new EventTarget(), { row, keyframes, options, browsing: classes.has('scrolling-active'), cancel() { this.cancelled = true; } });
+      fades.push(fade); return fade;
+    },
+  });
   const root = { style: style(), children: [] };
   const container = {
     scrollTop: 0, clientHeight: 600,
     classList: { add: key => classes.add(key), remove: key => classes.delete(key), contains: key => classes.has(key) },
-    querySelector: () => root, getBoundingClientRect: () => ({ top: 100 }),
+    closest: selector => blurEnabled && selector === '.blur-enabled' ? {} : null, querySelector: () => root, getBoundingClientRect: () => ({ top: 100 }),
     appendChild(node) { this.spacer = node; }, contains: element => root.children.includes(element),
     addEventListener(type, listener, options) { listeners.set(`${type}:${options === true}`, listener); },
     removeEventListener(type, listener, options) { listeners.delete(`${type}:${options === true}`); },
   };
   root.children = centers.map((center, index) => ({
     textContent: `Row ${index}`, style: style(), dataset: { lyricsSeekTime: String(index * 5000) },
+    children: [content(index), content(index)],
     classList: { contains: () => true }, getAnimations: () => [],
     getBoundingClientRect() {
       reads++;
@@ -38,7 +46,7 @@ function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980
     player: { addEventListener: (key, cb) => playerListeners.set(key, cb), removeEventListener: key => playerListeners.delete(key) },
     returnPositions: returns, getAnchorRatio: () => anchorRatio,
     scheduleTimer: cb => { timers.set(++nextId, cb); return nextId; }, cancelTimer: id => timers.delete(id),
-    scheduleFrame: cb => { frames.set(++nextId, cb); return nextId; }, cancelFrame: id => frames.delete(id),
+    readFilter: element => element.filter, prefersReducedMotion: () => reducedMotion,
     now: () => 9000,
   });
   const emit = (type, data = {}, capture = false) => {
@@ -47,8 +55,8 @@ function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980
     listeners.get(`${type}:${capture}`)?.(event); return event;
   };
   return { container, root, changes, timers, returns, scroller, listeners, windowListeners, playerListeners, emit,
-    readCount: () => reads, blurWrites: () => blurWrites,
-    flush() { emit('scroll'); for (const [id, callback] of frames) { frames.delete(id); callback(); } },
+    readCount: () => reads, fades,
+    flush() { emit('scroll'); },
     idle() { const pending = [...timers.values()]; timers.clear(); pending.forEach(cb => cb()); },
   };
 }
@@ -73,26 +81,42 @@ test('first wheel delta moves every existing row by that delta without a recente
   }
 });
 
-test('scrolling preserves every row blur while skipping writes outside the changing focus bands', () => {
-  const h = harness({ centers: Array.from({ length: 100 }, (_, index) => 100 * (index - 30)) });
-  const checkFocus = () => {
-    const distances = h.root.children.map(row => Math.abs(row.getBoundingClientRect().top + 40 - 400));
-    const nearest = distances.indexOf(Math.min(...distances));
-    h.root.children.forEach((row, index) => {
-      assert.equal(Number(row.style['--manual-blur-index']), Math.min(Math.abs(nearest - index), 3));
-    });
-  };
+test('the blur of the lines on screen eases out when browsing starts and back in when it ends', () => {
+  const h = harness();
   h.emit('wheel', { deltaY: 1 }); h.flush();
-  assert.equal(h.blurWrites(), 100);
-  checkFocus();
-  h.emit('wheel', { deltaY: 1 }); h.flush();
-  assert.equal(h.blurWrites(), 100);
-  for (const delta of [100, -1000, 1985, 5130, -5000]) {
-    const before = h.blurWrites();
-    h.emit('wheel', { deltaY: delta }); h.flush();
-    checkFocus();
-    assert.ok(h.blurWrites() - before <= 10);
+  // Only the row at 300 is inside the 600px viewport; both of its children fade.
+  assert.deepEqual(h.fades.map(fade => fade.row), [3, 3]);
+  for (const fade of h.fades) {
+    assert.deepEqual(fade.keyframes, [{ filter: 'blur(4.5px)', offset: 0 }], 'the end follows the stylesheet');
+    assert.ok(fade.options.duration > 0);
   }
+  h.emit('wheel', { deltaY: 200 }); h.flush();
+  assert.equal(h.fades.length, 2, 'scrolling on does not start the fade again');
+
+  const interrupted = h.fades[0];
+  h.fades[1].dispatchEvent(new Event('finish'));
+  h.root.children.forEach(row => row.children.forEach(child => { child.filter = 'none'; }));
+  h.root.children[3].children[0].filter = 'blur(2px)';
+  h.idle();
+  const back = h.fades.slice(2);
+  assert.equal(back.length, 12, 'every row fades, since rows off screen travel back in');
+  assert.ok(back.every(fade => fade.browsing), 'the blur is read before the page leaves browsing');
+  assert.equal(back[6].keyframes[0].filter, 'blur(2px)', 'an interrupted fade goes on from what it shows');
+  assert.equal(interrupted.cancelled, true);
+  assert.equal(h.fades[1].cancelled, undefined);
+  assert.equal(back[0].keyframes[0].filter, 'blur(0px)');
+});
+
+test('no blur fades without the fade blur setting, with reduced motion, or on a reset', () => {
+  for (const options of [{ blurEnabled: false }, { reducedMotion: true }]) {
+    const h = harness(options);
+    h.emit('wheel', { deltaY: 1 }); h.idle();
+    assert.equal(h.fades.length, 0);
+  }
+  const h = harness();
+  h.emit('wheel', { deltaY: 1 });
+  h.windowListeners.get('resize')();
+  assert.equal(h.fades.length, 2);
 });
 
 test('Home/End bound the first and last row at the same configured anchor', () => {
@@ -135,7 +159,6 @@ test('idle return, Escape, resize, song change, and unmount release native scrol
     assert.equal(h.container.scrollTop, 0);
     assert.equal(h.container.spacer, null);
     assert.equal(h.timers.size, 0);
-    assert.ok(h.root.children.every(row => row.style['--manual-blur-index'] === undefined));
     if (stop === 'destroy') {
       assert.equal(h.listeners.size, 0);
       assert.equal(h.windowListeners.size, 0);

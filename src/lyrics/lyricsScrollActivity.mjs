@@ -3,7 +3,7 @@ const LYRIC_ROW_CLASS = "lyrics-lyricsContainer-LyricsLine";
 const INTERACTIVE_TARGET = 'button, a[href], input, select, textarea, [role="button"], [contenteditable="true"]';
 const ROW_ACTIVATION_KEYS = new Set(["Enter", " ", "Spacebar"]);
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Spacebar"]);
-const MANUAL_BLUR_LIMIT = 3;
+const BROWSING_BLUR_FADE = { duration: 320, easing: "ease-out" };
 const MANUAL_SCROLL_IDLE_MS = 3000;
 
 // Manual scrolling moves the existing transformed lyric surface. A translated
@@ -11,16 +11,35 @@ const MANUAL_SCROLL_IDLE_MS = 3000;
 // without changing row widths, wrapping, gaps, or the fullscreen layout.
 export function createSyncedLyricsScroller({
 	container, onActiveChange, returnPositions, getAnchorRatio,
-	hostEvents, player, createSpacer, scheduleFrame, cancelFrame, scheduleTimer, cancelTimer, now,
+	hostEvents, player, createSpacer, scheduleTimer, cancelTimer, now,
+	readFilter, prefersReducedMotion,
 }) {
+	const blurFades = new Map();
 	let session = null;
 	let idleTimer = null;
-	let paintFrame = null;
 	let touchY = null;
 	let disposed = false;
 	const clearIdle = () => {
 		if (idleTimer !== null) cancelTimer(idleTimer);
 		idleTimer = null;
+	};
+	// The stylesheet removes the fade blur while browsing. Ease each line from the
+	// blur it shows now to whatever the stylesheet gives it next: a keyframe
+	// without an end value follows the line even when its blur index changes.
+	// A CSS transition would also run on every line change during playback.
+	const fadeBlur = (elements) => {
+		if (prefersReducedMotion() || !container.closest(".blur-enabled")) return;
+		const contents = elements.flatMap(element => Array.from(element.children));
+		const filters = contents.map(readFilter);
+		contents.forEach((content, index) => {
+			blurFades.get(content)?.cancel();
+			const from = filters[index] === "none" ? "blur(0px)" : filters[index];
+			const fade = content.animate([{ filter: from, offset: 0 }], BROWSING_BLUR_FADE);
+			blurFades.set(content, fade);
+			fade.addEventListener("finish", () => {
+				if (blurFades.get(content) === fade) blurFades.delete(content);
+			}, { once: true });
+		});
 	};
 	const finish = (animate = true, seekTime = null) => {
 		clearIdle();
@@ -34,59 +53,18 @@ export function createSyncedLyricsScroller({
 				positions: new Map(rows.map(({ element }) => [element, element.getBoundingClientRect().top])),
 				seekTime, expiresAt: now() + 800, pending: true,
 			});
+			fadeBlur(rows.map(({ element }) => element));
 		}
 		session = null;
-		if (paintFrame !== null) cancelFrame(paintFrame);
-		paintFrame = null;
 		root.style.removeProperty("translate");
 		spacer.remove();
 		container.classList.remove("scrolling-active");
 		container.scrollTop = 0;
-		rows.forEach(({ element }) => element.style.removeProperty("--manual-blur-index"));
 		if (!disposed) onActiveChange(false);
 	};
 	const extend = () => {
 		clearIdle();
 		if (touchY === null) idleTimer = scheduleTimer(() => finish(), MANUAL_SCROLL_IDLE_MS);
-	};
-	const paint = () => {
-		paintFrame = null;
-		if (!session) return;
-		const { rows, origin, anchor, lastPaintedRow } = session;
-		const displacement = origin - container.scrollTop;
-		let closest = 0;
-		let distance = Math.abs(rows[0].center + displacement - anchor);
-		for (let index = 1; index < rows.length; index++) {
-			const candidate = Math.abs(rows[index].center + displacement - anchor);
-			if (candidate < distance) {
-				distance = candidate;
-				closest = index;
-			}
-		}
-		if (closest === lastPaintedRow) return;
-
-		const writeBlur = (index) => {
-			const nextBlur = Math.min(Math.abs(index - closest), MANUAL_BLUR_LIMIT);
-			if (lastPaintedRow === null || nextBlur !== Math.min(Math.abs(index - lastPaintedRow), MANUAL_BLUR_LIMIT)) {
-				rows[index].element.style.setProperty("--manual-blur-index", nextBlur);
-			}
-		};
-		if (lastPaintedRow === null) {
-			for (let index = 0; index < rows.length; index++) writeBlur(index);
-		} else {
-			// Only rows within the previous or current focus band's range can
-			// change. The rest keep the same capped blur.
-			const radius = MANUAL_BLUR_LIMIT - 1;
-			const oldStart = Math.max(0, lastPaintedRow - radius);
-			const oldEnd = Math.min(rows.length - 1, lastPaintedRow + radius);
-			const newStart = Math.max(0, closest - radius);
-			const newEnd = Math.min(rows.length - 1, closest + radius);
-			for (let index = oldStart; index <= oldEnd; index++) writeBlur(index);
-			for (let index = newStart; index <= newEnd; index++) {
-				if (index < oldStart || index > oldEnd) writeBlur(index);
-			}
-		}
-		session.lastPaintedRow = closest;
 	};
 	const begin = () => {
 		if (session) return true;
@@ -101,7 +79,11 @@ export function createSyncedLyricsScroller({
 			.filter(element => element.classList.contains(LYRIC_ROW_CLASS) && element.textContent.trim())
 			.map(element => {
 				const rect = element.getBoundingClientRect();
-				return { element, center: rect.top - bounds.top + rect.height / 2 };
+				const top = rect.top - bounds.top;
+				return {
+					element, center: top + rect.height / 2,
+					onScreen: top < container.clientHeight && top + rect.height > 0,
+				};
 			});
 		if (!rows.length) return false;
 		const anchor = container.clientHeight * getAnchorRatio(container);
@@ -113,8 +95,9 @@ export function createSyncedLyricsScroller({
 		spacer.style.height = `${container.clientHeight + maxScroll}px`;
 		root.style.translate = `0 ${origin}px`;
 		container.appendChild(spacer);
+		fadeBlur(rows.flatMap(({ element, onScreen }) => onScreen ? [element] : []));
 		container.classList.add("scrolling-active");
-		session = { root, spacer, origin, maxScroll, rows, anchor, lastPaintedRow: null };
+		session = { root, spacer, origin, maxScroll, rows };
 		container.scrollTop = origin;
 		onActiveChange(true);
 		return true;
@@ -134,7 +117,6 @@ export function createSyncedLyricsScroller({
 		if (!session) return;
 		const clamped = Math.max(0, Math.min(session.maxScroll, container.scrollTop));
 		if (container.scrollTop !== clamped) container.scrollTop = clamped;
-		if (paintFrame === null) paintFrame = scheduleFrame(paint);
 		extend();
 	};
 	const keydown = (event) => {
