@@ -72,6 +72,46 @@ export function readSyncCreatorOffsetPart(line, { currentParallelTemplate, activ
 	return part && hasReusableSyncCreatorParallelChars(activeParallelPart, part) ? { parallel, part } : null;
 }
 
+// A line whose split was removed still stores its vocals, and their marks are
+// the ones it shows. Move the marks there, or the next read would undo the edit.
+function shiftJoinedLineSelection(line, selectionRange, deltaSec, refreshSyncCreatorLineCharsFromParallel) {
+	const { chars } = refreshSyncCreatorLineCharsFromParallel(line);
+	// Joined marks are made sequential for display. An overlapping voice can
+	// start earlier, so bound the shared move by the actual marks it edits.
+	const owners = new Map();
+	for (const part of line.parallel.parts) {
+		if (!hasReusableSyncCreatorParallelChars(part, part)) continue;
+		let charIndex = 0;
+		for (const range of part.ranges) {
+			for (let index = range.start; index <= range.end; index++, charIndex++) {
+				const offset = index - line.start;
+				if (offset < selectionRange.start || offset > selectionRange.end || owners.has(offset)) continue;
+				owners.set(offset, { part, charIndex });
+				deltaSec = Math.max(deltaSec, -part.chars[charIndex]);
+			}
+		}
+	}
+	const shifted = shiftSyncCreatorSelectionTimes(
+		chars, selectionRange.start, selectionRange.end, deltaSec, SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC
+	);
+	if (!shifted.ok) return line;
+	const updates = new Map();
+	for (const [offset, { part, charIndex }] of owners) {
+		if (!updates.has(part)) updates.set(part, [...part.chars]);
+		const times = updates.get(part);
+		times[charIndex] = roundSyncCreatorTime(times[charIndex] + (shifted.times[offset] - chars[offset]));
+	}
+	const parts = line.parallel.parts.map((part) => {
+		const times = updates.get(part);
+		if (!times) return part;
+		return { ...part, chars: times, ...followSyncCreatorLastCharShift(part, part.chars, times) };
+	});
+	return refreshSyncCreatorLineCharsFromParallel({
+		...line, chars: shifted.times, ...followSyncCreatorLastCharShift(line, chars, shifted.times),
+		parallel: { ...line.parallel, parts },
+	});
+}
+
 export function shiftSyncCreatorSelectedTiming(prev, {
 	deltaMs, selectionRange, currentLineStart, currentParallelTemplate, activeParallelPart,
 }, { mergeSyncCreatorParallelTemplate, refreshSyncCreatorLineCharsFromParallel, clipSyncCreatorLineToBounds }) {
@@ -80,6 +120,12 @@ export function shiftSyncCreatorSelectedTiming(prev, {
 	if (targetIndex < 0) return prev;
 	const sourceLine = prev.lines[targetIndex];
 	if (!activeParallelPart) {
+		// A single stored vocal does not replace the line's own marks.
+		if (sourceLine.parallel?.parts?.length > 1) {
+			const shiftedLine = shiftJoinedLineSelection(sourceLine, selectionRange, deltaMs / 1000, refreshSyncCreatorLineCharsFromParallel);
+			return shiftedLine === sourceLine ? prev
+				: { ...prev, lines: prev.lines.map((line, index) => index === targetIndex ? shiftedLine : line) };
+		}
 		const shifted = shiftSyncCreatorSelectionTimes(
 			sourceLine.chars, selectionRange.start, selectionRange.end,
 			deltaMs / 1000, SYNC_CREATOR_MIN_SEQUENTIAL_STEP_SEC

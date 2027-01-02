@@ -1,10 +1,10 @@
 import {
 	countSyncCreatorRangeChars, decodeSyncCreatorCompactTiming, isFiniteSyncCreatorTime, normalizeSyncCreatorGranularity,
-	roundSyncCreatorTime,
+	normalizeSyncCreatorTimeSequence, roundSyncCreatorTime,
 } from './timingGranularity.mjs';
 import {
 	areSyncCreatorParallelRangesEqual, getSyncCreatorConcurrentParallelParts, getSyncCreatorInheritedLastCharEnd,
-	getSyncCreatorPartEnd, preserveSyncCreatorParallelTimingRuns,
+	getSyncCreatorPartEnd, hasOrderedSyncCreatorTimes, hasReusableSyncCreatorParallelChars, preserveSyncCreatorParallelTimingRuns,
 } from './parallelTiming.mjs';
 import { repairSyncCreatorLineCharsFromParallel, SYNC_CREATOR_MAX_PART_ID_LENGTH } from './timingValidation.mjs';
 import { SYNC_CREATOR_DEFAULT_KIND, SYNC_CREATOR_DEFAULT_SPEAKER } from './syncCreatorVocalStyles.mjs';
@@ -293,6 +293,34 @@ export function createSyncCreatorVocalLayout({
 		compactSyncCreatorSyncData,
 		...createSyncCreatorVocalTemplates(sanitizeSyncCreatorParallel),
 		mergeSyncCreatorParallelTemplate,
+	};
+}
+
+// Removing the last split keeps the saved vocals until the line is recorded or
+// published. Timing views need the single line that the editor shows instead.
+export function joinRemovedSyncCreatorSplits(syncData, manualParallelSplitDrafts, materialize) {
+	if (!Array.isArray(syncData?.lines)) return syncData;
+	const isJoined = (line) => {
+		if (!(line?.parallel?.parts?.length > 1)) return false;
+		const splitPoints = Object.prototype.hasOwnProperty.call(manualParallelSplitDrafts, line.start)
+			? manualParallelSplitDrafts[line.start] : line.parallel.manualSplitPoints;
+		// A partially recorded line has placeholder marks for the missing vocals.
+		return Array.isArray(splitPoints) && splitPoints.length === 0
+			&& line.parallel.parts.every(part => hasReusableSyncCreatorParallelChars(part, part));
+	};
+	const lineStarts = new Set(syncData.lines.filter(isJoined).map(line => line.start));
+	if (!lineStarts.size) return syncData;
+	const joined = materialize(syncData, { preview: true, lineStarts });
+	return {
+		...syncData,
+		lines: syncData.lines.map((line, index) => {
+			const next = joined.lines[index];
+			// Merged lyrics and parenthetical vocals stay separate without a manual split.
+			if (!lineStarts.has(line.start) || next.parallel) return line;
+			// Overlapping vocals can step back in time, which a single row cannot show.
+			return hasOrderedSyncCreatorTimes(next.chars) || !Array.isArray(next.chars) ? next
+				: { ...next, chars: normalizeSyncCreatorTimeSequence(next.chars, 'word') };
+		})
 	};
 }
 

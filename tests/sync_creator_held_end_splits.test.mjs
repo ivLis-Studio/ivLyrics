@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createSyncCreatorLastCharEnd } from "#ivlyrics/features/sync/syncCreatorLastCharEnd.mjs";
 import { useSyncCreatorLineWorkspace } from "#ivlyrics/features/sync/syncCreatorLineWorkspace.mjs";
+import { shiftSyncCreatorSelectedTiming } from "#ivlyrics/features/sync/syncCreatorOffsetTiming.mjs";
+import {
+	buildSyncInsightModel, getSyncInsightCurrentView, updateSyncInsightEditTarget,
+} from "#ivlyrics/features/sync/syncCreatorTimingInsights.mjs";
 import { createSyncCreatorLyricDocument } from "#ivlyrics/features/sync/syncCreatorLyricText.mjs";
 import { createSyncCreatorParallelEditing } from "#ivlyrics/features/sync/parallelTiming.mjs";
 import { createSyncCreatorValidation } from "#ivlyrics/features/sync/timingValidation.mjs";
-import { createSyncCreatorVocalLayout, materializeSyncCreatorVocalDrafts } from "#ivlyrics/features/sync/syncCreatorVocalLayout.mjs";
+import {
+	createSyncCreatorVocalLayout, joinRemovedSyncCreatorSplits, materializeSyncCreatorVocalDrafts,
+} from "#ivlyrics/features/sync/syncCreatorVocalLayout.mjs";
 import { createSyncCreatorVocalStyles } from "#ivlyrics/features/sync/syncCreatorVocalStyles.mjs";
 import { createSyncDataRenderer } from "#ivlyrics/lyrics/createSyncDataRenderer.mjs";
 
@@ -97,4 +103,52 @@ test("a held end set on a rejoined line with overlapping voices reaches the lyri
 	assert.equal(applySplits(data.lines[0], [], { preview: true }).lastCharEnd, 8);
 	controls().setCurrentLastCharEnd(null);
 	assert.equal(controls().getCurrentLastCharEndInfo().value, null);
+});
+
+// The timing strip as the editor builds it, for a line whose last split was removed.
+const stripBlocks = (line, splits = []) => {
+	const displayed = joinRemovedSyncCreatorSplits({ version: 5, lines: [line] }, splits ? { 0: splits } : {}, (data, options) => ({
+		...data, lines: data.lines.map(entry => applySplits(entry, splits, options)),
+	}));
+	const model = buildSyncInsightModel(displayed, createSyncCreatorLyricDocument("ABCDEF"));
+	return { targets: model.byLine.get(0).targets, view: getSyncInsightCurrentView({ model, lineIndex: 0, activePartId: "", playbackTimeline: [] }) };
+};
+const savedVoices = () => split([voice("a", 0, 2, [1, 1.2, 1.4]), voice("b", 3, 5, [2, 2.2, 2.4], { lastCharEnd: 6 })]);
+
+test("the timing strip shows the whole line again after its split is removed", () => {
+	for (const [line, splits] of [
+		[savedVoices(), []],
+		[{ ...savedVoices(), parallel: { ...savedVoices().parallel, manualSplitPoints: [] } }, null],
+	]) {
+		const { targets, view } = stripBlocks(line, splits);
+		assert.equal(targets.length, 1);
+		assert.equal(view.targetId, "", "the row can be edited as a whole line");
+		assert.deepEqual(view.blocks.map(block => `${block.text}@${block.time}`), ["A@1", "B@1.2", "C@1.4", "D@2", "E@2.2", "F@2.4"]);
+		assert.equal(view.blocks.at(-1).end, 6);
+	}
+	assert.equal(stripBlocks(savedVoices(), [3]).targets.length, 2, "a line that is still split keeps its vocals");
+	const overlapping = split([voice("a", 0, 2, [3, 3.2, 3.4]), voice("b", 3, 5, [2, 2.2, 2.4])]);
+	const times = stripBlocks(overlapping).targets[0].times;
+	assert.deepEqual(times, [...times].sort((left, right) => left - right));
+});
+
+test("moving a syllable or the end of a rejoined line is kept", () => {
+	const move = (line, start, end, deltaMs) => shiftSyncCreatorSelectedTiming({ version: 5, lines: [line] }, {
+		deltaMs, selectionRange: { start, end }, currentLineStart: 0, currentParallelTemplate: null, activeParallelPart: null,
+	}, { ...vocalLayout, ...parallelEditing }).lines[0];
+	const overlapping = split([voice("a", 0, 2, [3, 3.2, 3.4]), voice("b", 3, 5, [2, 2.2, 2.4])]);
+	const bounded = move(overlapping, 0, 5, -2500);
+	assert.deepEqual(bounded.parallel.parts.map(part => part.chars), [[1, 1.2, 1.4], [0, 0.2, 0.4]],
+		"the earliest stored voice bounds the whole selection");
+
+	const moved = move(savedVoices(), 2, 4, 100);
+	assert.deepEqual(applySplits(moved, []).chars, [1, 1.2, 1.5, 2.1, 2.3, 2.4]);
+	assert.deepEqual(moved.parallel.parts.map(part => part.chars), [[1, 1.2, 1.5], [2.1, 2.3, 2.4]]);
+	assert.deepEqual(heldEnds(applySplits(move(savedVoices(), 5, 5, 100), [])), [6.1]);
+
+	const unison = split([voice("a", 0, 5, whole.chars), voice("b", 3, 5, [2.1, 2.3, 2.5])]);
+	assert.deepEqual(move(unison, 3, 3, 50).parallel.parts.map(part => part.chars), [[1, 1.2, 1.4, 2.05, 2.2, 2.4], [2.1, 2.3, 2.5]]);
+
+	const ended = updateSyncInsightEditTarget({ lines: [savedVoices()] }, 0, null, target => ({ ...target, lastCharEnd: 7 })).lines[0];
+	assert.equal(stripBlocks(ended).view.blocks.at(-1).end, 7);
 });
