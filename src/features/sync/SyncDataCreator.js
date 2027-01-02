@@ -836,14 +836,17 @@ export function createSyncDataCreator({
 			setRecordingProgressIndex, markScoreTimingInput, commitCurrentLineSync, advanceAfterCompletedTarget, getEditorProgressSeconds,
 		]);
 
+		const stopRecordingInput = useCallback(() => {
+			stopSyncCreatorKeyboardDrag(keyboardDragRef, clearInterval);
+			if (pointerRecordingRef.current) handleDragCancel();
+			else clearPointerRecording();
+		}, [handleDragCancel, clearPointerRecording]);
 		const closeEditor = useCallback(() => lifetime.requestClose({
 			stopRecording: () => {
 				cancelImport();
 				cancelSourceLoading();
 				lrclibSearchRequests.cancel();
-				stopSyncCreatorKeyboardDrag(keyboardDragRef, clearInterval);
-				if (pointerRecordingRef.current) handleDragCancel();
-				else clearPointerRecording();
+				stopRecordingInput();
 			},
 			saveDraft: flushDraftBeforeClose,
 			onSaveError: () => Toast.error(I18n.t('syncCreator.historySaveError')),
@@ -855,10 +858,12 @@ export function createSyncDataCreator({
 				onClose?.();
 			},
 		}), [
-			lifetime, cancelImport, cancelSourceLoading, clearPointerRecording, flushDraftBeforeClose, handleDragCancel,
+			lifetime, cancelImport, cancelSourceLoading, stopRecordingInput, flushDraftBeforeClose,
 			hasUnsavedDraft, hasUnsubmittedSync, lrclibSearchRequests, onClose,
 		]);
-		const exitConfirm = useSyncCreatorExitConfirm({ react, closeEditor });
+		const exitConfirm = useSyncCreatorExitConfirm({
+			react, document, canStartOperation: lifetime.canStartOperation, stopRecordingInput, closeEditor,
+		});
 		useLayoutEffect(() => registerCloseRequest?.(exitConfirm.request), [registerCloseRequest, exitConfirm.request]);
 
 		const resetCurrentSyncInput = useCallback(() => {
@@ -891,7 +896,7 @@ export function createSyncDataCreator({
 		const keyboardShortcutContextRef = useRef(null);
 		// Recording keys belong to the stage. They rest while a dialog covers it.
 		const isDialogOpenRef = useRef(false);
-		isDialogOpenRef.current = Boolean(pendingMultiVocalDecision || pendingParentheticalLayoutDecision
+		isDialogOpenRef.current = Boolean(exitConfirm.open || pendingMultiVocalDecision || pendingParentheticalLayoutDecision
 			|| showBulkCustomSpeakerDialog || showCharacterPronunciationConsent);
 		// Refresh the recording target before a key or a running interval can use it.
 		const recordingLayoutKey = useMemo(() => (
@@ -987,7 +992,7 @@ export function createSyncDataCreator({
 		});
 
 		const { goToPrevLine, goToNextLine, goToFirstLine, goToLine, selectParallelPart, handleSeek, handleSeekOffset } = useSyncCreatorNavigation({
-			react, host: window, getPlayer: getEditorPlayer, canStartOperation: lifetime.canStartOperation,
+			react, host: window, getPlayer: getEditorPlayer, canStartOperation: lifetime.canStartOperation, paused: exitConfirm.open,
 			editor: {
 				mode, lyricsText, lyricsLines, previousNavigableLineIndex, nextNavigableLineIndex, activeParallelTargetId, currentParallelParts,
 			},
@@ -1100,6 +1105,7 @@ export function createSyncDataCreator({
 
 		useSyncCreatorHistoryNavigation({
 			react, host: window, historyListRef, historyLength: sessionHistory.length, sessionHistoryCursorId, moveHistoryCursor,
+			paused: exitConfirm.open,
 		});
 
 		const clearLyricsCachesAfterSyncSubmit = useCallback((resolvedIsrc, publishedProvider) => clearSyncCreatorPublishedCaches(resolvedIsrc, {

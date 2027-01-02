@@ -1,7 +1,8 @@
+import { cycleDialogTabFocus } from '../../app/modal/dialogTabFocus.mjs';
 import { isKeyboardShortcutComposition } from '../../core/keyboardShortcut.mjs';
 import { SYNC_CREATOR_CUSTOM_FALLBACK_OPTIONS } from './syncCreatorVocalStyles.mjs';
 
-// Escape closes the open dialog. The overlay closes the whole editor for an
+// Escape closes the open dialog. The overlay asks to close the editor for an
 // Escape that nobody claimed.
 export function useSyncCreatorDialogEscape({ react: { useEffect }, document, closeDialog }) {
 	useEffect(() => {
@@ -18,22 +19,44 @@ export function useSyncCreatorDialogEscape({ react: { useEffect }, document, clo
 }
 
 // Escape is easy to press by accident, so it asks before the editor closes.
-export function useSyncCreatorExitConfirm({ react: { useState, useCallback }, closeEditor }) {
+export function useSyncCreatorExitConfirm({
+	react: { useState, useCallback, useRef }, document, canStartOperation, stopRecordingInput, closeEditor,
+}) {
 	const [open, setOpen] = useState(false);
-	const request = useCallback(async () => setOpen(true), []);
-	const onCancel = useCallback(() => setOpen(false), []);
-	const onConfirm = useCallback(() => {
+	const previousFocusRef = useRef(null);
+	const request = useCallback(async () => {
+		// An editor that is already saving and closing could not act on the answer.
+		if (open || !canStartOperation()) return;
+		// Releasing a drag over the question must not record the line behind it.
+		stopRecordingInput();
+		previousFocusRef.current = document.activeElement;
+		setOpen(true);
+	}, [open, document, canStartOperation, stopRecordingInput]);
+	const restoreFocus = useCallback(() => previousFocusRef.current?.focus?.({ preventScroll: true }), []);
+	const onCancel = useCallback(() => {
 		setOpen(false);
-		return closeEditor();
-	}, [closeEditor]);
+		restoreFocus();
+	}, [restoreFocus]);
+	const onConfirm = useCallback(async () => {
+		setOpen(false);
+		await closeEditor();
+		// Work that could not be saved can keep the editor open.
+		if (canStartOperation() && document.activeElement === document.body) restoreFocus();
+	}, [document, canStartOperation, closeEditor, restoreFocus]);
 	return { open, request, onCancel, onConfirm };
 }
 
 const renderExitConfirm = (react, i18n, s, { open, onCancel, onConfirm } = {}) => open && react.createElement('div', {
-	style: s.lrcLibModal,
+	style: { ...s.lrcLibModal, outline: 'none' },
 	role: 'dialog',
 	'aria-modal': true,
 	'aria-label': i18n.t('syncCreator.exitConfirm') || 'Close the editor?',
+	// A click on the text keeps the focus in the dialog, and Tab does not leave it.
+	tabIndex: -1,
+	onKeyDown: (event) => {
+		if (event.key !== 'Tab') return;
+		cycleDialogTabFocus(event, event.target, [...event.currentTarget.querySelectorAll('button')], { containerEdge: event.currentTarget });
+	},
 	onClick: (event) => {
 		if (event.target === event.currentTarget) onCancel();
 	}
@@ -228,6 +251,7 @@ export function renderSyncCreatorDialogs({
 		),
 		renderExitConfirm(react, i18n, s, exitConfirm),
 		renderBulkCustomSpeakerDialog(react, i18n, s, bulkSpeaker),
-		renderCharacterPronunciationConsent(react, i18n, s, pronunciationConsent),
+		// It can be asked for late, and would cover the exit question that Escape answers first.
+		!exitConfirm?.open && renderCharacterPronunciationConsent(react, i18n, s, pronunciationConsent),
 	);
 }

@@ -170,7 +170,7 @@ export function useSyncCreatorLivePreview({
 		if (!showLivePreview) return undefined;
 		const handlePreviewEscape = (event) => {
 			if (event?.key !== 'Escape' && event?.key !== 'Esc') return;
-			// The overlay closes the whole editor for an Escape that nobody claimed.
+			// The overlay asks to close the editor for an Escape that nobody claimed.
 			event.preventDefault();
 			setMode('idle');
 		};

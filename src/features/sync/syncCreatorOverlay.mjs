@@ -9,7 +9,7 @@ export function createSyncCreatorOverlay({ react, host, document, readReactDom, 
     }));
   }
 
-  // The editor owns its record-mode keys; Escape closes only if unclaimed.
+  // The editor owns its record-mode keys; an unclaimed Escape asks to close.
   return async function openSyncDataCreator(trackInfo, initialData = null) {
     const utils = readUtils();
     const trackId = utils.extractTrackId(trackInfo?.uri);

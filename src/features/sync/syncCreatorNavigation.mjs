@@ -2,7 +2,7 @@ import { isKeyboardShortcutComposition } from '#ivlyrics/core/keyboardShortcut.m
 import { seekSyncCreatorByOffset, seekSyncCreatorFromProgressBar } from './syncCreatorSeek.mjs';
 
 export function useSyncCreatorNavigation({
-	react: { useCallback, useEffect }, host, getPlayer, canStartOperation,
+	react: { useCallback, useEffect }, host, getPlayer, canStartOperation, paused,
 	editor: { mode, lyricsText, lyricsLines, previousNavigableLineIndex, nextNavigableLineIndex, activeParallelTargetId, currentParallelParts },
 	refs: { manualPreviewExitRef, lyricsScrollRef, pendingParallelNavigationRef },
 	actions: { setMode, setCurrentLineIndex, claimSessionForLocalEditing, resetCurrentSyncInput, setActiveParallelPartId },
@@ -48,6 +48,7 @@ export function useSyncCreatorNavigation({
 		setActiveParallelPartId, lyricsScrollRef]);
 
 	useEffect(() => {
+		if (paused) return undefined;
 		const handleLineNavigationShortcut = (event) => {
 			if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
 			if (event.defaultPrevented || isKeyboardShortcutComposition(event)
@@ -76,7 +77,7 @@ export function useSyncCreatorNavigation({
 
 		host.addEventListener('keydown', handleLineNavigationShortcut, true);
 		return () => host.removeEventListener('keydown', handleLineNavigationShortcut, true);
-	}, [host, canStartOperation, leavePreviewForLineNavigation, activeParallelTargetId,
+	}, [host, canStartOperation, paused, leavePreviewForLineNavigation, activeParallelTargetId,
 		currentParallelParts, selectParallelPart, previousNavigableLineIndex, nextNavigableLineIndex,
 		selectLine, lyricsLines.length, lyricsText]);
 
