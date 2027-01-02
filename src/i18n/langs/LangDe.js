@@ -718,6 +718,10 @@ export default {
         "label": "Zeichen, Wörter, Zeilen und dann Klartext priorisieren",
         "desc": "Zuerst bei allen Anbietern nach zeichenweise synchronisierten Songtexten suchen, danach nach wortweise und zeilenweise synchronisierten und zuletzt nach unformatierten Texten. Innerhalb jedes Typs bleibt die festgelegte Anbieterreihenfolge erhalten."
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Koreanische Songtexte ohne Leerzeichen überspringen",
+        "desc": "Manche Server senden koreanische Songtexte ohne Leerzeichen zwischen den Wörtern. Open Lyrics überspringt sie und wartet bis zu 5 Sekunden auf seine anderen Server, bevor der nächste Anbieter versucht wird. Wenn du für einen Titel Open Lyrics auswählst, wird möglicherweise kein Songtext angezeigt."
+      },
       "lrclibCustomApi": {
         "label": "Benutzerdefinierter API-Endpunkt",
         "placeholder": "https://your-lrclib-server.example/api",

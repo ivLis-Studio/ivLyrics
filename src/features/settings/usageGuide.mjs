@@ -816,13 +816,15 @@ export const USAGE_GUIDE_TOPICS = Object.freeze([
   {
     id: "lyrics-provider-order",
     title: "Choose and order lyrics providers",
-    questions: ["가사 제공자 순서 바꾸기", "특정 가사 제공자 끄기", "How do I change the lyrics source order?"],
+    questions: ["가사 제공자 순서 바꾸기", "특정 가사 제공자 끄기", "한국어 가사 띄어쓰기가 없어요", "Open Lyrics로 고정하면 가사가 안 보여요", "How do I change the lyrics source order?", "Why do Korean lyrics have no spaces?"],
     access: ["[[menu.settings]] › [[tabs.lyricsProviders]]"],
     steps: [
       "In [[settings.lyricsProviders.title]], switch each provider on or off.",
       "Drag a provider by its handle (or focus the handle and press ↑/↓); the top provider is tried first.",
       "[[settings.lyricsProviders.allowedTypes]] sets which lyric types (character, word, synced, plain) each provider may supply.",
       "[[settingsUi.sections.lyricsLookup.title]] has two switches that can put community sync data or the best lyric type ahead of this order.",
+      "Korean lyrics without spaces: [[settings.lyricsProviders.openLyricsSkipUnspacedKorean.label]] in the settings of Open Lyrics is on by default and skips them. Other providers are unaffected and may still show them.",
+      "If a song set to Open Lyrics shows no lyrics, turn off this option to allow lyrics without spaces, or choose [[menu.lyricsProviderAuto]] under [[menu.currentTrack]] › [[menu.lyricsProviderSelect]] to try other providers.",
     ],
     limits: [
       "To change the provider for one song only, use [[menu.currentTrack]] › [[menu.lyricsProviderSelect]].",

@@ -718,6 +718,10 @@ export default {
         "label": "Prioritaskan karakter, kata, baris, lalu lirik biasa",
         "desc": "Coba lirik tersinkron per karakter dari semua penyedia terlebih dahulu, lalu per kata, per baris, dan akhirnya lirik biasa. Urutan penyedia yang diatur tetap dipertahankan dalam setiap jenis."
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Lewati lirik Korea tanpa spasi",
+        "desc": "Beberapa server mengirim lirik Korea tanpa spasi antarkata. Open Lyrics melewatinya dan menunggu server lainnya hingga 5 detik sebelum penyedia berikutnya dicoba. Jika Anda memilih Open Lyrics untuk sebuah lagu, lirik mungkin tidak ditampilkan."
+      },
       "lrclibCustomApi": {
         "label": "Alamat API kustom",
         "placeholder": "https://your-lrclib-server.example/api",

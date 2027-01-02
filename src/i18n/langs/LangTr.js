@@ -718,6 +718,10 @@ export default {
         "label": "Önce karakter, kelime, satır ve ardından düz sözler",
         "desc": "Önce tüm sağlayıcılarda karakter zamanlı sözleri, ardından kelime zamanlı, satır zamanlı ve son olarak düz sözleri dene. Her tür içinde ayarlanan sağlayıcı sırası korunur."
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Boşluksuz Korece sözleri atla",
+        "desc": "Bazı sunucular Korece sözleri kelimeler arasında boşluk olmadan gönderir. Open Lyrics bu sözleri atlar ve sonraki sağlayıcıya geçmeden önce diğer sunucularını en fazla 5 saniye bekler. Bir parça için Open Lyrics'i seçerseniz söz gösterilmeyebilir."
+      },
       "lrclibCustomApi": {
         "label": "Özel API adresi",
         "placeholder": "https://your-lrclib-server.example/api",

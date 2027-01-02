@@ -718,6 +718,10 @@ export default {
         "label": "文字 → 単語 → 行 → 通常歌詞を優先",
         "desc": "すべてのプロバイダーで文字同期歌詞を先に探し、続いて単語同期、行同期、通常歌詞の順に取得します。同じ種類では設定したプロバイダー順を維持します。"
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "分かち書きのない韓国語歌詞をスキップ",
+        "desc": "一部のサーバーは単語間の空白が抜けた韓国語歌詞を返します。Open Lyricsはその歌詞をスキップし、ほかのサーバーを最大5秒待ってから次の歌詞プロバイダーに進みます。曲の歌詞プロバイダーにOpen Lyricsを指定すると、歌詞が表示されないことがあります。"
+      },
       "lrclibCustomApi": {
         "label": "カスタムAPIエンドポイント",
         "placeholder": "https://your-lrclib-server.example/api",

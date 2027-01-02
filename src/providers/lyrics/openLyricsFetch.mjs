@@ -1,6 +1,14 @@
 import { normalizeDurationMilliseconds, selectBestCandidate } from "./openLyricsTrackMatch.mjs";
-import { parseOpenResponse, selectBestLyricsPayloadCandidate } from "./openLyricsRemoteResponse.mjs";
+import { hasLostKoreanSpacing, parseOpenResponse, selectBestLyricsPayloadCandidate } from "./openLyricsRemoteResponse.mjs";
 import { isNothingFoundStatus } from "./lyricsProviderTypes.mjs";
+
+// How long the other services may still answer after one sent Korean lyrics without spaces.
+const SPACING_WAIT_MS = 5000;
+// Allow the primary lookup time to match or improve on the first answer's timing type.
+const PRIMARY_WAIT_MS = 1500;
+
+const timingType = candidate => candidate.parsed.karaoke?.length ? 'word'
+    : candidate.parsed.synced?.length ? 'line' : 'plain';
 
 export function parseJinaReaderBody(text) {
     const raw = String(text || '');
@@ -20,15 +28,20 @@ export function parseJinaReaderBody(text) {
     }
 }
 
-export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayload, readSyncDataService }) {
+export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayload, readSyncDataService, skipsUnspacedKorean = () => true }) {
     const catalogSearchHost = new URL(endpoints.catalogSearch).hostname;
 
     async function fetchJson(url, parentSignal = null) {
+        // A search may finish after the lookup has already been cancelled.
+        parentSignal?.throwIfAborted();
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
-        const abortFromParent = () => controller?.abort();
-        if (parentSignal?.aborted) abortFromParent();
-        else parentSignal?.addEventListener?.('abort', abortFromParent, { once: true });
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+        const abortFromParent = () => {
+            // A transport may never settle after cancellation.
+            clearTimeout(timer);
+            controller?.abort();
+        };
+        parentSignal?.addEventListener?.('abort', abortFromParent, { once: true });
         try {
             try {
                 const response = await request(url.toString(), {
@@ -129,20 +142,22 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         };
     }
 
-    async function fetchPrimaryLyrics(info, signal, onFailure) {
+    // onBest tells the best lyrics so far, in case the other search takes too long.
+    async function fetchPrimaryLyrics(info, signal, onFailure, isUsable, onBest) {
         const durationMs = normalizeDurationMilliseconds(info);
+        let best = null;
         const attempts = await Promise.allSettled([
             fetchCatalogCandidate(info, signal, onFailure),
             fetchStructuredCandidate(info, signal, onFailure)
-        ]);
+        ].map(async search => {
+            const candidate = await search;
+            if (!candidate) return;
+            const parsed = parsePayload(candidate.payload, durationMs, info);
+            if (!isUsable(parsed)) return;
+            best = selectBestLyricsPayloadCandidate([best, { ...candidate, parsed }].filter(Boolean));
+            onBest(best);
+        }));
         if (attempts.some(attempt => attempt.status === 'rejected')) onFailure();
-        const candidates = attempts
-            .filter(attempt => attempt.status === 'fulfilled' && attempt.value)
-            .map(attempt => {
-                const candidate = attempt.value;
-                return { ...candidate, parsed: parsePayload(candidate.payload, durationMs, info) };
-            });
-        const best = selectBestLyricsPayloadCandidate(candidates);
         if (!best) {
             const timeout = attempts.find(attempt => (
                 attempt.status === 'rejected'
@@ -166,7 +181,7 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         return known || normalizeIsrc(await service?.resolveTrackIsrc?.(trackId, info));
     }
 
-    async function fetchRemoteLyrics(source, isrcPromise, info, signal, onFailure) {
+    async function fetchRemoteLyrics(source, isrcPromise, info, signal, onFailure, isUsable) {
         const isrc = await isrcPromise;
         if (!isrc || signal?.aborted) return null;
         const url = new URL(source === 'server-a' ? endpoints.aggregateOne : endpoints.aggregateTwo);
@@ -177,7 +192,7 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         if (!response.ok) return null;
         const returnedIsrc = normalizeIsrc(body?.metadata?.isrc || body?.track?.isrc);
         if (returnedIsrc && returnedIsrc !== isrc) return null;
-        return parseOpenResponse(body, source, normalizeDurationMilliseconds(info));
+        return parseOpenResponse(body, source, normalizeDurationMilliseconds(info), isUsable);
     }
 
     // onFailure tells that a source did not answer, so finding nothing is not final.
@@ -186,29 +201,54 @@ export function createOpenLyricsFetch({ endpoints, request, timeoutMs, parsePayl
         const abort = () => controller.abort();
         if (parentSignal?.aborted) abort();
         else parentSignal?.addEventListener('abort', abort, { once: true });
+        const skipsUnspaced = skipsUnspacedKorean();
         const isrc = resolveIsrc(info).catch(() => '');
         try {
             return await new Promise(resolve => {
-                let remaining = 3, settled = false;
-                const finish = candidate => {
+                let remaining = 3, settled = false, isPrimaryPending = true;
+                let primary = null, held = null, heldTimer = null, spacingTimer = null;
+                const readBest = () => {
+                    if (!primary || !held) return primary || held;
+                    // Prefer primary timing within the same type, but keep better timing already received.
+                    return timingType(primary) === timingType(held)
+                        ? primary : selectBestLyricsPayloadCandidate([primary, held]);
+                };
+                const settle = candidate => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(heldTimer);
+                    clearTimeout(spacingTimer);
+                    resolve(candidate);
+                    controller.abort();
+                };
+                // Checked before the best lyrics are chosen, so that skipped ones cannot displace others.
+                const isUsable = parsed => {
+                    if (!skipsUnspaced || !hasLostKoreanSpacing(parsed)) return true;
+                    // The services cut off here may have had lyrics.
+                    if (!settled) spacingTimer ??= setTimeout(() => { onFailure(); settle(readBest()); }, SPACING_WAIT_MS);
+                    return false;
+                };
+                const finish = (candidate, isPrimary = false) => {
                     remaining--;
                     if (settled) return;
-                    if (candidate || remaining === 0 || controller.signal.aborted) {
-                        settled = true;
-                        resolve(candidate || null);
-                        controller.abort();
+                    if (isPrimary) isPrimaryPending = false;
+                    else held = selectBestLyricsPayloadCandidate([held, candidate].filter(Boolean));
+                    if (remaining === 0 || controller.signal.aborted || (readBest() && !isPrimaryPending)) {
+                        settle(readBest());
+                    } else if (held) {
+                        heldTimer ??= setTimeout(() => settle(readBest()), PRIMARY_WAIT_MS);
                     }
                 };
                 // Resolve even when an ISRC lookup or a transport ignores cancellation.
                 controller.signal.addEventListener('abort', () => finish(null), { once: true });
                 const tasks = [
-                    fetchPrimaryLyrics(info, controller.signal, onFailure),
-                    fetchRemoteLyrics('server-a', isrc, info, controller.signal, onFailure),
-                    fetchRemoteLyrics('server-b', isrc, info, controller.signal, onFailure)
+                    fetchPrimaryLyrics(info, controller.signal, onFailure, isUsable, best => { primary = best; }),
+                    fetchRemoteLyrics('server-a', isrc, info, controller.signal, onFailure, isUsable),
+                    fetchRemoteLyrics('server-b', isrc, info, controller.signal, onFailure, isUsable)
                 ];
-                tasks.forEach(task => task.then(finish, () => {
+                tasks.forEach((task, index) => task.then(answer => finish(answer, index === 0), () => {
                     onFailure();
-                    finish(null);
+                    finish(null, index === 0);
                 }));
                 if (controller.signal.aborted) finish(null);
             });

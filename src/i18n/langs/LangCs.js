@@ -718,6 +718,10 @@ export default {
         "label": "Upřednostnit znaky, slova, řádky a potom prostý text",
         "desc": "Nejprve vyzkoušet u všech poskytovatelů texty synchronizované po znacích, potom po slovech, po řádcích a nakonec prosté texty. V rámci každého typu se zachová nastavené pořadí poskytovatelů."
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Přeskočit korejské texty bez mezer",
+        "desc": "Některé servery posílají korejské texty bez mezer mezi slovy. Open Lyrics je přeskočí a počká až 5 sekund na své ostatní servery, než se zkusí další poskytovatel. Pokud pro skladbu zvolíte Open Lyrics, text se nemusí zobrazit."
+      },
       "lrclibCustomApi": {
         "label": "Vlastní koncový bod API",
         "placeholder": "https://your-lrclib-server.example/api",

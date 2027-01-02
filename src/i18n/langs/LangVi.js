@@ -718,6 +718,10 @@ export default {
         "label": "Ưu tiên ký tự, từ, dòng, rồi lời thường",
         "desc": "Thử lời đồng bộ theo ký tự từ tất cả nhà cung cấp trước, sau đó theo từ, theo dòng và cuối cùng là lời thường. Thứ tự nhà cung cấp đã đặt được giữ nguyên trong từng loại."
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Bỏ qua lời tiếng Hàn không có dấu cách",
+        "desc": "Một số máy chủ gửi lời tiếng Hàn thiếu dấu cách giữa các từ. Open Lyrics bỏ qua những lời này và chờ các máy chủ khác tối đa 5 giây trước khi thử nhà cung cấp tiếp theo. Nếu bạn chọn Open Lyrics cho một bài hát, lời có thể không hiển thị."
+      },
       "lrclibCustomApi": {
         "label": "Địa chỉ API tùy chỉnh",
         "placeholder": "https://your-lrclib-server.example/api",

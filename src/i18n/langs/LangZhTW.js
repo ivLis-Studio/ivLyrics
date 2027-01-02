@@ -718,6 +718,10 @@ export default {
         "label": "優先逐字、逐詞、逐行、純文字歌詞",
         "desc": "先在所有提供者中尋找逐字同步歌詞，再依序尋找逐詞同步、逐行同步和純文字歌詞。同一類型內維持已設定的提供者順序。"
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "略過沒有空格的韓語歌詞",
+        "desc": "部分伺服器傳回的韓語歌詞缺少單字之間的空格。Open Lyrics 會略過這些歌詞，最多等待其他伺服器 5 秒，然後嘗試下一個歌詞提供者。如果為某首歌曲指定了 Open Lyrics，可能不會顯示歌詞。"
+      },
       "lrclibCustomApi": {
         "label": "自訂 API 位址",
         "placeholder": "https://your-lrclib-server.example/api",

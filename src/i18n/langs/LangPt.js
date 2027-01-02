@@ -718,6 +718,10 @@ export default {
         "label": "Priorizar caractere, palavra, linha e depois texto simples",
         "desc": "Tentar primeiro, em todos os provedores, letras sincronizadas por caractere, depois por palavra, por linha e por fim letras simples. A ordem configurada dos provedores é mantida em cada tipo."
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "Ignorar letras coreanas sem espaços",
+        "desc": "Alguns servidores enviam letras coreanas sem espaços entre as palavras. O Open Lyrics as ignora e aguarda seus outros servidores por até 5 segundos antes de passar ao próximo provedor. Se você escolher o Open Lyrics para uma faixa, talvez nenhuma letra seja exibida."
+      },
       "lrclibCustomApi": {
         "label": "Endereço de API personalizado",
         "placeholder": "https://your-lrclib-server.example/api",

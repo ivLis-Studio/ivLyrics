@@ -718,6 +718,10 @@ export default {
         "label": "글자 → 단어 → 줄 → 일반 우선 조회",
         "desc": "모든 제공자의 글자 단위 가사를 먼저 찾은 뒤 단어 단위, 줄 단위, 일반 가사 순서로 조회합니다. 같은 유형 안에서는 설정한 제공자 순서를 따릅니다."
       },
+      "openLyricsSkipUnspacedKorean": {
+        "label": "띄어쓰기 없는 한국어 가사 건너뛰기",
+        "desc": "일부 서버는 띄어쓰기가 빠진 한국어 가사를 보냅니다. Open Lyrics는 이런 가사를 건너뛰고 다른 서버를 최대 5초 기다린 뒤 다음 가사 제공자로 넘어갑니다. 곡의 가사 제공자를 Open Lyrics로 지정하면 가사가 표시되지 않을 수 있습니다."
+      },
       "lrclibCustomApi": {
         "label": "커스텀 API 주소",
         "placeholder": "https://your-lrclib-server.example/api",
