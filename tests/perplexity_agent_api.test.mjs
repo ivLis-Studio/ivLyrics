@@ -91,6 +91,7 @@ test('a saved Sonar model migrates and requests use the Agent API contract', asy
     const [request] = h.agentRequests();
     assert.equal(request.method, 'POST');
     assert.equal(request.headers.Authorization, 'Bearer key-1');
+    assert.equal(request.headers['X-Pplx-Integration'], 'ivlyrics');
     // Strict mode: Sonar fields (messages, max_tokens, search options) would be a 400.
     assert.deepEqual({ ...request.body }, {
         model: 'perplexity/sonar', input: 'Title by Artist', instructions: 'Translate.',
@@ -208,6 +209,7 @@ test('models load from /v1/models and a retired saved model gives way to the def
     const tree = h.render();
     const [modelRequest] = h.modelRequests();
     assert.equal(modelRequest.headers.Authorization, 'Bearer key-1');
+    assert.equal(modelRequest.headers['X-Pplx-Integration'], 'ivlyrics');
     const select = nodes(tree, node => node.type === 'select')[0];
     assert.deepEqual(select.children.map(option => option.props.value),
         ['perplexity/sonar', 'perplexity/kimi-k3', 'anthropic/claude-sonnet-5-5', 'openai/gpt-6-luna']);
