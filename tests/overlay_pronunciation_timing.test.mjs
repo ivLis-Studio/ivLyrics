@@ -21,12 +21,12 @@ const payload = createOverlayLyricPayload({
 	readLineSupplement: () => "",
 });
 
-// Synced pronunciation is on, and neither of the lyrics page's displays that
-// need timing: only the overlay asks for it.
-const load = ({ synced = true } = {}) => {
+// Timing is requested only when the lyrics page itself shows pronunciation,
+// the same rule translation follows. These defaults have both page displays off.
+const load = ({ synced = true, first = true, fill = false } = {}) => {
 	const requests = [];
 	const window = {
-		CONFIG: { visual: { "pronunciation-first": false, "pronunciation-karaoke-fill": false, "synced-pronunciation": synced } },
+		CONFIG: { visual: { "pronunciation-first": first, "pronunciation-karaoke-fill": fill, "synced-pronunciation": synced } },
 		dispatchEvent: () => {},
 		AIAddonManager: {
 			generateTimedPronunciation: async (request) => {
@@ -67,6 +67,7 @@ test("the overlay gets AI pronunciation timing with the lyric offset applied", a
 test("nothing is requested or sent without synced, shown and finished pronunciation", async () => {
 	for (const [options, changes, shown] of [
 		[{ synced: false }, {}, visibility],
+		[{ first: false, fill: false }, {}, visibility],
 		[{}, {}, { pronunciation: false, translation: true }],
 		[{}, { presentationComplete: false }, visibility],
 		[{}, { karaokeSource: "line-timing-pseudo" }, visibility],
