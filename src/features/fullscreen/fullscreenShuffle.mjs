@@ -2,17 +2,21 @@
 export const SHUFFLE_OFF = 0;
 export const SHUFFLE_ON = 1;
 export const SMART_SHUFFLE = 2;
+const PLAIN_MODES = [SHUFFLE_OFF, SHUFFLE_ON];
 
 // Spotify reports a new mode a little later. Until then the button keeps the chosen one.
 const MAX_PENDING_SYNCS = 10;
+// Without an answer by then, the click still switches shuffle on or off.
+const MODES_TIMEOUT_MS = 1500;
 
 /** Follows and changes the shuffle mode of the context that is playing. */
-export function createFullscreenShuffle({ spotify, publish, reportError }) {
+export function createFullscreenShuffle({ spotify, publish, reportError, timers = globalThis }) {
     let disposed = false;
-    // The click being carried out. Further clicks wait for it.
+    // The click being carried out. Further clicks do nothing until it ends.
     let change = null;
+    // The mode a click chose, until Spotify reports it.
     let pending = null;
-    // Spotify offers Smart Shuffle to accounts that may not use it, and then refuses it.
+    // Where Spotify did not switch to Smart Shuffle. The button skips it there until shuffle is off.
     let refusedContextUri = "";
 
     const readState = () => spotify.Player.origin?._state || spotify.Player.data;
@@ -24,54 +28,87 @@ export function createFullscreenShuffle({ spotify, publish, reportError }) {
         return smart ? SMART_SHUFFLE : SHUFFLE_ON;
     };
 
+    const endChange = () => {
+        change?.stopWaiting();
+        change = null;
+    };
+    // A request that never returns must not hold the button once its outcome is known.
+    const endPending = () => {
+        if (change === pending.change) endChange();
+        pending = null;
+    };
+    /** Ends what Spotify has applied, and what was meant for a context that no longer plays. */
+    const settle = () => {
+        const contextUri = readContextUri();
+        if (pending && (pending.change.contextUri !== contextUri || pending.mode === readMode())) endPending();
+        if (change && change.contextUri !== contextUri) endChange();
+    };
+
     const sync = () => {
         if (disposed) return;
-        const mode = readMode();
-        if (pending && mode !== pending.mode) {
+        settle();
+        if (pending) {
             if (pending.syncs-- > 0) return;
-            change = null;
+            if (pending.mode === SMART_SHUFFLE) refusedContextUri = pending.change.contextUri;
+            endPending();
         }
-        pending = null;
+        publish(readMode());
+    };
+
+    const choose = (current, mode) => {
+        pending = { change: current, mode, syncs: MAX_PENDING_SYNCS };
+        if (mode === SHUFFLE_OFF) refusedContextUri = "";
         publish(mode);
     };
 
-    const readAvailableModes = async (api, contextUri) => {
+    const readAvailableModes = async (api, current) => {
+        let timeout;
         try {
-            const modes = await api.getAvailableShuffleModes(contextUri);
-            return contextUri === refusedContextUri ? modes.filter(mode => mode !== SMART_SHUFFLE) : modes;
+            const modes = await Promise.race([
+                api.getAvailableShuffleModes(current.contextUri),
+                new Promise((_, reject) => {
+                    current.stopWaiting = () => reject(new Error("No answer about the shuffle modes"));
+                    timeout = timers.setTimeout(current.stopWaiting, MODES_TIMEOUT_MS);
+                }),
+            ]);
+            // With personalized recommendations turned off Spotify still lists Smart Shuffle, and then refuses it.
+            const smartAllowed = !api._isDsaEnabled && current.contextUri !== refusedContextUri;
+            return modes.filter(mode => mode !== SMART_SHUFFLE || smartAllowed);
         } catch (error) {
-            reportError(error);
-            return [SHUFFLE_OFF, SHUFFLE_ON];
+            if (change === current) reportError(error);
+            return PLAIN_MODES;
+        } finally {
+            timers.clearTimeout(timeout);
         }
     };
 
     /** Off, shuffle, Smart Shuffle where the context has it, and off again. */
     const cycle = async () => {
-        if (change) return;
+        settle();
+        if (disposed || change) return;
         const api = spotify.Platform?.ShuffleAPI;
         const contextUri = readContextUri();
-        if (!api?.setShuffle || !api.getAvailableShuffleModes || !contextUri) {
-            const next = readMode() === SHUFFLE_OFF;
-            spotify.Player.setShuffle(next);
-            publish(next ? SHUFFLE_ON : SHUFFLE_OFF);
-            return;
-        }
-
-        const current = change = {};
+        const plain = !api?.setShuffle || !api.getAvailableShuffleModes || !contextUri;
+        const current = change = { contextUri, stopWaiting() {} };
         try {
-            const modes = await readAvailableModes(api, contextUri);
+            const modes = plain ? PLAIN_MODES : await readAvailableModes(api, current);
+            settle();
+            if (change !== current) return;
             const mode = pending?.mode ?? readMode();
             const next = modes[(modes.indexOf(mode) + 1) % modes.length];
-            if (disposed || next === undefined || next === mode || readContextUri() !== contextUri) return;
-            pending = { mode: next, syncs: MAX_PENDING_SYNCS };
-            publish(next);
+            if (next === undefined || next === mode) return;
+            choose(current, next);
+            // The older call does not tell when it is done, so the next click need not wait for it.
+            if (plain) change = null;
             try {
-                await api.setShuffle(contextUri, next);
+                await (plain ? spotify.Player.setShuffle(next === SHUFFLE_ON) : api.setShuffle(contextUri, next));
             } catch (error) {
+                settle();
+                // A late failure says nothing about the clicks after it.
+                if (disposed || pending?.change !== current) return;
                 reportError(error);
                 if (next === SMART_SHUFFLE) refusedContextUri = contextUri;
-                if (change !== current) return;
-                pending = null;
+                endPending();
                 sync();
             }
         } finally {
@@ -79,5 +116,5 @@ export function createFullscreenShuffle({ spotify, publish, reportError }) {
         }
     };
 
-    return { sync, cycle, dispose: () => { disposed = true; } };
+    return { sync, cycle, dispose: () => { disposed = true; endChange(); } };
 }

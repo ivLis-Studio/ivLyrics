@@ -3,7 +3,7 @@ import test from "node:test";
 import { createFullscreenPlaybackControls } from "#ivlyrics/features/fullscreen/fullscreenPlaybackControls.mjs";
 
 /** The player controls of the fullscreen page with a player and a clock the test moves. */
-function mountControls({ volume = 0.5 } = {}) {
+function mountControls({ volume = 0.5, ShuffleAPI } = {}) {
     const slots = [];
     const effects = [];
     const timers = new Map();
@@ -47,7 +47,7 @@ function mountControls({ volume = 0.5 } = {}) {
     };
     const schedule = (callback, delay, every) => { timers.set(++timerId, { callback, at: now + delay, every }); return timerId; };
     const { PlayerControls } = createFullscreenPlaybackControls({
-        react, spotify: { Player: player, SVGIcons: {} }, translate: key => key, getPlaylistPicker: () => ({}),
+        react, spotify: { Player: player, SVGIcons: {}, Platform: { ShuffleAPI } }, translate: key => key, getPlaylistPicker: () => ({}),
         timers: {
             setInterval: (callback, delay) => schedule(callback, delay, delay), clearInterval: id => timers.delete(id),
             setTimeout: (callback, delay) => schedule(callback, delay), clearTimeout: id => timers.delete(id),
@@ -166,4 +166,43 @@ test("the shuffle button follows a change made elsewhere", () => {
     assert.equal(player.shuffle, false, "the first click already switches it off");
     wait(500);
     assert.equal(active(), false);
+});
+
+test("two quick clicks on an older player toggle the displayed shuffle state", () => {
+    const { button, wait, player, calls } = mountControls();
+    player.setShuffle = value => player.calls.push(["shuffle", value]);
+    button("shuffle").props.onClick();
+    wait(100);
+    button("shuffle").props.onClick();
+    assert.deepEqual(calls(), [true, false]);
+    assert.ok(!button("shuffle").props.className.includes("active"));
+});
+
+test("the shuffle button reaches Smart Shuffle and shows it, also when Spotify stops answering", async t => {
+    const reported = t.mock.method(console, "error", () => {});
+    let readModes = async () => [0, 1, 2];
+    const { button, wait, player } = mountControls({ ShuffleAPI: {
+        getAvailableShuffleModes: () => readModes(),
+        async setShuffle(uri, mode) {
+            player.calls.push([uri, mode]);
+            player.shuffle = mode > 0;
+            player.data.smartShuffle = mode === 2;
+        },
+    } });
+    player.data.context = { uri: "spotify:playlist:one" };
+    const icon = node => node.props.children[0].props.dangerouslySetInnerHTML.__html;
+    button("shuffle").props.onClick();
+    await new Promise(setImmediate);
+    assert.match(button("shuffle").props.className, /active/);
+    button("shuffle").props.onClick();
+    await new Promise(setImmediate);
+    assert.ok(icon(button("smartShuffle")), "Smart Shuffle has its own icon");
+
+    readModes = () => new Promise(() => {});
+    button("smartShuffle").props.onClick();
+    wait(2000);
+    await new Promise(setImmediate);
+    assert.doesNotMatch(button("shuffle").props.className, /active/);
+    assert.deepEqual(player.calls, [1, 2, 0].map(mode => ["spotify:playlist:one", mode]));
+    assert.equal(reported.mock.callCount(), 1);
 });

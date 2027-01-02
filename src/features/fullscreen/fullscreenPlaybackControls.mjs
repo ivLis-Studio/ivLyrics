@@ -60,7 +60,7 @@ export function createFullscreenPlaybackControls({ react, spotify, translate, ge
             });
             trackLibraryRef.current = trackLibrary;
             const shuffle = createFullscreenShuffle({
-                spotify, publish: setShuffleMode,
+                spotify, timers, publish: setShuffleMode,
                 reportError: error => console.error("Shuffle change error:", error),
             });
             shuffleRef.current = shuffle;
