@@ -1,4 +1,4 @@
-import { isSyncCreatorLrclibSourceRejection } from './syncCreatorSubmissionTransport.mjs';
+import { isSyncCreatorLrclibSourceRejection, prepareSyncCreatorUpload } from './syncCreatorSubmissionTransport.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const eventId = () => globalThis.crypto?.randomUUID?.()
@@ -283,7 +283,7 @@ export function createSyncCreatorScoreTracker(options) {
         delete payload.request;
         if (codec && !next.request) {
           try {
-            const data = codec.encode(next.syncData);
+            const data = prepareSyncCreatorUpload(codec.encode(next.syncData));
             const resultHash = await codec.hash(data);
             payload.formatVersion = 6;
             payload.resultHash = resultHash;

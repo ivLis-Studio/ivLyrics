@@ -3146,6 +3146,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "ไม่ได้กำหนดจุดจบ",
       "legendNeighbours": "บรรทัดข้างเคียง",
+      "legendSelect": "Ctrl/Cmd/Shift + คลิก: เลือกหลายพยางค์เพื่อย้ายพร้อมกัน",
       "openEndShort": "ไม่ได้กำหนดจุดจบ",
       "dragStart": "ลากเพื่อย้ายจุดเริ่มของพยางค์นี้ (Shift = ละเอียด)",
       "dragEnd": "ลากเพื่อกำหนดจุดจบของพยางค์สุดท้าย",

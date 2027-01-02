@@ -3146,6 +3146,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "inget slut angivet",
       "legendNeighbours": "grannrader",
+      "legendSelect": "Ctrl/Cmd/Shift + klick: markera flera och flytta dem tillsammans",
       "openEndShort": "inget slut angivet",
       "dragStart": "Dra för att flytta stavelsens början (Shift = fint)",
       "dragEnd": "Dra för att ange var sista stavelsen slutar",

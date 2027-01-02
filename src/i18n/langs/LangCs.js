@@ -3146,6 +3146,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "konec nenastaven",
       "legendNeighbours": "sousední řádky",
+      "legendSelect": "Ctrl/Cmd/Shift + kliknutí: vybrat více slabik a posunout je společně",
       "openEndShort": "konec nenastaven",
       "dragStart": "Tažením posunete začátek slabiky (Shift = jemně)",
       "dragEnd": "Tažením nastavíte konec poslední slabiky",

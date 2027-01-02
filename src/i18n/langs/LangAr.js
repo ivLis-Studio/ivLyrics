@@ -3146,6 +3146,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "لم تُحدد نهاية",
       "legendNeighbours": "الأسطر المجاورة",
+      "legendSelect": "Ctrl/Cmd/Shift + نقرة: تحديد عدة مقاطع لتحريكها معًا",
       "openEndShort": "لم تُحدد نهاية",
       "dragStart": "اسحب لتحريك بداية هذا المقطع (Shift = دقيق)",
       "dragEnd": "اسحب لتحديد نهاية المقطع الأخير",

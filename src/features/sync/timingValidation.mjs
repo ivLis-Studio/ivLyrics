@@ -113,14 +113,19 @@ const getSyncCreatorRangesValidationError = (ranges, lineStart, lineEnd, label) 
 
 	return null;
 };
+// Counted in whole milliseconds, like the saved format. In seconds, 20.016 + 60 is
+// less than 80.016, and an end right at the limit would be dropped.
+const isSyncCreatorHeldEnd = (end, lastTime) => {
+	const heldMs = Math.round(end * 1000) - Math.round(lastTime * 1000);
+	return heldMs > 0 && heldMs <= SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC * 1000;
+};
 // Optional end of a line's or part's last character (seconds), for a held final
 // note. It must come after that character's own time and within the hold limit.
 const getSyncCreatorLastCharEndError = (target, times) => {
 	if (target?.lastCharEnd === undefined) return null;
 	const lastTime = Array.isArray(times) ? times[times.length - 1] : null;
 	if (!isFiniteSyncCreatorTime(lastTime)) return 'lastCharEnd needs character timing';
-	if (!isFiniteSyncCreatorTime(target.lastCharEnd) || target.lastCharEnd <= lastTime
-		|| target.lastCharEnd > lastTime + SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC) {
+	if (!isFiniteSyncCreatorTime(target.lastCharEnd) || !isSyncCreatorHeldEnd(target.lastCharEnd, lastTime)) {
 		return `lastCharEnd must be after the last character and within ${SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC} seconds`;
 	}
 	return null;
@@ -300,6 +305,7 @@ export {
 	SYNC_CREATOR_MAX_LAST_CHAR_HOLD_SEC,
 	SYNC_CREATOR_MAX_PART_ID_LENGTH,
 	createSyncCreatorValidation,
+	isSyncCreatorHeldEnd,
 	repairSyncCreatorLineCharsFromParallel,
 	sanitizeSyncCreatorLastCharEnds,
 };

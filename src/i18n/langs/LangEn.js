@@ -3146,6 +3146,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "no end set",
       "legendNeighbours": "neighbour lines",
+      "legendSelect": "Ctrl/Cmd/Shift + click: select several to move together",
       "openEndShort": "no end set",
       "dragStart": "Drag to move this syllable's start (Shift = fine)",
       "dragEnd": "Drag to set where the last syllable ends",

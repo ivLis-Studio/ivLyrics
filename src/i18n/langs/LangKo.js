@@ -3146,6 +3146,7 @@ export default {
       "legendLong": "> 2.5s",
       "legendOpen": "끝 지점 없음",
       "legendNeighbours": "이웃한 줄",
+      "legendSelect": "Ctrl/Cmd/Shift + 클릭: 여러 개를 선택해 함께 이동",
       "openEndShort": "끝 지점 없음",
       "dragStart": "드래그해서 이 음절의 시작을 옮깁니다 (Shift = 미세 조정)",
       "dragEnd": "드래그해서 마지막 음절이 끝나는 지점을 지정합니다",
