@@ -952,6 +952,8 @@ export default {
       "like": "Me gusta",
       "unlike": "Quitar Me gusta",
       "shuffle": "Aleatorio",
+      "smartShuffle": "Modo aleatorio inteligente",
+      "smartShuffleRecommendation": "Recomendación del Modo aleatorio inteligente",
       "previous": "Anterior",
       "next": "Siguiente",
       "nextTrackLabel": "Siguiente pista",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "Mostrar panel de cola",
         "info": "Muestra la cola de reproducción al pasar el mouse por la derecha"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Mostrar etiqueta del Modo aleatorio inteligente",
+        "info": "Marca las canciones añadidas por el Modo aleatorio inteligente en la canción actual, la siguiente y la cola"
       }
     },
     "controllerStyle": {

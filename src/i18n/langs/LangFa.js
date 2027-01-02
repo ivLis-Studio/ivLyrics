@@ -952,6 +952,8 @@ export default {
       "like": "پسندیدن",
       "unlike": "حذف از پسندیده‌ها",
       "shuffle": "بُر زدن",
+      "smartShuffle": "پخش درهم هوشمند",
+      "smartShuffleRecommendation": "توصیه «پخش درهم هوشمند»",
       "previous": "آهنگ قبلی",
       "next": "آهنگ بعدی",
       "nextTrackLabel": "آهنگ بعدی",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "نمایش پنل صف پخش",
         "info": "با بردن موس به سمت راست صفحه، صف پخش نمایش داده می‌شود"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "نمایش برچسب پخش درهم هوشمند",
+        "info": "آهنگ‌های افزوده‌شده با پخش درهم هوشمند را در آهنگ فعلی، آهنگ بعدی و صف پخش مشخص می‌کند"
       }
     },
     "controllerStyle": {

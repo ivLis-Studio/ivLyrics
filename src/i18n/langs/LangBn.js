@@ -952,6 +952,8 @@ export default {
       "like": "লাইক",
       "unlike": "লাইক বাতিল",
       "shuffle": "শাফেল",
+      "smartShuffle": "স্মার্ট শাফেল",
+      "smartShuffleRecommendation": "স্মার্ট শাফেলের সাজেশন",
       "previous": "পূর্ববর্তী গান",
       "next": "পরবর্তী গান",
       "nextTrackLabel": "পরবর্তী গান",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "কিউ (Queue) প্যানেল প্রদর্শন",
         "info": "স্ক্রিনের ডানদিকে মাউস নিয়ে গেলে প্লে কিউ বা তালিকা প্রদর্শন করুন"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "স্মার্ট শাফেল সাজেশনের লেবেল দেখান",
+        "info": "স্মার্ট শাফেলের যোগ করা গান বর্তমান গান, পরবর্তী গান ও কিউতে চিহ্নিত করে"
       }
     },
     "controllerStyle": {

@@ -952,6 +952,8 @@ export default {
       "like": "いいね",
       "unlike": "いいね解除",
       "shuffle": "シャッフル",
+      "smartShuffle": "スマートシャッフル",
+      "smartShuffleRecommendation": "スマートシャッフルのおすすめ",
       "previous": "前の曲",
       "next": "次の曲",
       "nextTrackLabel": "次の曲",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "待機リストパネルを表示",
         "info": "画面右側にマウスを持っていくと再生待機リストを表示します"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "スマートシャッフルのアイコンを表示",
+        "info": "スマートシャッフルが追加した曲を、再生中の曲、次の曲、待機リストに表示します"
       }
     },
     "controllerStyle": {

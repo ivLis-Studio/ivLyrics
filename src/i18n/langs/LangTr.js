@@ -952,6 +952,8 @@ export default {
       "like": "Beğen",
       "unlike": "Beğeniyi Kaldır",
       "shuffle": "Karışık Çal",
+      "smartShuffle": "Akıllı Mix",
+      "smartShuffleRecommendation": "Akıllı Mix önerisi",
       "previous": "Önceki",
       "next": "Sonraki",
       "nextTrackLabel": "Sonraki Parça",
@@ -2062,6 +2064,10 @@ export default {
     "showQueue": {
       "desc": "Sıra Panelini Göster",
       "info": "Fareyi ekranın sağ tarafına getirdiğinizde çalma sırasını göster"
+    },
+    "showSmartShuffleBadge": {
+      "desc": "Akıllı Mix Etiketini Göster",
+      "info": "Akıllı Mix'in eklediği şarkıları geçerli şarkıda, sonraki şarkıda ve sırada işaretler"
     }
   },
   "controllerStyle": {

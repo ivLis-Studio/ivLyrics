@@ -17,6 +17,9 @@ function selectOverlayMetadataLines({ mode, original, translated, romanized, inc
     return lines;
 }
 
+// The Smart Shuffle mark leads the first line, where a long name cannot push it out of view.
+const withSmartShuffleMark = (smartShuffleMark, index, text) => smartShuffleMark && index === 0 ? [smartShuffleMark, text] : [text];
+
 export function createFullscreenMetadataViews({ react, trimTitle, readMetadataMode }) {
     // TMI FullView의 trackName/artistName IIFE에서 반복되던 표시 모드 해석 로직.
     // 축소 레이아웃(TV/Portrait 위 오버레이)은 translated/romanized 두 모드만 처리하고,
@@ -47,6 +50,7 @@ export function createFullscreenMetadataViews({ react, trimTitle, readMetadataMo
         translatedSize,
         romanizedSize,
         includeRomanizedInAll,
+        smartShuffleMark = null,
     }) => {
         const lineStyles = {
             main: [mainClass, mainSize],
@@ -55,18 +59,18 @@ export function createFullscreenMetadataViews({ react, trimTitle, readMetadataMo
             romanized: [romanizedClass, romanizedSize],
         };
         const lines = selectOverlayMetadataLines({ mode, original, translated, romanized, includeRomanizedInAll });
-        return lines.map(({ kind, value }) => {
+        return lines.map(({ kind, value }, index) => {
             const [className, size] = lineStyles[kind];
             return react.createElement("div", {
                 key: `${keyPrefix}-${kind}`,
                 className,
                 style: { fontSize: `${size}px` },
-            }, applyTrim(value));
+            }, ...withSmartShuffleMark(smartShuffleMark, index, applyTrim(value)));
         });
     };
 
     const renderPortraitMetadataLines = ({
-        type, original, translated, romanized, uri, trimTitleEnabled, createNavigationProps,
+        type, original, translated, romanized, uri, trimTitleEnabled, createNavigationProps, smartShuffleMark = null,
     }) => {
         const mode = readMetadataMode();
         const lines = selectOverlayMetadataLines({
@@ -82,7 +86,7 @@ export function createFullscreenMetadataViews({ react, trimTitle, readMetadataMo
             return react.createElement("div", {
                 key,
                 ...createNavigationProps(uri, className),
-            }, trimTitleEnabled ? trimTitle(value) : value);
+            }, ...withSmartShuffleMark(smartShuffleMark, index, trimTitleEnabled ? trimTitle(value) : value));
         });
     };
 
@@ -124,7 +128,7 @@ export function createFullscreenMetadataViews({ react, trimTitle, readMetadataMo
         original,
         translated,
         romanized,
-        fontSize, trimTitleEnabled,
+        fontSize, trimTitleEnabled, smartShuffleMark = null,
     }) => {
         const mode = readMetadataMode();
         const applyTrim = (text) => trimTitleEnabled ? trimTitle(text) : text;
@@ -142,7 +146,7 @@ export function createFullscreenMetadataViews({ react, trimTitle, readMetadataMo
             style: {
                 fontSize: `calc(${index === 0 ? fontSize : Math.round(fontSize * secondaryScale)}px * var(--fullscreen-tv-metadata-scale, 1))`
             }
-        }, line.value));
+        }, ...withSmartShuffleMark(smartShuffleMark, index, line.value)));
     };
 
     return { resolveTmiMetadataName, buildOverlayMetadataLines, renderPortraitMetadataLines, renderTvMetadataLines };

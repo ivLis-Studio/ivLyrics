@@ -276,6 +276,43 @@ function createQueueHarness() {
   });
 }
 
+test("the queue and preview agree on recommendations, including tracks added by the user", () => {
+  const panel = createQueueHarness();
+  const [updateQueue] = panel.queueCallbacks;
+  let poll;
+  const preview = createHarness({
+    initialProps: { show: true },
+    createComponent: ({ react }) => createFullscreenPlaybackStatus({
+      react, spotify: panel.spotify, translate: key => key, getPlaybackPosition: () => null,
+      timers: { setInterval(fn) { poll = fn; }, clearInterval() { poll = null; } },
+    }).NextTrackPreview,
+  });
+  panel.player.position = 170000;
+  const check = (queue, marked) => {
+    panel.spotify.Queue = queue;
+    updateQueue();
+    poll();
+    const mark = "fullscreen-smart-shuffle-mark";
+    assert.equal(!!byClass(panel.flush(), mark), marked);
+    assert.ok(panel.titles().includes("Next"));
+    assert.equal(text(byClass(preview.flush(), "fullscreen-next-track-title")), "Next");
+    assert.equal(!!byClass(preview.tree, mark), marked);
+  };
+  const track = { uri: "spotify:track:next", metadata: { title: "Next", provider: "enhanced_recommendation" } };
+  check({ nextTracks: [{ contextTrack: track }] }, true);
+  check({ nextTracks: [{ contextTrack: { ...track, provider: "queue" } }] }, false);
+  check({ nextTracks: [{ contextTrack: track, provider: "queue" }] }, false);
+  assert.ok(text(panel.tree).includes("fullscreen.queue.upNext"), "a manually queued song without a context is not a recommendation");
+  check({ queued: [track], nextTracks: [{ contextTrack: track }] }, false);
+  check({ queued: [], nextUp: [track] }, true);
+  check({ nextTracks: [track] }, true);
+  check({ queued: [], nextUp: [], nextTracks: [{ contextTrack: track, provider: "queue" }] }, false);
+  check({ queued: [], nextUp: [], nextTracks: [{ contextTrack: { metadata: {} } }, { contextTrack: track }] }, true);
+  preview.unmount();
+  panel.unmount();
+  assert.equal(poll, null);
+});
+
 test("fullscreen queue selects the exact occurrence of a repeated track", () => {
   const h = createQueueHarness();
   h.click("Second");
@@ -321,6 +358,53 @@ test("replacing a fullscreen queue player detaches listeners and retires an old 
   h.flush();
   assert.ok(!h.titles().includes("Stale"));
   h.unmount();
+});
+
+test("landscape, portrait and TV update the artist mark when the provider or setting changes", () => {
+  for (const artist of ["lyrics-fullscreen-artist", "portrait-track-artist", "fullscreen-tv-artist"]) {
+    const h = createHarness({
+      visual: { "fullscreen-tv-mode": artist === "fullscreen-tv-artist" },
+      windowOverrides: { matchMedia: query => ({ matches: artist === "portrait-track-artist" && query.includes("orientation") }) },
+    });
+    const mark = () => byClass(byClass(h.tree, artist), "fullscreen-smart-shuffle-mark");
+    h.player.data.item.metadata.provider = "enhanced_recommendation";
+    h.tick();
+    assert.ok(mark(), artist);
+    assert.equal(text(byClass(h.tree, artist)), "Artist");
+    assert.equal(elements(h.tree).filter(({ props }) => props.className === "fullscreen-smart-shuffle-mark").length, 1);
+    h.player.data.item.provider = "queue";
+    h.tick();
+    assert.ok(!mark(), artist);
+    h.player.data.item.provider = "context";
+    h.config.visual["fullscreen-show-smart-shuffle-badge"] = false;
+    h.update();
+    assert.ok(!mark(), artist);
+    h.unmount();
+  }
+});
+
+test("vinyl, video, and motion mark a Smart Shuffle song with or without the control bar", () => {
+  for (const mode of ["motion", "vinyl", "video"]) {
+    const h = createHarness({ mode });
+    const marks = node => elements(node).filter(({ props }) => props.className === "fullscreen-smart-shuffle-mark");
+    const bar = () => byClass(h.tree, "fullscreen-focus-controls");
+    assert.equal(marks(h.tree).length, 0);
+
+    h.player.data.item.metadata.provider = "enhanced_recommendation";
+    h.tick();
+    assert.equal(marks(h.tree).length, 1);
+    assert.equal(marks(bar()).length, 1, "pointing at the mark also reveals the bar");
+
+    Object.assign(h.config.visual, { "fullscreen-show-controls": false, "fullscreen-show-progress": false });
+    h.update();
+    assert.equal(bar(), undefined);
+    assert.equal(marks(h.tree).length, 1, `${mode} keeps the mark without the controls`);
+
+    h.config.visual["fullscreen-show-smart-shuffle-badge"] = false;
+    h.update();
+    assert.equal(byClass(h.tree, "fullscreen-focus-mark"), undefined);
+    h.unmount();
+  }
 });
 
 test("vinyl, video, and motion use the Standard presentation's control bar", () => {

@@ -952,6 +952,8 @@ export default {
       "like": "Like",
       "unlike": "Remove Like",
       "shuffle": "Shuffle",
+      "smartShuffle": "Smart Shuffle",
+      "smartShuffleRecommendation": "Smart Shuffle recommendation",
       "previous": "Previous",
       "next": "Next",
       "nextTrackLabel": "Next Track",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "Show Queue Panel",
         "info": "Show playback queue when hovering over the right side of the screen"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Mark Smart Shuffle Songs",
+        "info": "Show an icon for songs added by Smart Shuffle on the current song, the next song and the queue"
       }
     },
     "controllerStyle": {

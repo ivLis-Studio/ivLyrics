@@ -254,6 +254,17 @@
   }
 }
 
+/* Leave the artist and its Smart Shuffle mark above the controls when the two no longer fit side by side. */
+@media (max-width: 540px) {
+  .fullscreen-tv-song-info:has(+ .fullscreen-tv-controls-wrapper) {
+    bottom: calc(var(--fullscreen-tv-edge-offset) + 84px);
+  }
+
+  .fullscreen-tv-song-info:has(+ .fullscreen-tv-controls-wrapper .fullscreen-lyrics-progress) {
+    bottom: calc(var(--fullscreen-tv-edge-offset) + 128px);
+  }
+}
+
 /* TV Mode - Portrait orientation override */
 @media (orientation: portrait) {
 

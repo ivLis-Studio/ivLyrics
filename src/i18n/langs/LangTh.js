@@ -952,6 +952,8 @@ export default {
       "like": "ถูกใจ",
       "unlike": "เลิกถูกใจ",
       "shuffle": "สุ่มเพลง",
+      "smartShuffle": "การสุ่มอัจฉริยะ",
+      "smartShuffleRecommendation": "รายการแนะนำการสุ่มอัจฉริยะ",
       "previous": "เพลงก่อนหน้า",
       "next": "เพลงถัดไป",
       "nextTrackLabel": "เพลงถัดไป",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "แสดงแผงคิวเพลง",
         "info": "แสดงคิวเพลงเมื่อเลื่อนเมาส์ไปทางขวาของหน้าจอ"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "แสดงป้ายการสุ่มอัจฉริยะ",
+        "info": "ทำเครื่องหมายเพลงที่การสุ่มอัจฉริยะเพิ่มเข้ามาในเพลงปัจจุบัน เพลงถัดไป และคิว"
       }
     },
     "controllerStyle": {

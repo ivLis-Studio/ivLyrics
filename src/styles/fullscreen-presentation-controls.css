@@ -304,6 +304,7 @@ html.is-lp-view-switch::view-transition-new(root) {
   transform: rotate(-150deg);
 }
 
+.fullscreen-focus-mark,
 .fullscreen-focus-controls {
   bottom: max(24px, env(safe-area-inset-bottom));
   left: max(24px, env(safe-area-inset-left));
@@ -363,6 +364,7 @@ html.is-lp-view-switch::view-transition-new(root) {
 }
 
 @media (max-width: 620px) {
+  .fullscreen-focus-mark,
   .fullscreen-focus-controls {
     bottom: max(16px, env(safe-area-inset-bottom));
     left: max(16px, env(safe-area-inset-left));

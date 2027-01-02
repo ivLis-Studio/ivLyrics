@@ -1,6 +1,6 @@
 import { formatTime, getFullscreenSeekPosition } from "./fullscreenPlaybackTiming.mjs";
 
-export function createFullscreenTvView({ react, translate, getPlayer, getPlaybackPosition, renderTvMetadataLines, LyricsProgress }) {
+export function createFullscreenTvView({ react, translate, getPlayer, getPlaybackPosition, renderTvMetadataLines, renderSmartShuffleMark, LyricsProgress }) {
     function useTvPlayhead(tvPlayhead) {
         if (typeof react.useSyncExternalStore === "function") {
             return react.useSyncExternalStore(tvPlayhead.subscribe, tvPlayhead.get);
@@ -94,6 +94,7 @@ export function createFullscreenTvView({ react, translate, getPlayer, getPlaybac
                                 trimTitleEnabled,
                                 type: "artist",
                                 original: artist,
+                                smartShuffleMark: displayMetadata.smartShuffle ? renderSmartShuffleMark() : null,
                                 translated: translatedMetadata?.translated?.artist,
                                 romanized: translatedMetadata?.romanized?.artist,
                                 fontSize: Math.round(tvAlbumSize * 0.16)

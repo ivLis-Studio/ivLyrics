@@ -952,6 +952,8 @@ export default {
       "like": "Gefällt mir",
       "unlike": "Gefällt mir entfernen",
       "shuffle": "Zufallswiedergabe",
+      "smartShuffle": "Smart Shuffle",
+      "smartShuffleRecommendation": "Smart Shuffle-Empfehlung",
       "previous": "Vorheriger Titel",
       "next": "Nächster Titel",
       "nextTrackLabel": "Nächster Titel",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "Warteschlange anzeigen",
         "info": "Zeigt bei Mausbewegung am rechten Rand die Warteschlange an"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Smart Shuffle-Empfehlungen kennzeichnen",
+        "info": "Kennzeichnet von Smart Shuffle hinzugefügte Songs beim aktuellen und nächsten Song sowie in der Warteschlange"
       }
     },
     "controllerStyle": {

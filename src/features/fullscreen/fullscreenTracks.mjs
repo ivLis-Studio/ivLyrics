@@ -9,11 +9,16 @@ export const isUnknownTrackMetadata = (meta) => {
     return (title.toLowerCase() === 'unknown' && artist.toLowerCase() === 'unknown') || (!title && !artist);
 };
 
+/** Whether Smart Shuffle added this song to the playlist. Songs the user queued do not count. */
+export const isSmartShuffleRecommendation = (metadata, provider) =>
+    metadata?.provider === "enhanced_recommendation" && provider !== "queue";
+
 const resolveQueueTrackFields = (track) => {
     const contextTrack = track?.contextTrack || track || {};
     const meta = contextTrack.metadata || track?.metadata || {};
     return {
         meta,
+        provider: track?.provider || contextTrack.provider || "",
         ids: {
             uri: contextTrack.uri || track?.uri || "",
             uid: contextTrack.uid || track?.uid || "",
@@ -29,7 +34,7 @@ const resolveQueueTrackFields = (track) => {
     };
 };
 
-function createQueueTrackInfo(meta, ids, source, index, allowContextPlayback) {
+function createQueueTrackInfo({ meta, ids, provider }, source, index, allowContextPlayback) {
     const uri = getNonEmptyString(ids.uri, meta?.uri);
     const uid = getNonEmptyString(ids.uid, meta?.uid);
     const contextUri = getNonEmptyString(meta?.context_uri, ids.contextUri);
@@ -41,6 +46,7 @@ function createQueueTrackInfo(meta, ids, source, index, allowContextPlayback) {
         uid,
         contextUri,
         queueSource: source,
+        smartShuffle: source !== "queued" && isSmartShuffleRecommendation(meta, provider),
         canPlayInContext: Boolean(allowContextPlayback && uri && contextUri && contextUri !== uri),
         index,
         key: `${source}:${uid || uri || "unknown"}:${index}`,
@@ -52,30 +58,43 @@ export function getNextQueueTracks(queueState) {
     const append = (items, source, allowContextPlayback) => {
         if (!Array.isArray(items) || next.length >= 15) return false;
         for (const track of items) {
-            const { meta, ids } = resolveQueueTrackFields(track);
-            // Spotify can append an empty metadata entry at the end of a context.
-            if (isUnknownTrackMetadata(meta)) return true;
-            next.push(createQueueTrackInfo(meta, ids, source, next.length + 1, allowContextPlayback));
+            const fields = resolveQueueTrackFields(track);
+            // Skip leading placeholders like the preview, but stop at the end of a context.
+            if (isUnknownTrackMetadata(fields.meta)) {
+                if (next.length) return true;
+                continue;
+            }
+            const queueSource = fields.provider === "queue" ? "queued" : source;
+            next.push(createQueueTrackInfo(fields, queueSource, next.length + 1, allowContextPlayback));
             if (next.length >= 15) return true;
         }
         return false;
     };
 
-    if (Array.isArray(queueState.queued) || Array.isArray(queueState.nextUp)) {
-        if (!append(queueState.queued || [], "queued", false)) {
-            append(queueState.nextUp || [], "nextUp", true);
-        }
-    } else {
-        append(queueState.nextTracks || [], "nextTracks", true);
+    if (!append(queueState.queued, "queued", false)) {
+        append(queueState.nextUp, "nextUp", true);
     }
+    if (!next.length) append(queueState.nextTracks, "nextTracks", true);
     return next;
+}
+
+/** The first known song of the queue, which Spotify hands over either split in two or as one list. */
+export function getNextTrackPreview(queueState) {
+    for (const source of ["queued", "nextUp", "nextTracks"]) {
+        for (const track of queueState?.[source] || []) {
+            const { meta, provider } = resolveQueueTrackFields(track);
+            if (isUnknownTrackMetadata(meta)) continue;
+            const smartShuffle = source !== "queued" && isSmartShuffleRecommendation(meta, provider);
+            return { title: meta.title, artist: meta.artist_name, image: meta.image_url, smartShuffle };
+        }
+    }
+    return null;
 }
 
 export function getRecentQueueTracks(prevSource) {
     const recent = [];
     for (let index = prevSource.length - 1; index >= 0 && recent.length < 10; index--) {
-        const { meta, ids } = resolveQueueTrackFields(prevSource[index]);
-        recent.push(createQueueTrackInfo(meta, ids, "recent", recent.length + 1, false));
+        recent.push(createQueueTrackInfo(resolveQueueTrackFields(prevSource[index]), "recent", recent.length + 1, false));
     }
     return recent;
 }
@@ -97,6 +116,7 @@ export const areTrackInfoEqual = (prev, next) => {
         prev.uid === next.uid &&
         prev.contextUri === next.contextUri &&
         prev.queueSource === next.queueSource &&
+        prev.smartShuffle === next.smartShuffle &&
         prev.canPlayInContext === next.canPlayInContext &&
         prev.index === next.index;
 };

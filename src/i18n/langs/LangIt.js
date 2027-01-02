@@ -952,6 +952,8 @@ export default {
       "like": "Mi piace",
       "unlike": "Rimuovi mi piace",
       "shuffle": "Casuale",
+      "smartShuffle": "Smart Shuffle",
+      "smartShuffleRecommendation": "Consiglio Smart Shuffle",
       "previous": "Precedente",
       "next": "Successivo",
       "nextTrackLabel": "Brano successivo",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "Mostra pannello coda",
         "info": "Mostra coda di riproduzione passando il mouse a destra"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Mostra etichetta Smart Shuffle",
+        "info": "Segnala i brani aggiunti da Smart Shuffle nel brano attuale, in quello successivo e nella coda"
       }
     },
     "controllerStyle": {

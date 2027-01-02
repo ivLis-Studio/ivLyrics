@@ -952,6 +952,8 @@ export default {
       "like": "लाइक",
       "unlike": "अनलाइक",
       "shuffle": "शफल",
+      "smartShuffle": "स्मार्ट शफ़ल",
+      "smartShuffleRecommendation": "'स्मार्ट शफ़ल' के सुझाव",
       "previous": "पिछला गीत",
       "next": "अगला गीत",
       "nextTrackLabel": "अगला गीत",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "कतार पैनल दिखाएं",
         "info": "दाईं ओर माउस ले जाने पर प्लेबैक कतार दिखाएं"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "स्मार्ट शफ़ल लेबल दिखाएं",
+        "info": "स्मार्ट शफ़ल से जोड़े गए गानों को मौजूदा गाने, अगले गाने और कतार में चिह्नित करें"
       }
     },
     "controllerStyle": {

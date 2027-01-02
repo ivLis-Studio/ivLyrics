@@ -952,6 +952,8 @@ export default {
       "like": "按讚",
       "unlike": "收回讚",
       "shuffle": "隨機播放",
+      "smartShuffle": "智慧隨機播放",
+      "smartShuffleRecommendation": "智慧隨機播放推薦內容",
       "previous": "上一首",
       "next": "下一首",
       "nextTrackLabel": "下一首",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "顯示佇列面板",
         "info": "滑鼠移至畫面右側時顯示播放佇列"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "顯示智慧隨機播放標籤",
+        "info": "在目前歌曲、下一首歌曲和佇列中標示由智慧隨機播放加入的歌曲"
       }
     },
     "controllerStyle": {

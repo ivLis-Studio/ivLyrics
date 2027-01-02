@@ -1,6 +1,7 @@
 import { getFirstSpotifyUri } from "../../core/spotifyFields.mjs";
 import { trimTrackMetadataLabel as trimFullscreenTitle } from "../../core/spotifyTrackMetadata.mjs";
 import { trackIdentity } from "../../core/trackIdentity.mjs";
+import { isSmartShuffleRecommendation } from "./fullscreenTracks.mjs";
 
 export { trimFullscreenTitle };
 
@@ -67,7 +68,8 @@ export function createFullscreenTrackMetadata({ readCurrentItem, getTrackArtwork
             metadata?.image_xlarge_url,
             metadata?.image_large_url,
             item?.album?.images?.[0]?.url,
-            metadata?.image_url
+            metadata?.image_url,
+            isSmartShuffleRecommendation(metadata, item?.provider)
         ];
     };
 
@@ -96,6 +98,7 @@ export function createFullscreenTrackMetadata({ readCurrentItem, getTrackArtwork
             albumName: currentPlayerMetadata?.album_title || "",
             releaseYear: currentPlayerMetadata?.album_disc_number ? "" : (currentPlayerMetadata?.year || ""),
             coverUrl: (pageTrackMatches && coverUrl) || currentPlayerMetadata?.image_url,
+            smartShuffle: isSmartShuffleRecommendation(currentPlayerMetadata, currentPlayerItem?.provider),
             translated: pageTrackMatches ? translatedMetadata : null,
         };
         const liveVinylTrack = {

@@ -952,6 +952,8 @@ export default {
       "like": "J'aime",
       "unlike": "Je n'aime plus",
       "shuffle": "Aléatoire",
+      "smartShuffle": "Lecture aléatoire intelligente",
+      "smartShuffleRecommendation": "Recommandation de la Lecture aléatoire intelligente",
       "previous": "Précédent",
       "next": "Suivant",
       "nextTrackLabel": "Piste suivante",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "Panneau file d'attente",
         "info": "Affiche la file d'attente au survol du côté droit"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Afficher le label Lecture aléatoire intelligente",
+        "info": "Signale les titres ajoutés par la Lecture aléatoire intelligente sur le titre en cours, le suivant et la file d'attente"
       }
     },
     "controllerStyle": {

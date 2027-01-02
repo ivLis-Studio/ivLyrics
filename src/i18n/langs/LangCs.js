@@ -952,6 +952,8 @@ export default {
       "like": "To se mi líbí",
       "unlike": "Odebrat To se mi líbí",
       "shuffle": "Zamíchat",
+      "smartShuffle": "Chytré náhodné přehrávání",
+      "smartShuffleRecommendation": "Doporučení chytrého náhodného přehrávání",
       "previous": "Předchozí",
       "next": "Další",
       "nextTrackLabel": "Další stopa",
@@ -2062,6 +2064,10 @@ export default {
       "showQueue": {
         "desc": "Zobrazit panel fronty",
         "info": "Zobrazit frontu přehrávání při najetí myší na pravou stranu obrazovky"
+      },
+      "showSmartShuffleBadge": {
+        "desc": "Označit doporučení chytrého náhodného přehrávání",
+        "info": "Označí skladby přidané chytrým náhodným přehráváním u aktuální i další skladby a ve frontě"
       }
     },
     "controllerStyle": {
