@@ -593,3 +593,31 @@ test('changing the option while disabled persists it without starting workers or
 	assert.equal(h.packets().at(-1).payload.track.title, 'Song');
 	h.dispose();
 });
+
+test('lyrics are sent again with pronunciation timing once it arrives', async () => {
+	const h = load();
+	let timed = null;
+	const units = [{ startTime: 1000, endTime: 2000, text: 'Pronunciation' }];
+	h.window.ivLyricsPronunciationFirst = {
+		isSyncedEnabled: () => true,
+		ensureTimed: () => null,
+		getTimed: () => timed,
+		applyFillToLines: lines => lines.map(line => ({ ...line, phoneticUnits: units })),
+	};
+	await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+	assert.equal(h.packets().length, 1);
+	assert.equal(h.packets()[0].payload.lyrics[0].pronUnits, undefined);
+
+	const updated = () => h.window.dispatchEvent({ type: 'ivLyrics:pronunciation-first-updated', detail: {} });
+	timed = new Map([['0:line', ['Pronunciation']]]);
+	updated();
+	await flush();
+	const overlayPackets = () => h.packets().filter(packet => packet.port === '15000');
+	assert.equal(overlayPackets().length, 2);
+	assert.deepEqual(clone(overlayPackets()[1].payload.lyrics[0].pronUnits), units);
+
+	updated();
+	await flush();
+	assert.equal(overlayPackets().length, 2, 'unchanged lyrics are not sent again');
+	h.dispose();
+});
