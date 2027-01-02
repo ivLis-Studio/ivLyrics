@@ -784,6 +784,25 @@ test('a cache miss only starts alignment once a page display option is turned on
 	h.dispose();
 });
 
+test('a remembered cache miss does not hide timing the page obtained meanwhile', async () => {
+	const h = loadWithTiming({ first: false });
+	await h.overlay.sendLyrics(track(), lyrics(), false, 'normal', presentation);
+	await flush();
+	assert.equal(h.reads.length, 1);
+	h.overlay.isConnected = false;
+	h.api.setEnabled(true);
+	createPronunciationTimingClient(() => h.api, 'page').ensure({ trackUri: uri, lines: lyrics() });
+	h.result.resolve(new Map([[0, ['Pronunciation']]]));
+	await flush();
+	h.api.setEnabled(false);
+	h.overlay.isConnected = true;
+	h.runTimer(100);
+	await flush();
+	assert.equal(h.alignments.length, 1);
+	assert.equal(h.packets().filter(packet => packet.port === '15000').at(-1).payload.lyrics[0].pronUnits?.[0].text, 'Pronunciation');
+	h.dispose();
+});
+
 test('both page options off still allow existing slots without requesting AI alignment', async () => {
 	const h = loadWithTiming({ first: false });
 	vm.runInContext(bundleInitializer(new URL('../src/lyrics/PronunciationSlots.js', import.meta.url)), h.context);
@@ -809,6 +828,8 @@ test('switching from estimated to unlabelled real karaoke enables timing on the 
 	publish({ lyricsType: 'karaoke', karaokeSource: 'line-timing-pseudo' });
 	await flush();
 	publish({ karaokeSource: null }); // Partial updates keep the source.
+	await flush();
+	publish({ lyricsType: 'karaoke' }); // A missing source is not proof of real timing.
 	await flush();
 	assert.equal(h.alignments.length, 0);
 	publish({ lyricsType: 'karaoke', karaokeSource: null });

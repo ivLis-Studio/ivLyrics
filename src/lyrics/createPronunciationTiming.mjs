@@ -196,9 +196,10 @@ export function createPronunciationTiming({
 		tracks.delete(trackUri);
 		tracks.set(trackUri, track);
 		if (tracks.size > MAX_REMEMBERED_TRACKS) clearTrack(tracks.keys().next().value);
-		const existing = entriesOf(track).find(entry => entry.itemsHash === layout.hash && entry.contextKey === contextKey
-			&& (entry.status !== "uncached" || !canGenerate)
+		const candidates = entriesOf(track).filter(entry => entry.itemsHash === layout.hash && entry.contextKey === contextKey
 			&& items.every(item => entry.requestedKeys.has(item.key)));
+		// A remembered cache miss must not hide timing another view has obtained since.
+		const existing = candidates.find(entry => entry.status !== "uncached") ?? (canGenerate ? null : candidates[0]);
 		if (existing) {
 			assign(trackUri, track, consumer, existing);
 			return existing;

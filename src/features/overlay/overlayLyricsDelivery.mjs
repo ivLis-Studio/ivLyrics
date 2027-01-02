@@ -65,8 +65,9 @@ export function createOverlayLyricsDelivery({
         // Missing fields describe an incomplete update; only explicit mode
         // values such as 'none' change what the user wants to display.
         const updates = Object.fromEntries(Object.entries(context).filter(([, value]) => value != null));
-        // Real word timing (e.g. local LRC) can have no named source.
-        if (context.lyricsType != null) updates.karaokeSource = context.karaokeSource ?? null;
+        // Real word timing (e.g. local LRC) has no named source and says so with null.
+        // A missing source is unknown, so lyrics marked as estimated stay marked.
+        if (context.lyricsType != null && context.karaokeSource === null) updates.karaokeSource = null;
         if (context.presentationComplete === false) updates.pronunciationComplete = context.pronunciationComplete === true;
         return Object.keys(previous).some(key => !(key in updates))
             ? { ...previous, ...updates }
