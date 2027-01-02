@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSpotifyPlaybackClock } from '../src/core/PlaybackClock.js';
+import { createLyricsRenderer } from '../src/lyrics/Pages.js';
 import { createLyricsViewClock } from '../src/lyrics/lyricsPlaybackView.mjs';
 import { createLyricsScrollActivityHook, createSyncedLyricsScroller } from '../src/lyrics/lyricsScrollActivity.mjs';
 
-function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980], blurEnabled = true, reducedMotion = false, position = 15000, connect } = {}) {
+function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980], heights = [], blurEnabled = true, reducedMotion = false, position = 15000, connect } = {}) {
   const listeners = new Map(), windowListeners = new Map(), playerListeners = new Map();
   const timers = new Map(), changes = [], fades = [], spacers = new Set();
   const state = { position, reducedMotion };
+  const motionQuery = new EventTarget();
   let nextId = 0, reads = 0, heightReads = 0;
   const style = () => ({
     setProperty(key, value) { this[key] = String(value); },
@@ -38,13 +40,14 @@ function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980
     getBoundingClientRect() {
       reads++;
       const translate = Number.parseFloat((root.style.translate || '0 0').split(' ')[1]);
-      return { top: 100 + center - 40 + translate - container.scrollTop, height: 80, width: 800, left: 20 };
+      const height = heights[index] ?? 80;
+      return { top: 100 + center - height / 2 + translate - container.scrollTop, height, width: 800, left: 20 };
     },
   }));
   const returns = new WeakMap();
   const environment = {
     createSpacer: () => ({ style: style(), setAttribute() {}, remove() { container.spacer = null; spacers.delete(this); } }),
-    hostEvents: { addEventListener: (key, cb) => windowListeners.set(key, cb), removeEventListener: key => windowListeners.delete(key) },
+    hostEvents: { matchMedia: () => motionQuery, addEventListener: (key, cb) => windowListeners.set(key, cb), removeEventListener: key => windowListeners.delete(key) },
     getAnchorRatio: () => anchorRatio,
     scheduleTimer: cb => { timers.set(++nextId, cb); return nextId; }, cancelTimer: id => timers.delete(id),
     readFilter: element => element.filter, prefersReducedMotion: () => state.reducedMotion,
@@ -60,7 +63,7 @@ function harness({ anchorRatio = 0.5, centers = [-700, -370, -110, 300, 650, 980
     listeners.get(`${type}:${capture}`)?.(event); return event;
   };
   return { container, root, changes, timers, returns, scroller, listeners, windowListeners, playerListeners, emit,
-    readCount: () => reads, heightReads: () => heightReads, fades, state, spacers,
+    readCount: () => reads, heightReads: () => heightReads, fades, state, spacers, motionQuery,
     fadedRows: (from = 0) => [...new Set(fades.slice(from).map(fade => fade.row))],
     flush() { emit('scroll'); },
     idle() { const pending = [...timers.values()]; timers.clear(); pending.forEach(cb => cb()); },
@@ -129,7 +132,7 @@ test('no blur fades without the fade blur setting, with reduced motion, or on a 
 });
 
 // Rows of 80px, 100px apart in a 600px screen, with the sung row at the middle when
-// it starts. Without the gaps, seven rows on each side fit in one screen.
+// it starts. Without the gaps, the eighth row on either side still overlaps a screen.
 const longSong = (length, sung) => Array.from({ length }, (_, index) => 300 + 100 * (index - sung));
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
@@ -142,7 +145,7 @@ test('returning fades the lines on screen and around the sung line, however long
     // The song went on while browsing: row 23 is sung now and far off screen.
     h.state.position = 23 * 5000 + 1200;
     h.idle();
-    assert.deepEqual(h.fadedRows(started), [...range(16, 30), ...range(37, 43)]);
+    assert.deepEqual(h.fadedRows(started), [...range(15, 31), ...range(37, 43)]);
     assert.ok(range(0, length - 1).every(index => h.returns.get(h.container).positions.has(h.root.children[index])),
       'every row still hands its position to the row animator');
   }
@@ -153,7 +156,7 @@ test('selecting a line fades the lines around it, not around the sung line', () 
   h.emit('wheel', { deltaY: 10000 });
   const started = h.fades.length;
   h.emit('click', { target: { closest: () => h.root.children[118] } }, true);
-  assert.deepEqual(h.fadedRows(started), range(111, 125));
+  assert.deepEqual(h.fadedRows(started), range(110, 126));
 });
 
 test('before the first line the lyrics return to the first row', () => {
@@ -161,7 +164,67 @@ test('before the first line the lyrics return to the first row', () => {
   h.emit('keydown', { key: 'End' });
   const started = h.fades.length;
   h.emit('keydown', { key: 'Escape' });
-  assert.deepEqual(h.fadedRows(started), [...range(0, 7), ...range(96, 99)]);
+  assert.deepEqual(h.fadedRows(started), [...range(0, 8), ...range(96, 99)]);
+});
+
+test('a return includes partially visible wrapped lyrics on either side of the anchor', () => {
+  for (const anchorRatio of [0.2, 0.8]) {
+    const heights = Array(60).fill(80);
+    // A tall translation can start on screen or leave the previous lyric visible.
+    heights[20] = anchorRatio === 0.8 ? 680 : 80;
+    heights[21] = 160;
+    heights[22] = 850;
+    let top = 600 * anchorRatio - heights[20] / 2 - 20 * 100;
+    const centers = heights.map(height => {
+      const center = top + height / 2;
+      top += height + 20;
+      return center;
+    });
+    const h = harness({ centers, heights, anchorRatio, position: 20 * 5000 });
+    const visible = h.root.children.flatMap((row, index) => {
+      const { top, height } = row.getBoundingClientRect();
+      return top < 700 && top + height > 100 ? [index] : [];
+    });
+    assert.ok(visible.includes(anchorRatio === 0.8 ? 19 : 22));
+    h.emit('keydown', { key: 'End' });
+    const started = h.fades.length;
+    h.idle();
+    for (const index of visible) assert.ok(h.fadedRows(started).includes(index), `missing row ${index} at ${anchorRatio}`);
+  }
+});
+
+test('after the last line, empty and collapsed rows do not start fades or hide the last lyric', () => {
+  const heights = Array(200).fill(0);
+  heights.fill(80, 0, 12);
+  heights[198] = 110;
+  const h = harness({ heights, centers: longSong(200, 198), position: 200 * 5000 });
+  h.root.children.at(-1).textContent = '  ';
+  h.emit('keydown', { key: 'Home' });
+  const started = h.fades.length;
+  h.idle();
+  assert.ok(h.fadedRows(started).includes(198));
+  assert.ok(h.fadedRows().every(index => index < 12 || index === 198));
+});
+
+test('tall playback rows can cross the screen or come into view when karaoke centers one row early', () => {
+  const heights = Array(60).fill(800);
+  const centers = heights.map((_, index) => 120 + (index - 20) * 820);
+  const h = harness({
+    heights, centers, anchorRatio: 0.2, position: 20 * 5000,
+    connect: ({ container, environment, player, returns }) => createSyncedLyricsScroller({
+      ...environment, container, player, returnPositions: returns, onActiveChange() {},
+      isPlaybackLine: index => index >= -2 && index <= 2,
+    }),
+  });
+  for (const [key, crossing, hidden] of [['End', 22, 23], ['Home', 18, 17]]) {
+    h.emit('keydown', { key });
+    const started = h.fades.length;
+    h.idle();
+    assert.ok(h.fadedRows(started).includes(crossing));
+    // With row 21 centered at 120px, row 22 begins at 540px even when coming from Home.
+    assert.ok(h.fadedRows(started).includes(22));
+    assert.ok(!h.fadedRows(started).includes(hidden));
+  }
 });
 
 test('a page that cannot animate the blur still scrolls and returns', () => {
@@ -226,9 +289,37 @@ test('a quick return goes on from the blur of lines that already left the screen
   assert.equal(entry.cancelled, true);
 });
 
-test('a seek while browsing fades the lines around the new position', () => {
+test('rapid distant selection and reversal retire old fades even outside the new window', () => {
+  const h = harness({ centers: longSong(200, 20), position: 20 * 5000 });
+  h.emit('wheel', { deltaY: 10000 });
+  const entry = h.fades.slice();
+  h.emit('click', { target: { closest: () => h.root.children[120] } }, true);
+  const back = h.fades.slice(entry.length);
+  assert.ok(entry.length && entry.every(fade => fade.cancelled));
+  h.playerListeners.get('onseek')();
+  assert.equal(h.fades.length, entry.length + back.length);
+  h.emit('wheel', { deltaY: -1 });
+  assert.ok(back.length && back.every(fade => fade.cancelled));
+  entry.forEach(fade => fade.dispatchEvent(new Event('finish')));
+  h.windowListeners.get('resize')();
+  assert.ok(h.fades.every(fade => fade.cancelled));
+});
+
+test('enabling system reduced motion cancels entry and return fades immediately', () => {
+  for (const returning of [false, true]) {
+    const h = harness();
+    h.emit('wheel', { deltaY: 1 });
+    if (returning) h.idle();
+    h.state.reducedMotion = true;
+    h.motionQuery.dispatchEvent(new Event('change'));
+    assert.ok(h.fades.length && h.fades.every(fade => fade.cancelled));
+    assert.equal(h.container.classList.contains('scrolling-active'), !returning);
+  }
+});
+
+test('a paused seek uses the same offset and whole milliseconds as playback, including after a track change', () => {
   // The real clock listens to the same player before the scroller does.
-  const at = (ms, timestamp) => ({ item: { uri: 'song' }, isPaused: true, duration: 3_600_000, positionAsOfTimestamp: ms, timestamp });
+  const at = (ms, timestamp, uri = 'song') => ({ item: { uri }, isPaused: true, duration: 3_600_000, positionAsOfTimestamp: ms, timestamp });
   const listeners = new Map();
   const player = {
     data: at(20 * 5000, 1),
@@ -237,8 +328,10 @@ test('a seek while browsing fades the lines around the new position', () => {
   const api = { _state: player.data };
   const clock = createSpotifyPlaybackClock({ Player: player, Platform: { PlayerAPI: api } }, { autoStart: false });
   const view = createLyricsViewClock({
-    getSnapshot: clock.getSnapshot, getDelay: () => 0, getPronunciationLead: () => 0, readGlobalOffset: () => 0,
+    getSafePlayerProgress: clock.getProgress, getSnapshot: clock.getSnapshot,
+    getDelay: () => 300, getPronunciationLead: () => 100, readGlobalOffset: () => 200,
   });
+  view.updateOffsets(-800, 200);
   const h = harness({
     centers: longSong(200, 20),
     connect: ({ container, environment, returns }) => createSyncedLyricsScroller({
@@ -246,12 +339,75 @@ test('a seek while browsing fades the lines around the new position', () => {
       readPosition: () => view.getFrameAlignedLyricsPlaybackPosition(),
     }),
   });
-  assert.equal(view.getFrameAlignedLyricsPlaybackPosition(), 20 * 5000);
+  assert.equal(view.getFrameAlignedLyricsPlaybackPosition(), 20 * 5000 - 200);
   h.emit('wheel', { deltaY: 10000 });
   const started = h.fades.length;
-  api._state = player.data = at(60 * 5000, 2);
+  api._state = player.data = at(60 * 5000 + 199.8, 2);
   listeners.get('onseek').forEach(callback => callback());
-  assert.deepEqual(h.fadedRows(started), [...range(53, 67), ...range(117, 123)]);
+  assert.equal(view.getDiscretePosition(-800), Number(h.root.children[60].dataset.lyricsSeekTime));
+  assert.deepEqual(h.fadedRows(started), [...range(52, 68), ...range(117, 123)]);
+
+  api._state = player.data = at(10 * 5000 - 600, 3, 'next-song');
+  clock.handleSongChange();
+  listeners.get('songchange').forEach(callback => callback());
+  view.updateOffsets(0, 200);
+  assert.equal(view.getDiscretePosition(0), 10 * 5000);
+  h.emit('keydown', { key: 'End' });
+  const next = h.fades.length;
+  h.idle();
+  assert.deepEqual(h.fadedRows(next), [...range(2, 18), ...range(196, 199)]);
+});
+
+test('a karaoke return uses the live page clock, render advance and playback window', t => {
+  let position = 2000;
+  const lyrics = Array.from({ length: 100 }, (_, index) => ({ text: 'song', startTime: index * 100 }));
+  const heights = Array(100).fill(800);
+  const centers = heights.map((_, index) => 300 + (index - 20) * 820);
+  const previous = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = element => ({ filter: element.filter, getPropertyValue: () => '0.5' });
+  t.after(() => {
+    if (previous) globalThis.getComputedStyle = previous;
+    else delete globalThis.getComputedStyle;
+  });
+  const h = harness({
+    centers, heights,
+    connect({ container, environment, player }) {
+      let cursor = 0;
+      const states = [];
+      const react = {
+        memo: component => component, createElement: (type, props, ...children) => ({ type, props, children }),
+        Fragment: Symbol('Fragment'), PureComponent: class {}, useEffect() {},
+        useState(initial) {
+          const state = states[cursor++] ??= { value: typeof initial === 'function' ? initial() : initial };
+          return [state.value, value => { state.value = typeof value === 'function' ? value(state.value) : value; }];
+        },
+        useRef: current => ({ current }), useCallback: callback => callback,
+        useMemo: callback => callback(), useLayoutEffect: callback => callback(),
+      };
+      const { LyricsPageRenderer } = createLyricsRenderer({
+        react, window: { ...environment.hostEvents, getComputedStyle },
+        document: { createElement: environment.createSpacer, addEventListener() {} },
+        localStorage: { getItem: () => null }, spicetify: { Player: { ...player, getProgress: () => position } },
+        config: { visual: { delay: 0, 'pseudo-karaoke-render-advance': 250, 'lines-before': 0, 'lines-after': 2 } },
+        i18n: { t: key => key }, getUtils: () => ({}),
+        services: { getWordSegmenter: () => null, getSpeakerColors: () => null, getLyricsService: () => null, publishCompatibility() {} },
+      });
+      const { children: [page] } = LyricsPageRenderer({
+        marketplaceComponent: null, mode: 1, karaokeMode: 1, karaoke: true, karaokeSource: 'line-timing-pseudo',
+        currentLyrics: lyrics,
+      });
+      page.type(page.props).props.ref(container);
+      cursor = 0;
+      page.type(page.props);
+    },
+  });
+  h.root.children.forEach((row, index) => { row.dataset.lyricsSeekTime = String(lyrics[index].startTime); });
+  h.emit('keydown', { key: 'End' });
+  position = 5750;
+  const started = h.fades.length;
+  h.emit('keydown', { key: 'Escape' });
+  // Row 60 at 5750 + 250ms, its neighbors, the second upcoming row and the visible last row.
+  assert.deepEqual(h.fadedRows(started), [59, 60, 61, 62, 99]);
 });
 
 test('a changed setting stops the fades that still run', () => {
@@ -275,11 +431,16 @@ test('a changed setting stops the fades that still run', () => {
       const useScrollActivity = createLyricsScrollActivityHook({
         ...environment, react, getPlayer: () => player, getReturnPositions: () => returns,
       });
-      render = settingsRevision => { index = 0; return useScrollActivity({ container, lyricsId: 'song', preserveLayout: true, settingsRevision }); };
+      render = (settingsRevision, readPosition = environment.readPosition) => {
+        index = 0;
+        return useScrollActivity({ container, lyricsId: 'song', preserveLayout: true, settingsRevision, readPosition });
+      };
       render(1);
     },
   });
   h.emit('wheel', { deltaY: 1 });
+  render(1, () => 15000);
+  assert.equal(h.container.classList.contains('scrolling-active'), true, 'changing clocks does not reset browsing');
   h.emit('keydown', { key: 'Escape' });
   render(1);
   assert.ok(h.fades.slice(2).every(fade => !fade.cancelled));

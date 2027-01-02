@@ -216,8 +216,7 @@ export function createLyricsRenderer({
 		createSpacer: () => document.createElement("div"),
 		readFilter: (element) => getComputedStyle(element).filter,
 		prefersReducedMotion: () => prefersReducedLyricsMotion(),
-		// The clock already holds the new position when a seek ends the browsing.
-		readPosition: () => getFrameAlignedLyricsPlaybackPosition(),
+		isPlaybackLine: (animationIndex) => !shouldHideSyncedLine({ compact: true, isScrolling: false, animationIndex }),
 		scheduleTimer: (callback, delay) => setTimeout(callback, delay),
 		cancelTimer: (id) => clearTimeout(id),
 		now: () => Date.now(),
